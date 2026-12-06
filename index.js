@@ -39,7 +39,7 @@ import { fileURLToPath } from 'node:url'
  * that has no command service at all. A declared service that the host lacks
  * would take the whole plugin down instead of one feature.
  *
- * The services behind the three primitives — the worktrees, the agent teams and
+ * The services behind the primitives — the worktrees, the agent teams and
  * the subagents service — are optional in the same way, and they are waited for
  * instead of declared: each primitive is bound to a child fiber that starts when
  * the host provides the service behind it (see registerWhenAvailable). A host
@@ -47,6 +47,14 @@ import { fileURLToPath } from 'node:url'
  * primitive; a host that never provides it simply never gets that one. The
  * tool registry is waited for in the same way, and for the same reason: it is
  * read strictly, so a host that is still booting reads it as absent.
+ *
+ * Four tools are built here, and they are not the same kind of thing: three of
+ * them are thin pass-throughs to a host service (swarm_worktree, swarm_task,
+ * swarm_child), and the fourth (swarm_graph) computes a graph over the
+ * workspace's own artefacts and the live board, so it needs the board for the
+ * board's state and the filesystem for the rest. It waits for the teams service
+ * like the others, because a board it cannot read is a board it must not
+ * pretend to know.
  */
 export const inject = ['systemPrompt', 'agents', 'skills']
 
@@ -967,7 +975,7 @@ export function renderPrompt(raw, names, options = {}) {
  * pass-through to a host service, so the host keeps the behaviour and the
  * plugin only makes it reachable from a lane.
  */
-export const SWARM_TOOL_NAMES = ['swarm_worktree', 'swarm_task', 'swarm_child']
+export const SWARM_TOOL_NAMES = ['swarm_worktree', 'swarm_task', 'swarm_graph', 'swarm_child']
 
 /**
  * The host service behind each swarm tool.
@@ -980,6 +988,7 @@ export const SWARM_TOOL_SERVICES = {
   swarm_worktree: 'worktrees',
   swarm_task: 'agentTeams',
   swarm_child: 'subagents',
+  swarm_graph: 'agentTeams',
 }
 
 /**
@@ -1239,6 +1248,27 @@ export function buildSwarmToolDefinitions(ctx) {
   }
 
   /**
+   * The graph module, loaded on demand.
+   *
+   * The module lives in the package (tools/task-graph/), not in the workspace,
+   * because a workspace directory can be deleted with one command while a
+   * shipped plugin cannot. It is imported lazily so a broken or missing module
+   * costs the caller one clear message instead of the whole plugin failing to
+   * load — the board, the worktrees and the child lanes keep working.
+   * @returns {Promise<object>} the module.
+   */
+  let graphModule = null
+  const loadTaskGraph = async () => {
+    if (graphModule !== null) return graphModule
+    try {
+      graphModule = await import('./tools/task-graph/index.mjs')
+    } catch (error) {
+      throw new Error(`swarm_graph could not load the graph module: ${error?.message ?? String(error)}`)
+    }
+    return graphModule
+  }
+
+  /**
    * The team this session belongs to, when it belongs to one.
    * @param {object} agent - the calling agent.
    * @returns {object | undefined} the membership.
@@ -1386,19 +1416,26 @@ export function buildSwarmToolDefinitions(ctx) {
     {
       name: 'swarm_task',
       description:
-        "Read and update the shared task board of this session's team. A team member reads and updates it as itself; a session outside the team reads it read-only through the team root, because the board belongs to the team. Use it to check that your assignment and the board entry agree, and to claim and complete the work you were given.",
+        "Read and update the shared task board of this session's team. A team member reads and updates it as itself; a session outside the team reads it read-only through the team root, because the board belongs to the team. Use it to check that your assignment and the board entry agree, to claim and complete the work you were given, and to record which tasks have to finish before another one can start.",
       parameters: {
         type: 'object',
         properties: {
           action: {
             type: 'string',
-            enum: ['list', 'get', 'claim', 'complete', 'release'],
-            description: 'list every task, get one task, or move one task through the board.',
+            enum: ['list', 'get', 'claim', 'complete', 'release', 'set_dependencies'],
+            description:
+              'list every task, get one task, move one task through the board, or set the tasks that have to finish before this one can be claimed.',
           },
           task_id: { type: 'string', description: 'The task to get or to move. Required for every action except list.' },
           expected_revision: {
             type: 'integer',
             description: 'The revision the task had when you read it. The board refuses a move whose revision moved under you.',
+          },
+          blocked_by: {
+            type: 'array',
+            items: { type: 'string' },
+            description:
+              'The ids of the tasks that have to finish before this one can be claimed. Only the "set_dependencies" action reads it. The board replaces the whole list, so an empty list clears every blocker, and it refuses a task that blocks itself, a blocker that does not exist, and a cycle.',
           },
         },
         required: ['action'],
@@ -1485,21 +1522,140 @@ export function buildSwarmToolDefinitions(ctx) {
         if (!Number.isInteger(expectedRevision)) {
           throw new Error(`The "${action}" action needs expected_revision: the revision the task had when you read it. Read the task first.`)
         }
+        let blockedBy
+        if (action === 'set_dependencies') {
+          const blockers = args?.blocked_by
+          if (!Array.isArray(blockers) || blockers.some((blocker) => typeof blocker !== 'string' || blocker.length === 0)) {
+            throw new Error('The "set_dependencies" action needs blocked_by: the ids of the tasks that have to finish before this one can be claimed. An empty list clears every blocker.')
+          }
+          blockedBy = blockers
+        }
         const membership = membershipOf(agent)
         if (membership === undefined) {
           throw new Error('This session is not a team member, so it cannot change the shared board. The board belongs to the team; report the result to the Coordinator instead.')
         }
         let updated
         try {
-          updated = await teams.updateTask(agent, {
-            taskId,
-            expectedRevision,
-            action,
-          })
+          const move = { taskId, expectedRevision, action }
+          if (blockedBy !== undefined) move.blockedBy = blockedBy
+          updated = await teams.updateTask(agent, move)
         } catch (error) {
-          throw new Error(`swarm_task could not ${action} task ${taskId}: ${error?.message ?? String(error)}`)
+          const what = action === 'set_dependencies' ? `set the dependencies of task ${taskId}` : `${action} task ${taskId}`
+          throw new Error(`swarm_task could not ${what}: ${error?.message ?? String(error)}`)
         }
         return { relayed: false, actor: agent.id, authority: agent.id, authorityRole: membershipRole(membership), task: projectTask(updated) }
+      },
+    },
+    {
+      name: 'swarm_graph',
+      description:
+        "Answer a question about the task graph this session's own work already describes: the requirement blocks, the board tasks, the lane reports and the decisions. The graph is derived on every call from the artefacts under .swarm/ and from the live board, so it stores nothing of its own and never goes stale. The five questions: coverage (which requirement ids no task covers, with the ids themselves), conflicts (which tasks' write scopes intersect, and which files two different lanes both claim), critical_path (the longest dependency chain and the weight behind its gate), frontier (which tasks are ready now, and which requirements have no task at all), expansion (which discoveries a lane reported and no task was ever made for). Read-only: it never writes to the board and never creates a task.",
+      parameters: {
+        type: 'object',
+        properties: {
+          op: {
+            type: 'string',
+            enum: ['coverage', 'conflicts', 'critical_path', 'frontier', 'expansion'],
+            description: 'The question to answer.',
+          },
+          root: {
+            type: 'string',
+            description: 'The workspace root that holds .swarm/. Optional: without it the tool walks up from the current directory and reports every directory it tried.',
+          },
+        },
+        required: ['op'],
+        additionalProperties: false,
+      },
+      output: {
+        schema: {
+          type: 'object',
+          properties: {
+            op: { type: 'string' },
+            degraded: { type: 'boolean' },
+            degradedReason: { type: 'string' },
+            degradationChecks: { type: 'array' },
+            vocabulary: { type: 'object' },
+            inputs: { type: 'object' },
+            denominator: { type: 'object' },
+            result: { type: 'object' },
+          },
+          additionalProperties: false,
+        },
+        render: (args, value) => {
+          const degraded = value.degraded ? `\n  degraded: ${value.degradedReason}` : ''
+          const inputs = value.inputs && typeof value.inputs === 'object' ? value.inputs : {}
+          const root = typeof inputs.root === 'string' ? `\n  root: ${inputs.root}` : ''
+          const denominator = value.denominator && typeof value.denominator === 'object'
+            ? `\n  denominator: ${Object.entries(value.denominator).map(([key, count]) => `${key}=${count}`).join(', ')}`
+            : ''
+          return [textBlock(`swarm_graph ${value.op}${degraded}${root}${denominator}\n  the full answer is in the structured result; every id it names carries the file and line it came from.`)]
+        },
+      },
+      execute: async (args, exec) => {
+        const op = args?.op
+        const module = await loadTaskGraph()
+        const agent = callingAgent(exec)
+        const teams = optionalService(ctx, 'agentTeams')
+        let board = null
+        let boardReason = null
+        if (teams === undefined) {
+          boardReason = 'board unavailable: this host has no agent teams service'
+        } else if (agent === undefined) {
+          boardReason = 'board unavailable: this call carries no agent, so the board cannot be read'
+        } else {
+          try {
+            const { authority } = boardAuthority(agent, exec?.parent)
+            const tasks = teams.listTasks(authority)
+            board = {
+              capturedAt: new Date().toISOString(),
+              tasks: tasks.map((task) => ({
+                id: textOrEmpty(task.id),
+                subject: textOrEmpty(task.subject),
+                text: typeof task.description === 'string' ? task.description : '',
+                status: textOrEmpty(task.status),
+                blockedBy: Array.isArray(task.blockedBy) ? task.blockedBy : [],
+                writeScopes: Array.isArray(task.writeScopes) ? task.writeScopes : [],
+              })),
+            }
+          } catch (error) {
+            boardReason = `board unavailable: ${error?.message ?? String(error)}`
+          }
+        }
+        const resolved = module.resolveRoot(typeof args?.root === 'string' ? args.root : undefined)
+        const graph = module.deriveGraph({ root: resolved.root, board })
+        const answer = module.runOp(op, graph, { board, root: resolved.root })
+        const degradationChecks = Array.isArray(answer?.degradationChecks)
+          ? answer.degradationChecks.slice()
+          : []
+        const graphDegraded = typeof graph?.meta?.degraded === 'string' ? graph.meta.degraded : null
+        const noArtefacts = resolved.root === null || graphDegraded === 'no workspace artefacts'
+        if (noArtefacts) {
+          degradationChecks.push({
+            check: 'workspace artefacts present',
+            ok: false,
+            detail: `no .swarm/ artefacts under ${resolved.root ?? 'the workspace root'}`,
+          })
+        }
+        if (board === null) {
+          degradationChecks.push({ check: 'board available', ok: false, detail: boardReason ?? 'board unavailable' })
+        }
+        const reasons = []
+        if (graphDegraded !== null) reasons.push(graphDegraded)
+        if (typeof answer?.degradedReason === 'string' && answer.degradedReason.length > 0 && answer.degradedReason !== graphDegraded) {
+          reasons.push(answer.degradedReason)
+        }
+        if (noArtefacts && graphDegraded === null) reasons.push('no workspace artefacts')
+        if (board === null) reasons.push(boardReason ?? 'board unavailable')
+        return {
+          op,
+          degraded: Boolean(answer?.degraded) || noArtefacts || board === null,
+          degradedReason: reasons.length > 0 ? reasons.join('; ') : '',
+          degradationChecks,
+          vocabulary: answer?.vocabulary ?? {},
+          inputs: { ...(answer?.inputs ?? {}), root: resolved.root, tried: resolved.tried },
+          denominator: answer?.denominator ?? {},
+          result: answer?.result ?? {},
+        }
       },
     },
     {

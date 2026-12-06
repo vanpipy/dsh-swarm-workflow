@@ -107,7 +107,7 @@ const fullTools = buildSwarmTools(hostCtx({
   agentTeams: teamsService,
   subagents: subagentsService,
 }))
-check('three tools are built', fullTools.length === 3, `got ${fullTools.length}`)
+check('four tools are built', fullTools.length === 4, `got ${fullTools.length}`)
 check('the tool names are the declared ones',
   JSON.stringify(fullTools.map((entry) => entry.name)) === JSON.stringify(SWARM_TOOL_NAMES),
   JSON.stringify(fullTools.map((entry) => entry.name)))
@@ -121,12 +121,12 @@ for (const definition of fullTools) {
 
 // A tool is registered only when the host has the service behind it, so the
 // prompt never advertises a primitive this host can only fail at.
-check('a host without the worktrees service builds two tools',
-  buildSwarmTools(hostCtx({ agentTeams: teamsService, subagents: subagentsService })).length === 2)
+check('a host without the worktrees service builds three tools',
+  buildSwarmTools(hostCtx({ agentTeams: teamsService, subagents: subagentsService })).length === 3)
 check('a host without the teams service builds two tools',
   buildSwarmTools(hostCtx({ worktrees: worktreesService, subagents: subagentsService })).length === 2)
-check('a host without the subagents service builds two tools',
-  buildSwarmTools(hostCtx({ worktrees: worktreesService, agentTeams: teamsService })).length === 2)
+check('a host without the subagents service builds three tools',
+  buildSwarmTools(hostCtx({ worktrees: worktreesService, agentTeams: teamsService })).length === 3)
 check('a host without any of the three services builds no swarm tool',
   buildSwarmTools(hostCtx()).length === 0)
 
@@ -270,6 +270,48 @@ check('a host without any of the three services builds no swarm tool',
   const noMemberTools = buildSwarmTools(hostCtx({ agentTeams: noMemberTeams }))
   await checkThrows('a read is refused when no ancestor is a recognised team member',
     () => tool(noMemberTools, 'swarm_task').execute({ action: 'list' }, { agent: worker, parent: agent, signal }), 'recognised as one')
+
+  // The dependency edge has a native home on the board: the host's
+  // set_dependencies. The plugin forwards the blocker list under the field the
+  // SERVICE reads, so the edge lands on the board instead of in prose, and the
+  // move keeps the same compare-and-set and the same authority rule as every
+  // other move.
+  const dependencyUpdates = []
+  const dependencyTeams = {
+    ...memberTeams,
+    updateTask: async (caller, request) => {
+      dependencyUpdates.push({ caller, request })
+      const moved = { ...task, revision: task.revision + 1, ownerName: 'lead' }
+      if (request.action === 'set_dependencies') moved.blockedBy = request.blockedBy
+      return moved
+    },
+  }
+  const dependencyTools = buildSwarmTools(hostCtx({ agentTeams: dependencyTeams }))
+  const dependencySchema = tool(dependencyTools, 'swarm_task').parameters
+  check('the board tool offers the dependency action', dependencySchema.properties.action.enum.includes('set_dependencies'), JSON.stringify(dependencySchema.properties.action.enum))
+  check('the board tool takes the blocker list', dependencySchema.properties.blocked_by?.type === 'array', JSON.stringify(Object.keys(dependencySchema.properties)))
+  const depended = await tool(dependencyTools, 'swarm_task').execute({ action: 'set_dependencies', task_id: 'task-1', expected_revision: 3, blocked_by: ['task-2', 'task-3'] }, { agent, signal })
+  check('swarm_task writes the dependency edge under the field the service reads',
+    dependencyUpdates[0]?.request?.blockedBy?.join(',') === 'task-2,task-3' && dependencyUpdates[0]?.request?.action === 'set_dependencies', JSON.stringify(dependencyUpdates[0]?.request))
+  check('swarm_task keeps the compare-and-set on a dependency move',
+    dependencyUpdates[0]?.request?.expectedRevision === 3 && dependencyUpdates[0]?.request?.taskId === 'task-1', JSON.stringify(dependencyUpdates[0]?.request))
+  check('swarm_task reports the blockers it set', depended.task.blockedBy.length === 2 && depended.task.blockedBy[0] === 'task-2', JSON.stringify(depended.task.blockedBy))
+  const renderedDependency = tool(dependencyTools, 'swarm_task').output.render({}, depended)
+  check('swarm_task renders the blockers it set', renderedDependency[0].text.includes('blocked by: task-2, task-3'), renderedDependency[0].text)
+  await checkThrows('swarm_task refuses to set dependencies without a blocker list',
+    () => tool(dependencyTools, 'swarm_task').execute({ action: 'set_dependencies', task_id: 'task-1', expected_revision: 3 }, { agent, signal }), 'blocked_by')
+  await checkThrows('swarm_task refuses a blocker that is not a task id',
+    () => tool(dependencyTools, 'swarm_task').execute({ action: 'set_dependencies', task_id: 'task-1', expected_revision: 3, blocked_by: [''] }, { agent, signal }), 'blocked_by')
+  await checkThrows('a session outside the team cannot set a dependency',
+    () => tool(outsiderTools, 'swarm_task').execute({ action: 'set_dependencies', task_id: 'task-1', expected_revision: 3, blocked_by: ['task-2'] }, { agent: worker, parent: agent, signal }), 'not a team member')
+
+  const refusingTeams = {
+    ...memberTeams,
+    updateTask: async () => { throw new Error('team task "task-1" is part of a dependency cycle') },
+  }
+  const refusingTools = buildSwarmTools(hostCtx({ agentTeams: refusingTeams }))
+  await checkThrows('swarm_task surfaces the board\'s own refusal',
+    () => tool(refusingTools, 'swarm_task').execute({ action: 'set_dependencies', task_id: 'task-1', expected_revision: 3, blocked_by: ['task-2'] }, { agent, signal }), 'dependency cycle')
 
   const noTeams = buildSwarmTools(hostCtx())
   check('a host without the teams service has no board tool', noTeams.length === 0)

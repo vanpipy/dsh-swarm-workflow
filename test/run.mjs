@@ -34,6 +34,7 @@ const suites = [
   'render-prompt.test.mjs',
   'method.test.mjs',
   'swarm-tools.test.mjs',
+  'swarm-graph.test.mjs',
   'gating.test.mjs',
   'verbatim.test.mjs',
   'skill-stamp.test.mjs',

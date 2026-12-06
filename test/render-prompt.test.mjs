@@ -52,9 +52,9 @@ const ALL = [
   'team_task_update', 'create_goal', 'get_goal', 'update_goal', 'todo_write',
   'ask_user_question', 'schedule_create', 'schedule_list', 'schedule_update', 'schedule_delete',
   'job_output', 'job_kill', 'job_list', 'skill',
-  // The plugin registers these three itself, so a live host has them in the
+  // The plugin registers these four itself, so a live host has them in the
   // registry the moment the bundle is applied.
-  'swarm_worktree', 'swarm_task', 'swarm_child',
+  'swarm_worktree', 'swarm_task', 'swarm_graph', 'swarm_child',
 ]
 /** A host that offers almost nothing: one delegation surface and the ledger. */
 const MINIMAL = ['subagent', 'todo_write']

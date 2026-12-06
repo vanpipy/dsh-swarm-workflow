@@ -63,19 +63,52 @@ file never drift apart.
 | `swarm-craft-*` skills | the craft guidance: `swarm-craft-shared`, one per role (`developer`, `tester`, `reviewer`) and one per language (`python`, `java`, `go`, `typescript`, `rust`) |
 | `swarm_worktree` | gives a lane its own Git worktree |
 | `swarm_task` | reads and updates the shared team board |
+| `swarm_graph` | answers five questions about the work in progress: coverage, conflicts, critical path, frontier, expansion |
 | `swarm_child` | lists, steers and stops the delegated child lanes |
 | `/swarm` | prints what the swarm can do in this session (when the host has a command registry) |
 
 The table lists what the bundle ships. Each surface appears in a session only
 when the host provides the backing service behind it — `swarm_worktree` needs
-`worktrees`, `swarm_task` needs `agentTeams`, `swarm_child` needs `subagents`,
-and `/swarm` needs the host's command registry.
+`worktrees`, `swarm_task` and `swarm_graph` need `agentTeams`, `swarm_child`
+needs `subagents`, and `/swarm` needs the host's command registry.
 
 The plugin waits for that service instead of sampling availability once: each
 primitive is registered when its service arrives, so a host that provides
 `agentTeams` (or `subagents`, or `worktrees`) after the plugin was applied
 still gets the tool. A surface the host never provides is dropped from the
 prompt and listed under "Absent in this session" rather than advertised.
+
+### `swarm_graph`
+
+`swarm_graph` is the one tool here that is not a pass-through: it computes
+rather than forwards. On every call it re-derives a task graph from the
+artefacts this session's own work already writes — the requirement blocks under
+`.swarm/requirements/`, the lane reports under `.swarm/reports/`, the decisions
+under `.swarm/decisions/`, the files they name — and from the live board, and
+then answers one of five questions:
+
+| Operation | The question |
+| --- | --- |
+| `coverage` | which requirement blocks does a board task actually cover, and which are covered by nothing |
+| `conflicts` | which tasks claim the same files, and which of those claims their `write_scopes` never declared |
+| `critical_path` | which chain of work gates the rest, which source the chain came from, and how much hangs on its middle node |
+| `frontier` | which tasks can be claimed now, and which requirements have no task at all |
+| `expansion` | what a lane discovered that was never turned into a task |
+
+It stores nothing, so it cannot go stale, and it writes nothing: the board is
+read, never touched. Its answer carries the id of every requirement it names,
+the denominator it divided by, and the ids that were ambiguous — a count
+without a denominator is not a fact. When the board or the workspace artefacts
+are missing it says so in the answer (`degraded`, `degradedReason`) rather than
+returning a smaller graph quietly.
+
+The derivation ships in the package, under `tools/task-graph/`, and the same
+module runs from the command line:
+
+```
+node tools/task-graph/cli.mjs coverage
+node tools/task-graph/build.mjs
+```
 
 ## How a prompt is composed
 
@@ -364,6 +397,7 @@ package.json                   the manifest: the name, the version, and the `fil
 README.md                     this file: what the bundle does, how it is installed, and how it is checked
 test/                         the suite that travels with the bundle
 tools/                         the drift guard: the section-by-section checker and its Node wrapper
+tools/task-graph/             the task-graph derivation the `swarm_graph` tool runs: `derive.mjs` reads the artefacts, `ops.mjs` answers the five questions, `index.mjs` is the entry point, `cli.mjs` and `build.mjs` are the command line
 docs/host-adaptation.md       the record of every passage of the shipped text adapted to this host, with its reason
 docs/host-adaptation.json     the same record, machine-readable: the sections, both hashes and the reason
 docs/validation/              the validation record: the three test beds' evidence (it ships with the package, like the rest of docs/)
@@ -377,9 +411,10 @@ npm test
 
 The runner starts every suite in its own process and exits non-zero when one
 fails, and its last line names how many suites ran and how many checks they
-made (`ALL SUITES PASSED (11 suites, N checks)`). The suites under `test/` cover
-the prompt composition and gating (`render-prompt.test.mjs`), the three
-primitives against stub host services (`swarm-tools.test.mjs`), the parsing and
+made (`ALL SUITES PASSED (12 suites, N checks)`). The suites under `test/` cover
+the prompt composition and gating (`render-prompt.test.mjs`), the primitives
+against stub host services (`swarm-tools.test.mjs`), the derived task graph and
+its own tool (`swarm-graph.test.mjs`), the parsing and
 registration timing (`gating.test.mjs`), the verbatim guarantee — that the
 shipped text still carries the user's own anchors and none of the host's
 (`verbatim.test.mjs`) — and the skill re-registration stamp, which has to cover
@@ -395,7 +430,7 @@ quotes under `docs/validation/` (`encoding.test.mjs`), the live capability block
 a tool view keyed by the plugin's own wire tool name and that the dock entry
 carries a label (`client-registration.test.mjs`), and the host's own tool
 inventory — that the note names every model-facing tool the host ships, or
-lists the ones it does not with a reason (`host-surface.test.mjs`). The eleventh
+lists the ones it does not with a reason (`host-surface.test.mjs`). The twelfth
 step is the policy self-check, which compares the bundle against its own record
 and needs no canonical repository. The method suite also reads the craft files
 themselves: it asserts that each of the nine still carries the sections its

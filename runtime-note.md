@@ -79,8 +79,8 @@ only the tool bundles it was given.
 - The host's plugin registry: `plugin_manager`, `plugin_market`
 - The host's own service inspector: `cordis_inspect_list`, `cordis_inspect_query`
 
-Three of the tools the swarm uses are this bundle's own, not host surfaces:
-`swarm_task`, `swarm_child` and `swarm_worktree`. The host's own services sit
+Four of the tools the swarm uses are this bundle's own, not host surfaces:
+`swarm_task`, `swarm_graph`, `swarm_child` and `swarm_worktree`. The host's own services sit
 behind the tools above: the goal service behind `create_goal`, the job service
 behind `job_output`, the workflow engine behind the `workflow` tool, and the
 MCP resource service behind the MCP resources above. The MCP client that
@@ -281,6 +281,10 @@ The surfaces this host offers, and the Jcode surface each one replaces:
 - `ask_user_question` — put an open product decision in front of the human before you delegate it. <!-- swarm:requires ask_user_question -->
 - `.swarm/` in the workspace of the work item — where the requirement set, the decisions and the lane reports are written. Write the requirement file before you dispatch the first lane.
 - The craft guidance every lane works by, registered as a skill so a brief can name it: `swarm-craft-shared`, `swarm-craft-developer`, `swarm-craft-tester`, `swarm-craft-reviewer`, and one skill per language — `swarm-craft-python`, `swarm-craft-java`, `swarm-craft-go`, `swarm-craft-typescript` and `swarm-craft-rust` — the files behind them are `{{swarm:shared}}`, `{{swarm:developer}}`, `{{swarm:tester}}`, `{{swarm:reviewer}}`, `{{swarm:python}}`, `{{swarm:java}}`, `{{swarm:go}}`, `{{swarm:typescript}}` and `{{swarm:rust}}`. The language piece a brief names is the one for the language in play.
+
+The bundle adds one tool of its own that replaces no Jcode surface, so it is not in the list above:
+
+- `swarm_graph` — **this bundle's own tool, not a host surface** — the task graph this session's work already describes: the requirement blocks, the board tasks, the lane reports and the decisions, derived on every call from the artefacts under `.swarm/` and from the live board. It answers five questions — coverage, conflicts, critical path, frontier, expansion — and it stores nothing, so it never goes stale. Read-only: it never writes to the board and never creates a task. Its answer is a read of the workspace's own artefacts, so it is charged to the read budget like any other read. <!-- swarm:requires swarm_graph -->
 
 The acceptance decision is yours. A worker's report is evidence, not
 acceptance: inspect the integrated change yourself, and confirm the original

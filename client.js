@@ -7,7 +7,7 @@
 // Two registrations:
 //
 // 1. A tool view keyed by this plugin's own wire tool name `swarm_task` (the
-//    board tool, index.js:1237). The host dispatches that keyed slot by the
+//    board tool, index.js:1417). The host dispatches that keyed slot by the
 //    wire tool name: dsh-client-ui-tool/lib/client.js:1965-1970 renders
 //    `renderSlot("tool.call.toolview", owner, { entryKey: toolName, ... })`
 //    and the renderer looks the entry up by `options.key`

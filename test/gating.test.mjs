@@ -127,7 +127,7 @@ async function scenarios(makeHost, label) {
     ctx.provide('commands', { register: () => () => {} })
     ctx.plugin({ inject: bundle.inject, apply: bundle.apply })
     await tick()
-    check(prefix('A services-before-apply registers all three primitives'), registered.slice().sort(), ['swarm_child', 'swarm_task', 'swarm_worktree'])
+    check(prefix('A services-before-apply registers all four primitives'), registered.slice().sort(), ['swarm_child', 'swarm_graph', 'swarm_task', 'swarm_worktree'])
   }
 
   // --- B: the services appear AFTER the plugin was applied -------------------
@@ -141,10 +141,10 @@ async function scenarios(makeHost, label) {
     ctx.provide('worktrees', worktrees)
     ctx.provide('subagents', subagents)
     await tick()
-    check(prefix('B the late services register their primitives'), registered.slice().sort(), ['swarm_child', 'swarm_task', 'swarm_worktree'])
+    check(prefix('B the late services register their primitives'), registered.slice().sort(), ['swarm_child', 'swarm_graph', 'swarm_task', 'swarm_worktree'])
   }
 
-  // --- C: one late service registers exactly one primitive -------------------
+  // --- C: one late service registers exactly the board primitives -------------
   {
     const registered = []
     const ctx = makeHost(registered)
@@ -152,7 +152,7 @@ async function scenarios(makeHost, label) {
     await tick()
     ctx.provide('agentTeams', teams)
     await tick()
-    check(prefix('C a late agentTeams registers only swarm_task'), registered.slice(), ['swarm_task'])
+    check(prefix('C a late agentTeams registers the two board primitives'), registered.slice(), ['swarm_task', 'swarm_graph'])
   }
 
   // --- D: a host that never provides a service registers none ----------------
@@ -181,7 +181,7 @@ async function scenarios(makeHost, label) {
     check(prefix('G nothing is registered before the tool registry arrives'), registered.slice(), [])
     ctx.provide('tools', hostServices(registered).tools)
     await tick()
-    check(prefix('G a late tool registry still registers every primitive'), registered.slice().sort(), ['swarm_child', 'swarm_task', 'swarm_worktree'])
+    check(prefix('G a late tool registry still registers every primitive'), registered.slice().sort(), ['swarm_child', 'swarm_graph', 'swarm_task', 'swarm_worktree'])
   }
 
   // --- H: the tool registry is provided by a sibling that is still booting ----
@@ -203,7 +203,7 @@ async function scenarios(makeHost, label) {
     check(prefix('H a booting tool registry registers no primitive'), registered.slice(), [])
     ctx.provide('lateToolRegistry', {})
     await tick()
-    check(prefix('H the primitives register once the registry is really there'), registered.slice().sort(), ['swarm_child', 'swarm_task', 'swarm_worktree'])
+    check(prefix('H the primitives register once the registry is really there'), registered.slice().sort(), ['swarm_child', 'swarm_graph', 'swarm_task', 'swarm_worktree'])
   }
 
   // --- I: every service but the registry means no primitive ------------------
@@ -254,7 +254,7 @@ async function scenarios(makeHost, label) {
     }
     check(prefix('J the refusing registry was asked for the refused tool'), refused.slice(), ['swarm_task'])
     check(prefix('J the refused tool is not registered'), registered.includes('swarm_task'), false)
-    check(prefix('J the other primitives still register'), registered.slice().sort(), ['swarm_child', 'swarm_worktree'])
+    check(prefix('J the other primitives still register'), registered.slice().sort(), ['swarm_child', 'swarm_graph', 'swarm_worktree'])
     check(prefix('J the refusal is reported'), warnings.some((line) => line.includes('swarm_task') && line.includes('refused')), true)
   }
 

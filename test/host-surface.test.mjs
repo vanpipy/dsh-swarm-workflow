@@ -69,7 +69,7 @@ const EXCEPTIONS = {
 }
 
 /** The tools this bundle adds. They are not host surfaces, so the note says so. */
-const BUNDLE_OWN_TOOLS = new Set(['swarm_task', 'swarm_child', 'swarm_worktree'])
+const BUNDLE_OWN_TOOLS = new Set(['swarm_task', 'swarm_graph', 'swarm_child', 'swarm_worktree'])
 
 /** The asar, when this machine has one. */
 const ASAR_CANDIDATES = [
