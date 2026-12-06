@@ -1,0 +1,95 @@
+{
+  "fixture": "docs/validation/graph-lab/fixture",
+  "sourceDirectory": "D:\\project\\swarm-lab",
+  "sourceGitCommit": "127047e0012601475b2860b8a52dcef4d129b9f2",
+  "sourceGitBranch": "master",
+  "sourceState": "working tree (dirty: the Round-10 amendments to .swarm/requirements/textmetrics-lab.md are uncommitted in that repo); frozen byte-for-byte here so the lab survives the source repo",
+  "frozenAtUtc": "2026-12-06T09:13:18Z",
+  "note": "The fixture root is a mini workspace: .swarm/ plus README.md, which is the one repo file the acceptance report claims to have written (lab-acceptance-r5.md:88). Keeping it is what makes the fixture answer identically to the live corpus.",
+  "fileCount": 8,
+  "files": [
+    {
+      "path": ".swarm/decisions/2026-11-26-textmetrics-lab-design.md",
+      "bytes": 5709,
+      "sha256": "f103d17c64f5473c91a535096adeb9d2d71b51765634d247cb6cf70acadc9547",
+      "headSha256": "f103d17c64f5473c91a535096adeb9d2d71b51765634d247cb6cf70acadc9547",
+      "sha256NormalizedEol": "f103d17c64f5473c91a535096adeb9d2d71b51765634d247cb6cf70acadc9547",
+      "contentEqualsHeadIgnoringEol": true,
+      "headBytes": 5709,
+      "headSha256NormalizedEol": "f103d17c64f5473c91a535096adeb9d2d71b51765634d247cb6cf70acadc9547"
+    },
+    {
+      "path": ".swarm/probes/lead-crosscheck.py",
+      "bytes": 1889,
+      "sha256": "1e75e0ba7af1c1968b84281176b219612de1ac664384d5eedb51cd0f748ff0aa",
+      "headSha256": "1e75e0ba7af1c1968b84281176b219612de1ac664384d5eedb51cd0f748ff0aa",
+      "sha256NormalizedEol": "1e75e0ba7af1c1968b84281176b219612de1ac664384d5eedb51cd0f748ff0aa",
+      "contentEqualsHeadIgnoringEol": true,
+      "headBytes": 1889,
+      "headSha256NormalizedEol": "1e75e0ba7af1c1968b84281176b219612de1ac664384d5eedb51cd0f748ff0aa"
+    },
+    {
+      "path": ".swarm/probes/mutation-probe.py",
+      "bytes": 5291,
+      "sha256": "ab0d57c71d0c85d918a0b15a263a684887bd66c021f28341824b93f66b7a564e",
+      "headSha256": "ab0d57c71d0c85d918a0b15a263a684887bd66c021f28341824b93f66b7a564e",
+      "sha256NormalizedEol": "ab0d57c71d0c85d918a0b15a263a684887bd66c021f28341824b93f66b7a564e",
+      "contentEqualsHeadIgnoringEol": true,
+      "headBytes": 5291,
+      "headSha256NormalizedEol": "ab0d57c71d0c85d918a0b15a263a684887bd66c021f28341824b93f66b7a564e"
+    },
+    {
+      "path": ".swarm/reports/lab-acceptance-r5.md",
+      "bytes": 37911,
+      "sha256": "98a2720e9aee32566c6c2b1d7fba5fe5e86407565fa6fc7232bf81ba77b0a280",
+      "headSha256": "98a2720e9aee32566c6c2b1d7fba5fe5e86407565fa6fc7232bf81ba77b0a280",
+      "sha256NormalizedEol": "98a2720e9aee32566c6c2b1d7fba5fe5e86407565fa6fc7232bf81ba77b0a280",
+      "contentEqualsHeadIgnoringEol": true,
+      "headBytes": 37911,
+      "headSha256NormalizedEol": "98a2720e9aee32566c6c2b1d7fba5fe5e86407565fa6fc7232bf81ba77b0a280"
+    },
+    {
+      "path": ".swarm/reports/lab-metrics.md",
+      "bytes": 32039,
+      "sha256": "5c4076c98c7e545edc27bc5875ca8c5b3af2b1a7e8e05c6eca7a9a57e1a0ed73",
+      "headSha256": "5c4076c98c7e545edc27bc5875ca8c5b3af2b1a7e8e05c6eca7a9a57e1a0ed73",
+      "sha256NormalizedEol": "5c4076c98c7e545edc27bc5875ca8c5b3af2b1a7e8e05c6eca7a9a57e1a0ed73",
+      "contentEqualsHeadIgnoringEol": true,
+      "headBytes": 32039,
+      "headSha256NormalizedEol": "5c4076c98c7e545edc27bc5875ca8c5b3af2b1a7e8e05c6eca7a9a57e1a0ed73"
+    },
+    {
+      "path": ".swarm/reports/lab-review-r3.md",
+      "bytes": 14583,
+      "sha256": "2196b5347f3e1aae2edcf0b8599f0e50f8ddbf55906a4b165697968514e068d2",
+      "headSha256": "2196b5347f3e1aae2edcf0b8599f0e50f8ddbf55906a4b165697968514e068d2",
+      "sha256NormalizedEol": "2196b5347f3e1aae2edcf0b8599f0e50f8ddbf55906a4b165697968514e068d2",
+      "contentEqualsHeadIgnoringEol": true,
+      "headBytes": 14583,
+      "headSha256NormalizedEol": "2196b5347f3e1aae2edcf0b8599f0e50f8ddbf55906a4b165697968514e068d2"
+    },
+    {
+      "path": ".swarm/requirements/textmetrics-lab.md",
+      "bytes": 15722,
+      "sha256": "3d5d0d9f00d2c27126082959dceac929b5ef80405939cdde60fccdf084ef4cee",
+      "headSha256": "87f1c6269b5317103dc65f56a9c407022f56654d66614af7d250370ea2fbc96c",
+      "sha256NormalizedEol": "3d5d0d9f00d2c27126082959dceac929b5ef80405939cdde60fccdf084ef4cee",
+      "contentEqualsHeadIgnoringEol": false,
+      "headBytes": 10714,
+      "headSha256NormalizedEol": "87f1c6269b5317103dc65f56a9c407022f56654d66614af7d250370ea2fbc96c"
+    },
+    {
+      "path": "README.md",
+      "bytes": 5163,
+      "sha256": "68548aaef1563f56f607ab6555e83d0705eaf8c85236ebb6be7fdcf90156d3b3",
+      "sha256NormalizedEol": "68548aaef1563f56f607ab6555e83d0705eaf8c85236ebb6be7fdcf90156d3b3",
+      "contentEqualsHeadIgnoringEol": false,
+      "headSha256": "7ec211cc3cc4c481a0019dc1d138df5299e9d01ecbd81487ac781bca18a0194e",
+      "headBytes": 3356,
+      "headSha256NormalizedEol": "7ec211cc3cc4c481a0019dc1d138df5299e9d01ecbd81487ac781bca18a0194e"
+    }
+  ],
+  "provenanceNote": "Every entry was measured against the source repository at D:\\project\\swarm-lab (HEAD 127047e, branch master). Six of the eight frozen files are BYTE-IDENTICAL to their HEAD blob. Two differ: .swarm/requirements/textmetrics-lab.md (uncommitted Round-10 amendments, 14 blocks / 18 requirement: fields) and README.md (uncommitted Round-10 documentation of the --top option and the word-frequency helpers, +45 lines). The frozen bytes are the source WORKING TREE, not HEAD, so the fixture reproduces the corpus as the five-round lab actually left it. An earlier note in this manifest claimed the other six differed from HEAD in line endings only; that was wrong, and the claim was removed when it was measured - the byte comparison settles it.",
+  "eolNote": "sha256 is over the frozen bytes as stored; sha256NormalizedEol is over the same bytes with CRLF folded to LF. headSha256 is over the HEAD blob as git stores it (LF), so the comparison between the two is a CONTENT comparison. contentEqualsHeadIgnoringEol is true only where the two files carry the same text.",
+  "headComparison": "measured 2026-12-06 against git cat-file blob HEAD:<path> for every path"
+}

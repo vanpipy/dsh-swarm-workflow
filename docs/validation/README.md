@@ -1,16 +1,20 @@
 # The validation record
 
-Three test beds were run against this bundle. This folder is their evidence: the
+Four test beds were run against this bundle. This folder is their evidence: the
 requirement sets, the specifications and contracts the lanes implemented, the
 decisions taken along the way, every lane report, and the acceptance report
 that closes each phase.
 
-The test beds themselves are **not** in this repository. They were local working
+The first three test beds are **not** in this repository. They were local working
 repositories, each with its own history, and they have been removed:
 
 - `D:\project\swarm-craft-lab` — the craft test bed.
 - `D:\project\swarm-mixed-lab` — the five-language test bed.
 - `D:\project\swarm-lab-python` — the first phase's test bed, with its control arm.
+
+The fourth bed, `graph-lab`, is the one exception: its fixture is a frozen copy
+of a real five-round lab, kept here so the expected values stay reproducible
+after the lab directory is gone.
 
 What is here is the part worth keeping: what was asked, what was decided, what
 each lane actually did, and what could not be shown.
@@ -95,6 +99,49 @@ The result in one line: the three languages this host can execute (Python,
 TypeScript, Java) produce byte-identical output, and one material divergence
 stays open on purpose — Go accepts an unknown record key where the other four
 reject it, and no Go toolchain exists here to fix it and prove the fix.
+
+---
+
+## graph-lab — how do we test the `swarm_graph` capability?
+
+The capability that answers *coverage, conflicts, critical path, frontier,
+expansion* over a workspace's own `.swarm/` artefacts and the live board. An
+independent review of it left five material findings: a denominator that is not
+reproducible, an answer that says "live board" when it read a snapshot, five
+assertions that cannot fail, a hard-coded `cycleDetected`, and a shipped suite
+that fails in a checkout with no `.swarm/`.
+
+This bed answers "how do we test this?" — and it is the only bed whose fixture
+ships with it: a byte-frozen copy of a real five-round lab (`D:\project\swarm-lab`)
+so the expected values stay reproducible after that lab is gone.
+
+| File | What it holds |
+|---|---|
+| `requirements.md` | R-01 to R-10, each with its own check |
+| `test-plan.md` | the design: the fixture, the three board variants, 43 value-exact checks, the 14-mutation matrix, the runner contract, and the known defects it pins |
+| `oracle.md` | the independent derivation of every expected number, with `file:line` evidence — and the parsing rule the tool leaves unpublished |
+| `expected.json` | the expected values, machine-readable |
+| `fixture-manifest.json` | every frozen file, its sha256, its HEAD blob, and whether the two agree |
+| `fixture/` | the frozen corpus: the real lab's 7 `.swarm/` files plus the `README.md` one report claims to have written |
+| `boards/` | the two board files: empty, and populated with a `blocked_by` chain and write scopes |
+| `fixtures/cycle/` | the synthetic two-work-item corpus whose dependency edges form a real 2-cycle |
+| `tools/run.mjs` | the bed: runs every layer, prints a table, exits by contract |
+| `report-*.md` | the lane reports: the corpus oracle, the design audit, and the bed implementation |
+| `acceptance.md` | **the verdict**, the defect register, and the boundary of what the bed does not verify |
+
+The result in one line: the bed runs, the expected values were derived
+independently of the tool that is being tested, and the defects the review
+found are pinned as **known defects** — red on purpose, each with its cause and
+its fix, so a fix that lands without re-baselining is visible immediately.
+
+As of 2026-12-06 the bed reports `checks: 43 total — 33 PASS, 10 KNOWN-DEFECT,
+0 UNEXPECTED-FAIL, 0 SKIP` and `mutation matrix (R-03): 14 mutations, 38 pairs
+— 34 discriminate, 4 known defects, 0 failures`, and exits 0. Two requirements
+are **not met** (R-03 — eight passing checks have no mutation yet; R-08 — the
+shipped suite still fails in a checkout with no `.swarm/`), two are **partially
+met** (R-04, R-06), and the rest are met with executed evidence. The verdict,
+the defect register and the boundary of what the bed does not verify are in
+`acceptance.md`.
 
 ---
 

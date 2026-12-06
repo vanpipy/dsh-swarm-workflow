@@ -1,0 +1,38 @@
+{
+  "capturedAt": "2026-12-06T00:00:00.000Z",
+  "capturedBy": "graph-lab fixture",
+  "tasks": [
+    {
+      "id": "task-101",
+      "subject": "First",
+      "text": "Covers R-01 and R-02.",
+      "status": "completed",
+      "blockedBy": [],
+      "writeScopes": ["src/"]
+    },
+    {
+      "id": "task-102",
+      "subject": "Second",
+      "text": "Covers R-03.",
+      "status": "in_progress",
+      "blockedBy": ["task-101"],
+      "writeScopes": ["src/"]
+    },
+    {
+      "id": "task-103",
+      "subject": "Third",
+      "text": "Covers R-04.",
+      "status": "pending",
+      "blockedBy": ["task-102"],
+      "writeScopes": ["src/"]
+    },
+    {
+      "id": "task-104",
+      "subject": "Fourth",
+      "text": "This task names no requirement id.",
+      "status": "pending",
+      "blockedBy": [],
+      "writeScopes": ["docs/"]
+    }
+  ]
+}
