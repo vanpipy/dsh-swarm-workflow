@@ -143,6 +143,13 @@ met** (R-04, R-06), and the rest are met with executed evidence. The verdict,
 the defect register and the boundary of what the bed does not verify are in
 `acceptance.md`.
 
+The bed was also run from a **fresh clone** of the branch — 43 checks, 33 PASS,
+10 KNOWN-DEFECT, exit 0. That run found one defect in the fixture itself: git's
+`autocrlf` rewrote the frozen bytes on checkout, so the manifest no longer
+matched and the bed's own H-02 check failed there. The repository's
+`.gitattributes` now marks the frozen corpus `-text`, the same treatment the
+bundle's own shipped files get.
+
 ---
 
 ## audit-rounds and provenance — the earlier audit of this bundle's own text

@@ -74,6 +74,16 @@ An earlier draft of the manifest claimed the other six files differed from HEAD 
 endings only; the byte comparison showed they do not, and that claim was removed rather than
 carried forward. The difference is stated rather than smoothed over.
 
+**The fixture must also survive a checkout.** `core.autocrlf=true` is set on this host, and
+without a rule git rewrote the frozen bytes as CRLF on a fresh clone, so the sha256 no
+longer matched the manifest and the bed's own H-02 check failed there (`matchesManifest:
+false`). The repository's `.gitattributes` therefore marks the frozen corpus, the cycle
+fixture and the two machine-readable files `-text`, the same treatment the bundle's own
+shipped files get. The proof is a clone, not a promise: `git clone --branch
+004-graph-task-capability …` into a scratch directory and run the bed there — 43 checks,
+33 PASS, 10 KNOWN-DEFECT, exit 0. A fixture that is checked in is not frozen until it
+survives a checkout on someone else's machine.
+
 `README.md` is copied in on purpose: it is the only repository file the acceptance report
 claims to have written, so without it the `conflicts` denominator loses a file node and the
 corpus stops matching what the tool says about it.

@@ -26,7 +26,7 @@ met** (R-04, R-06, and R-03's residue); the rest are **met** with executed evide
 
 | Req | Requirement (short) | Verdict | Evidence |
 |---|---|---|---|
-| R-01 | The corpus is frozen as a hash-pinned fixture whose provenance is recorded | **met** | `node docs/validation/graph-lab/tools/run.mjs --verify-manifest` → `manifest: 8/8 files match, 0 mismatched`, exit 0. The manifest pins each file's sha256, its HEAD blob's sha256 and whether the two agree; measured against `git cat-file blob HEAD:<path>`, six of the eight files are byte-identical to HEAD and two differ (`.swarm/requirements/textmetrics-lab.md` and `README.md`, both carrying uncommitted Round-10 work). The frozen fixture answers identically to the live corpus for all five ops — every `denominator` and `result` field compares equal. |
+| R-01 | The corpus is frozen as a hash-pinned fixture whose provenance is recorded | **met** | `node docs/validation/graph-lab/tools/run.mjs --verify-manifest` → `manifest: 8/8 files match, 0 mismatched`, exit 0. The manifest pins each file's sha256, its HEAD blob's sha256 and whether the two agree; measured against `git cat-file blob HEAD:<path>`, six of the eight files are byte-identical to HEAD and two differ (`.swarm/requirements/textmetrics-lab.md` and `README.md`, both carrying uncommitted Round-10 work). The frozen fixture answers identically to the live corpus for all five ops — every `denominator` and `result` field compares equal. **Verified in a fresh clone** (see §5.1): 43 checks, 33 PASS, 10 KNOWN-DEFECT, exit 0 — after `.gitattributes` was made to mark the fixture `-text`. |
 | R-02 | Every assertion is value-exact; no substring of a serialised answer | **met** | the bed's own discipline scan: `assertion discipline (R-02): 8 source file(s) scanned, 0 offender(s)`. |
 | R-03 | Every value-exact check has a named failure proof | **not met** | the matrix runs `14 mutations, 38 pairs — 34 discriminate, 4 known defects, 0 failures`, so the checks that carry a pair are proven to be able to fail. But **13 of the 43 checks have no mutation pair at all**, and 8 of those are *passing* checks with no failure proof: `G-02, G-04, G-17, G-19, G-23, G-25, S-05, S-06`. They assert structure (a denominator, an edge count, a note string, an empty array, an envelope key set, the cycle census) that no current mutation touches. The requirement as written is therefore not met. The fix is new mutations, not new assertions. |
 | R-04 | The five ops run against three board states, and a present-but-empty board is not a degradation | **partially met** | the bed runs all three states — no board, `boards/board-empty.json`, `boards/board-populated.json` — and the populated board's expectations were derived by hand and then audited independently. The **plugin** fails the quiet path: a present-but-empty board answers `degraded: true` with `{check: "board available", ok: false}` on all five ops, because `tools/task-graph/ops.mjs:833-854` computes `boardPresent = boardTasks.length > 0`. That is **KD-01**, and it is red in the bed on purpose. |
@@ -103,6 +103,39 @@ fix — the run under a concurrent writer exits 0, H-03 reads `PASS`, and stderr
 `concurrent writer (R-09): 1 file(s) under the repository .swarm/ changed while this run
 was in flight`.
 
+### 5.1 The fixture did not survive a clone — and the manifest caught it
+
+The Lead's fresh-clone run of the bed (not of the plugin's own suite) found a second
+defect, and this one was in the **bed's** fixture rather than in its assertions:
+
+```
+git clone --branch 004-graph-task-capability … $env:TEMP\lead-lab-clone
+node docs/validation/graph-lab/tools/run.mjs     →  exit 1
+  H-02 UNEXPECTED-FAIL  expected {"matchesManifest":true,…}
+                        observed {"matchesManifest":false,…}
+  checks: 43 total — 32 PASS, 10 KNOWN-DEFECT, 1 UNEXPECTED-FAIL
+```
+
+`core.autocrlf=true` is set on this host, and there was no rule keeping the frozen
+fixture out of git's line-ending conversion, so a fresh checkout rewrote the fixture's
+LF bytes as CRLF. The sha256 in `fixture-manifest.json` no longer matched the files on
+disk, and **the bed's own check was the thing that caught it** — which is the argument
+for a hash-pinned fixture rather than for a prose description of one.
+
+The fix is one `.gitattributes` block, marking the frozen corpus, the cycle fixture and
+the two machine-readable files `-text` — the same treatment the bundle's own shipped
+files already get (`.gitattributes:7-9`). With it, a fresh clone gives:
+
+```
+node docs/validation/graph-lab/tools/run.mjs     →  exit 0
+  H-02 PASS  the frozen fixture still matches the manifest and the run did not change it
+  checks: 43 total — 33 PASS, 10 KNOWN-DEFECT, 0 UNEXPECTED-FAIL, 0 SKIP
+```
+
+The lesson recorded for the next bed: **a fixture that is checked in is not frozen until
+it survives a checkout on someone else's machine**, and the only check that proves it is
+one that hashes the bytes in a clone.
+
 ## 6. What was fixed in the design by the audit, and what was not
 
 The design audit judged 36 claims — 31 `MATCH`, 3 `PARTIAL`, 2 `DISCREPANCY` — and every
@@ -151,6 +184,10 @@ node docs/validation/graph-lab/tools/run.mjs --layer A    # one layer
 node docs/validation/graph-lab/tools/run.mjs --layer E    # the mutation matrix
 node docs/validation/graph-lab/tools/run.mjs --verify-manifest
 node test/run.mjs                                         # the shipped suite
+
+# and the check that only a clone can make:
+git clone --branch 004-graph-task-capability <repo> $env:TEMP\clone
+cd $env:TEMP\clone; node docs/validation/graph-lab/tools/run.mjs   # exit 0
 ```
 
 Expected: `checks: 43 total — 33 PASS, 10 KNOWN-DEFECT, 0 UNEXPECTED-FAIL, 0 SKIP`,
@@ -171,6 +208,6 @@ are only partially met — all four are the plugin's, or the plan's, to close, n
 bed's to paper over.
 
 The next decision that belongs to the human: whether to fix the six pinned defects in
-`tools/task-graph/` and `test/swarm-graph.test.mjs`, and whether to commit and push the
-branch `004-graph-task-capability` — the capability branch is still unpushed, and this
-work item is uncommitted in the working tree.
+`tools/task-graph/` and `test/swarm-graph.test.mjs`, and whether to **push** the branch
+`004-graph-task-capability` — it is still unpushed. The lab itself is committed locally:
+`26dbc8f` (the bed) and `d013ec9` (the fixture's `-text` rule), both on top of `c660e3c`.
