@@ -12,8 +12,9 @@ implements each name. Every name below can be checked by opening the cited line.
 > a line number may have moved since. §7 says which conventions the reader
 > honours today, §9 says what it does not, and §10 publishes the measured
 > numbers behind both — dated, and with the command that reproduces them. The
-> `index.js` anchors come from the first pass; that file is not among the files
-> under concurrent edit.
+> `index.js` anchors were re-measured on 2026-12-06, after the bundle's two
+> deletions shortened that file, so they point at the lines that hold the code
+> today.
 
 The intended model is written in `.swarm/designs/swarm-graph-task-design.md`
 §R2 (`:95`): node types §R2.1 (`:103-118`), edge types §R2.2 (`:120-160`), the
@@ -33,7 +34,7 @@ Two surfaces run that one deriver:
 
 | surface | where | board it reads |
 | --- | --- | --- |
-| the shipped tool `swarm_graph` | registered at `index.js:1617`; the module is loaded through the memoised loader `loadTaskGraph()` (`index.js:1275-1283`) at the call site `index.js:1694` | the **live** board, read through the same read-only relay the board tool uses (`index.js:1699-1713`) |
+| the shipped tool `swarm_graph` | registered at `index.js:1526`; the module is loaded through the memoised loader `loadTaskGraph()` (`index.js:1184-1192`) at the call site `index.js:1603` | the **live** board, read through the same read-only relay the board tool uses (`index.js:1618-1622`) |
 | the command line | `tools/task-graph/cli.mjs` (usage at `cli.mjs:45`); the board comes from `--board=<file>` (`cli.mjs:77-78`), otherwise the board-snapshot **cache** (`cli.mjs:80` → `tools/task-graph/build.mjs:44`) | the file you name, or the cache |
 
 The corpus is the workspace's own `.swarm/` directory, so a checkout that does
@@ -91,7 +92,7 @@ artefact and line it was read from.
 
 Declared as `OP_NAMES` at `tools/task-graph/ops.mjs:28`, answered by
 `runOp()` (`ops.mjs:973`); the tool description states them at
-`index.js:1618-1619`, and this bundle's own README states them at
+`index.js:1527-1528`, and this bundle's own README states them at
 `README.md:92-98`.
 
 | operation | the question | the denominator it reports | implemented at |
@@ -186,7 +187,7 @@ it, so an element can be walked back to the prototype graph
 
 | convention | what it says | where it is parsed | honoured today? |
 | --- | --- | --- | --- |
-| requirement block `id:` | the design's one new artefact convention: a requirement block carries a written `id:` field (design §R2.4, `:215-247`) | `ID_FIELD_RE` (`derive.mjs:72`), read at `derive.mjs:426` (the heading branch), `:465` and `:489` (the two plain-text branches); the written value must match `ID_VALUE_RE` (`:74`); **a written id outranks the heading token** (`derive.mjs:429`), and the id line is metadata — it never becomes prose: the block's node is built from the id (`:546`) and the block's id is the written `b.id`, else a positional `#` plus the block number (`:514`) | **Yes.** The reader honours the field today, and the corpus now uses the convention: all 153 requirement blocks carry a written id, so a fresh derivation reports `writtenIds=153, derivedIds=0` — no block falls back to a positional id (§10). The three *other* fields are still read only as `requirement`, `check` and `source` (`FIELD_RE`, `derive.mjs:70`); a heading id (`HEADING_ID_RE`, `:68`) and a bare id line (`PLAIN_ID_RE`, `:69`) are read as well. |
+| requirement block `id:` | the design's one new artefact convention: a requirement block carries a written `id:` field (design §R2.4, `:215-247`) | `ID_FIELD_RE` (`derive.mjs:72`), read at `derive.mjs:426` (the heading branch), `:465` and `:489` (the two plain-text branches); the written value must match `ID_VALUE_RE` (`:74`); **a written id outranks the heading token** (`derive.mjs:429`), and the id line is metadata — it never becomes prose: the block's node is built from the id (`:546`) and the block's id is the written `b.id`, else a positional `#` plus the block number (`:514`) | **Yes.** The reader honours the field today, and the corpus now uses the convention: every requirement block carries a written id — a fresh derivation on 2026-12-06 reports `writtenIds=158, derivedIds=0` over 158 blocks in 17 sets, so no block falls back to a positional id (§10; the corpus is live, so the count moves). The three *other* fields are still read only as `requirement`, `check` and `source` (`FIELD_RE`, `derive.mjs:70`); a heading id (`HEADING_ID_RE`, `:68`) and a bare id line (`PLAIN_ID_RE`, `:69`) are read as well. |
 | the task's set mention + id citation | the board task names the requirement set path and the requirement id it serves; that pair is what the `satisfies` edge is derived from | the set mention at `derive.mjs:644` (`setMentions`, matched by `REQ_SET_PATH_RE`, `:78`), its file stem at `:643` (`stemOf`) and `:645` (`namedStems`); the id tokens at `:646` (`idTokens`, `ID_TOKEN_RE`, `:67`); the disambiguation at `:647-671`; the edge at `:674` | **Yes**, and the path separator no longer limits it: `REQ_SET_PATH_RE` (`derive.mjs:78`) matches either separator (`/\.swarm[\\/]requirements[\\/][A-Za-z0-9._-]+\.md/g`). Measured on 2026-12-06: a one-task board naming `graph-task-capability.md` derives the same single `satisfies` edge (`R2`) in the POSIX form and in the Windows form; on the live board the covered set grew from 12 ids to 16 (`coveredByTask=16`), and the number of ambiguous ids did not change (`ambiguousIdCount=7`). |
 | board `blocked_by` | the board's own dependency field, read as `depends_on` between tasks | `derive.mjs:626` (the edge, rule `R-DEP-BLOCKED`) | **Yes.** The ops read the same edges into the critical path (`opCriticalPath`, `ops.mjs:527`). |
 | the promotion path | a discovered finding becomes a task the coordinator creates; the design calls the relation `promoted_to` and never stores it | the board pass collects the tokens (`promotionTokens`, `derive.mjs:582`; matched by `DISCOVERS_TOKEN_RE`, `:86`, at `:596-597`); the promotion pass (from `derive.mjs:928`) parses each token (`parseDiscoveryToken`, `:112`) and resolves it (`resolveDiscoveryNode`, `:136`), then adds the edge `promoted_to: discovered_work → task` (`:944`, rule `R-PROMOTED-TO`, `:945`); the discovered work itself is a node at `derive.mjs:901` | **Yes — the reader honours it today.** The token has **two accepted forms** that resolve onto the same node: the design's form `disc:<report>#<n>` (design `:329`) and the node id the derivation writes, `discovered:<file>:<line>` (`derive.mjs:898`). `parseDiscoveryToken` strips either prefix and splits the file from the number, and `resolveDiscoveryNode` resolves either spelling onto the same discovery node — the design token and the code's node id are two spellings of one reference, and the emitted node id was **not** renamed. Measured 2026-12-06 on a one-task probe board: the token `disc:adjust-craft.md#477` derives `promoted:discovered:adjust-craft.md:477 → task:task-probe`, and the token `discovered:adjust-craft.md:477` derives the same edge. A token that names no discovery is recorded in `findings.promotions` as unresolved and never becomes an edge: the probe token `disc:no-such-report.md#999` produced 0 edges and 1 unresolved record. On this board the route is unused — 0 tokens read, 0 promotions (§10) — because no live task carries one; §9 says so in full. |
@@ -209,7 +210,7 @@ machine-written, two hand-written wrappers:
 
 | file | what it is | machine-written? | regenerated by | read by |
 | --- | --- | --- | --- | --- |
-| `.swarm/graph/corpus-graph.json` | the derived graph, cached | yes | `node tools/task-graph/build.mjs` (written inside `buildGraph`, `build.mjs:97`; the path is `CACHE_REL`, `:23`); `node .swarm/graph/build-corpus-graph.mjs` | nothing at runtime — `swarm_graph` re-derives on every call (`index.js:1694`); only an explicit `--from-json` run reads a graph file (`cli.mjs:84`) |
+| `.swarm/graph/corpus-graph.json` | the derived graph, cached | yes | `node tools/task-graph/build.mjs` (written inside `buildGraph`, `build.mjs:97`; the path is `CACHE_REL`, `:23`); `node .swarm/graph/build-corpus-graph.mjs` | nothing at runtime — `swarm_graph` re-derives on every call (`index.js:1603`); only an explicit `--from-json` run reads a graph file (`cli.mjs:84`) |
 | `.swarm/graph/board-snapshot.json` | **DATA**: a snapshot of one board read (`capturedAt`, `capturedBy`, `tasks`) | yes — but no command in the bundle writes it; it is refreshed by hand from a board read | `node .swarm/graph/build-corpus-graph.mjs` (reads it; does not rewrite it) | the CLI's default board (`cli.mjs:80` → `build.mjs:44`) and `buildGraph`'s default (`build.mjs:97`) |
 | `.swarm/graph/build-corpus-graph.mjs` | a thin wrapper around the package's own `build.mjs` — it holds **no** copy of the rules; it reads the snapshot through the package's own loader (`loadBoard(ROOT)`, `build-corpus-graph.mjs:32`) | no (hand-written) | — | a person, or a lane |
 | `.swarm/graph/graph-ops.mjs` | a thin wrapper that prints one of the five operations as one JSON document, with the root set to this workspace (`graph-ops.mjs:23`) | no (hand-written) | — | a person, or a lane |
@@ -235,7 +236,7 @@ as well — the same `capturedBy` every other read path publishes.
 
 A snapshot is stale by nature: the file in this repository was captured at
 `2026-12-06T14:44:00+08:00` and holds the ten tasks of the board as it stood
-then, while the live board of the current session holds twelve. The shipped tool
+then, while the live board of the current session holds sixteen. The shipped tool
 reads the live board, so only a CLI run without `--board` reads the cache.
 
 ## 9. The reader's current limits, as measured
@@ -245,7 +246,7 @@ commands in §11.
 
 - **The promotion route exists, and this corpus does not use it.** No live board
   task carries a `discovers:` token, so `promotionsByToken=0` and `promoted=0`
-  against 122 discovered-work nodes (§10). The route itself is exercised only by
+  against 133 discovered-work nodes (§10; the corpus has grown since that snapshot). The route itself is exercised only by
   a probe on this repository: the design's token form and the node-id form each
   derive one `promoted_to` edge, and a token that names no discovery is recorded
   as unresolved instead of becoming an edge (§7, last row). The relation exists;
@@ -264,7 +265,7 @@ commands in §11.
   is reported as ambiguous) where the old first-mention-wins reader derived one.
 - **The served tool answers with the reader code the host imported.** The graph
   is re-derived on every call, so an answer always follows the corpus on disk;
-  but the module is imported once (`index.js:1275-1283` memoises the import), so
+  but the module is imported once (`index.js:1184-1192` memoises the import), so
   a change to `tools/task-graph/**` is visible to the served tool only after the
   host restarts. Measured 2026-12-06 over the same corpus: the served
   `swarm_graph coverage --root=<this repository>` reported
@@ -318,6 +319,10 @@ at `2026-12-06T13:57:46Z`; by the end of that day the live corpus had grown to
 the board to **14** tasks. The denominators below are the ones this document
 was MEASURED against — the shape of the answer and the rules behind it are what
 the document defines; the counts are what one corpus produced on one date.
+A fresh derivation after the bundle's deletions (2026-12-06,
+`node tools/task-graph/cli.mjs coverage`) reports **158** requirement blocks in
+**17** sets and **99** lane reports, and the live board now holds **16** tasks —
+the corpus the table below was taken from has since grown.
 
 ```
 node tools/task-graph/cli.mjs coverage --board=<the captured board file>
