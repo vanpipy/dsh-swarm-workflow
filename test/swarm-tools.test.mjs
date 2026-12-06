@@ -81,6 +81,9 @@ function hostCtx(overrides = {}) {
       list: () => [root, agent, worker],
       isOwnedBy: (childId, owner) => owners[childId] === owner?.id,
     },
+    // Every real host has a tool registry; the graph is registered on it
+    // alone, so it does not need any of the three services below.
+    tools: { register: () => () => {} },
     ...overrides,
   }
 }
@@ -120,15 +123,21 @@ for (const definition of fullTools) {
 }
 
 // A tool is registered only when the host has the service behind it, so the
-// prompt never advertises a primitive this host can only fail at.
+// prompt never advertises a primitive this host can only fail at. The graph is
+// the exception: it derives itself from the workspace's own artefacts and reads
+// the board only as a bonus, so it waits for the tool registry alone and a host
+// without the teams service still gets it.
 check('a host without the worktrees service builds three tools',
   buildSwarmTools(hostCtx({ agentTeams: teamsService, subagents: subagentsService })).length === 3)
-check('a host without the teams service builds two tools',
-  buildSwarmTools(hostCtx({ worktrees: worktreesService, subagents: subagentsService })).length === 2)
+check('a host without the teams service still builds the graph tool',
+  buildSwarmTools(hostCtx({ worktrees: worktreesService, subagents: subagentsService })).length === 3)
 check('a host without the subagents service builds three tools',
   buildSwarmTools(hostCtx({ worktrees: worktreesService, agentTeams: teamsService })).length === 3)
-check('a host without any of the three services builds no swarm tool',
-  buildSwarmTools(hostCtx()).length === 0)
+check('a host without any of the three services still builds the graph tool',
+  buildSwarmTools(hostCtx()).length === 1)
+check('the graph tool is the one that survives a host with no service at all',
+  buildSwarmTools(hostCtx()).map((entry) => entry.name).join(',') === 'swarm_graph',
+  buildSwarmTools(hostCtx()).map((entry) => entry.name).join(','))
 
 // --- swarm_worktree ---------------------------------------------------------
 
@@ -229,6 +238,45 @@ check('a host without any of the three services builds no swarm tool',
   await checkThrows('swarm_task refuses to delete a task',
     () => tool(tools, 'swarm_task').execute({ action: 'delete', task_id: 'task-1', expected_revision: 3 }, { agent, signal }), 'refuses to delete')
 
+  // The list filters and pages exactly as the host's own board tool does, so
+  // the two surfaces read the same board the same way.
+  const board = [
+    { id: 'task-a', revision: 1, subject: 'A pending task', description: '', status: 'pending', blockedBy: [], writeScopes: [], ownerName: 'lead', ready: true, writeScopeWarnings: [] },
+    { id: 'task-b', revision: 1, subject: 'A blocked task', description: '', status: 'in_progress', blockedBy: ['task-a'], writeScopes: [], ownerName: 'worker', ready: false, writeScopeWarnings: [] },
+    { id: 'task-c', revision: 1, subject: 'A done task', description: '', status: 'completed', blockedBy: [], writeScopes: [], ownerName: undefined, ready: true, writeScopeWarnings: [] },
+  ]
+  const filterTools = buildSwarmTools(hostCtx({
+    agentTeams: {
+      tryMembership: (candidate) => (candidate === agent ? { role: 'lead' } : undefined),
+      listTasks: () => board,
+      getTask: (caller, id) => board.find((entry) => entry.id === id),
+      updateTask: async () => { throw new Error('the list never writes') },
+    },
+  }))
+  const boardTool = tool(filterTools, 'swarm_task')
+  const pending = await boardTool.execute({ action: 'list', status: 'pending' }, { agent, signal })
+  check('swarm_task filters the board by status', pending.tasks.length === 1 && pending.tasks[0].id === 'task-a', JSON.stringify(pending.tasks.map((entry) => entry.id)))
+  const owned = await boardTool.execute({ action: 'list', owner: 'worker' }, { agent, signal })
+  check('swarm_task filters the board by owner', owned.tasks.length === 1 && owned.tasks[0].id === 'task-b', JSON.stringify(owned.tasks.map((entry) => entry.id)))
+  const unowned = await boardTool.execute({ action: 'list', owner: 'unowned' }, { agent, signal })
+  check('swarm_task filters the board for the tasks nobody owns', unowned.tasks.length === 1 && unowned.tasks[0].id === 'task-c', JSON.stringify(unowned.tasks.map((entry) => entry.id)))
+  const notReady = await boardTool.execute({ action: 'list', ready: false }, { agent, signal })
+  check('swarm_task filters the board by readiness', notReady.tasks.length === 1 && notReady.tasks[0].id === 'task-b', JSON.stringify(notReady.tasks.map((entry) => entry.id)))
+  const page = await boardTool.execute({ action: 'list', limit: 2 }, { agent, signal })
+  check('swarm_task pages the board', page.tasks.length === 2 && page.tasks[0].id === 'task-a' && page.tasks[1].id === 'task-b', JSON.stringify(page.tasks.map((entry) => entry.id)))
+  check('swarm_task says where the next page starts', page.nextCursor === 2, String(page.nextCursor))
+  const lastPage = await boardTool.execute({ action: 'list', limit: 2, cursor: 2 }, { agent, signal })
+  check('swarm_task reads the page it is asked for', lastPage.tasks.length === 1 && lastPage.tasks[0].id === 'task-c', JSON.stringify(lastPage.tasks.map((entry) => entry.id)))
+  check('swarm_task stops paging when the board is exhausted', lastPage.nextCursor === undefined, String(lastPage.nextCursor))
+  const renderedPage = boardTool.output.render({}, page)
+  check('swarm_task renders where the next page starts', renderedPage[0].text.includes('nextCursor=2'), renderedPage[0].text)
+  const ownerNames = await boardTool.execute({ action: 'list' }, { agent, signal })
+  check('swarm_task publishes the owner under the host name too', ownerNames.tasks.find((entry) => entry.id === 'task-b')?.ownerName === 'worker' && ownerNames.tasks.find((entry) => entry.id === 'task-b')?.owner === 'worker', JSON.stringify(ownerNames.tasks.find((entry) => entry.id === 'task-b')))
+  await checkThrows('swarm_task refuses a limit out of range',
+    () => boardTool.execute({ action: 'list', limit: 0 }, { agent, signal }), 'limit')
+  await checkThrows('swarm_task refuses a negative cursor',
+    () => boardTool.execute({ action: 'list', cursor: -1 }, { agent, signal }), 'cursor')
+
   // The relay is only allowed through an ancestor of the CALLER that the TEAM
   // SERVICE recognises as a member: an arbitrary root would act with a
   // credential the service never granted it, which is the privilege-
@@ -314,7 +362,7 @@ check('a host without any of the three services builds no swarm tool',
     () => tool(refusingTools, 'swarm_task').execute({ action: 'set_dependencies', task_id: 'task-1', expected_revision: 3, blocked_by: ['task-2'] }, { agent, signal }), 'dependency cycle')
 
   const noTeams = buildSwarmTools(hostCtx())
-  check('a host without the teams service has no board tool', noTeams.length === 0)
+  check('a host without the teams service has no board tool', noTeams.some((entry) => entry.name === 'swarm_task') === false, JSON.stringify(noTeams.map((entry) => entry.name)))
 }
 
 // --- the lossless-JSON rule --------------------------------------------------
@@ -504,7 +552,7 @@ function undefinedPaths(value, path = 'result') {
     () => tool(tools, 'swarm_child').execute({ action: 'stop' }, { agent, signal }), 'needs a target')
 
   const noSubagents = buildSwarmTools(hostCtx())
-  check('a host without the subagents service has no child tool', noSubagents.length === 0)
+  check('a host without the subagents service has no child tool', noSubagents.some((entry) => entry.name === 'swarm_child') === false, JSON.stringify(noSubagents.map((entry) => entry.name)))
 }
 
 // --- the report -------------------------------------------------------------

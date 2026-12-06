@@ -440,7 +440,7 @@ function createOps(graph, board) {
     const undeclaredScopeWrites = [];
     for (const t of boardTasks) {
       const declared = t.writeScopes ?? [];
-      const text = t.text ?? '';
+      const text = String(t.description ?? t.text ?? '');
       const lines = text.split(/\r?\n/);
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
@@ -692,7 +692,8 @@ function createOps(graph, board) {
       completedTasks: done,
       requirementsWithNoTask,
       requirementsWithATask,
-      note: '"ready" = the board status is not completed and every blocker is completed or absent. A requirement with no task is not a ready task: it has no task at all.',
+      readyMeaning: 'the board status is not completed and every blocker names a board task whose status is completed — the board\'s own rule, so the graph and the board never disagree about readiness. A blocker that names no task is not completed, so the task is not ready.',
+      note: '"ready" = the rule in readyMeaning. A requirement with no task is not a ready task: it has no task at all.',
     };
   }
 
@@ -819,6 +820,10 @@ function envelope(op, payload, checks, graph, context, board) {
     },
     denominator: payload?.denominator ?? {},
     result: payload ?? {},
+    // The payload's own keys, so a reader knows what the result carries
+    // without knowing every operation's shape in advance. The plugin tool
+    // publishes them under the same name.
+    resultKeys: Object.keys(payload ?? {}),
   };
 }
 

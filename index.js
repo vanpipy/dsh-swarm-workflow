@@ -982,13 +982,20 @@ export const SWARM_TOOL_NAMES = ['swarm_worktree', 'swarm_task', 'swarm_graph', 
  *
  * A tool is registered only when the host has that service, so the prompt
  * never advertises a primitive that this host can only fail at.
+ *
+ * The graph is the one exception. It derives itself from the workspace's own
+ * artefacts — the requirement blocks, the lane reports, the decisions — and
+ * reads the board only as a bonus, so it is gated on the tool registry itself.
+ * Gating it on the board service would have taken the whole capability away
+ * from a host that has no teams service, and the board's absence is something
+ * the tool can report rather than something it can be prevented from.
  * @type {Record<string, string>}
  */
 export const SWARM_TOOL_SERVICES = {
   swarm_worktree: 'worktrees',
   swarm_task: 'agentTeams',
   swarm_child: 'subagents',
-  swarm_graph: 'agentTeams',
+  swarm_graph: 'tools',
 }
 
 /**
@@ -1177,6 +1184,12 @@ function membershipRole(membership) {
  * Every field is projected to the type the output schema declares, so a task
  * the host describes thinly — an unowned one carries no ownerName — can never
  * make the tool result a value the host refuses.
+ *
+ * The owner's name is published under both names. The host calls the field
+ * `ownerName`, and the host's own board tools publish it under that name; a
+ * short `owner` is published beside it so the compact projection keeps the
+ * name it always had. A lane that reads the board with one surface and writes
+ * it with the other must not have to translate the field to stay right.
  * @param {object} task - the host's task view.
  * @returns {object} the compact task.
  */
@@ -1187,6 +1200,7 @@ function projectTask(task) {
     subject: textOrEmpty(task.subject),
     status: textOrEmpty(task.status),
     owner: textOrEmpty(task.ownerName),
+    ownerName: textOrEmpty(task.ownerName),
     ready: task.ready === true,
     blockedBy: Array.isArray(task.blockedBy) ? task.blockedBy : [],
     writeScopes: Array.isArray(task.writeScopes) ? task.writeScopes : [],
@@ -1437,6 +1451,29 @@ export function buildSwarmToolDefinitions(ctx) {
             description:
               'The ids of the tasks that have to finish before this one can be claimed. Only the "set_dependencies" action reads it. The board replaces the whole list, so an empty list clears every blocker, and it refuses a task that blocks itself, a blocker that does not exist, and a cycle.',
           },
+          status: {
+            type: 'string',
+            enum: ['pending', 'in_progress', 'completed'],
+            description: 'Only the "list" action reads it: keep the tasks with this status.',
+          },
+          owner: {
+            type: 'string',
+            description:
+              'Only the "list" action reads it: keep the tasks this member owns, or — with the word "unowned" — the tasks nobody owns.',
+          },
+          ready: {
+            type: 'boolean',
+            description:
+              'Only the "list" action reads it: keep the tasks that are ready (every blocker completed) or the ones that are not.',
+          },
+          cursor: {
+            type: 'integer',
+            description: 'Only the "list" action reads it: the zero-based offset into the filtered list. Defaults to 0.',
+          },
+          limit: {
+            type: 'integer',
+            description: 'Only the "list" action reads it: how many rows to return, 1 through 100. Defaults to 50.',
+          },
         },
         required: ['action'],
         additionalProperties: false,
@@ -1457,6 +1494,7 @@ export function buildSwarmToolDefinitions(ctx) {
                 subject: { type: 'string' },
                 status: { type: 'string' },
                 owner: { type: 'string' },
+                ownerName: { type: 'string' },
                 ready: { type: 'boolean' },
                 blockedBy: { type: 'array' },
                 writeScopes: { type: 'array' },
@@ -1466,6 +1504,7 @@ export function buildSwarmToolDefinitions(ctx) {
               additionalProperties: false,
             },
             tasks: { type: 'array' },
+            nextCursor: { type: 'integer' },
           },
           additionalProperties: false,
         },
@@ -1477,7 +1516,8 @@ export function buildSwarmToolDefinitions(ctx) {
           if (Array.isArray(value.tasks)) {
             const rows = value.tasks.map((task) => `  ${task.id} [${task.status}] rev ${task.revision} ${task.owner ? `owner ${task.owner}` : 'unowned'} — ${task.subject}`)
             const note = value.relayed ? 'Read-only relay: this session is not a team member, so the board was read through an ancestor the team service recognises and cannot be changed from here.' : ''
-            return [textBlock(`${value.tasks.length} task(s) on the board\n${rows.join('\n')}${note ? `\n${note}` : ''}${actor}${authority}`)]
+            const more = Number.isInteger(value.nextCursor) ? `\n  more tasks: nextCursor=${value.nextCursor}` : ''
+            return [textBlock(`${value.tasks.length} task(s) on the board\n${rows.join('\n')}${more}${note ? `\n${note}` : ''}${actor}${authority}`)]
           }
           const task = value.task
           const warnings = Array.isArray(task.writeScopeWarnings) && task.writeScopeWarnings.length > 0
@@ -1502,7 +1542,34 @@ export function buildSwarmToolDefinitions(ctx) {
           } catch (error) {
             throw new Error(`swarm_task could not list the board: ${error?.message ?? String(error)}`)
           }
-          return { relayed, actor: agent.id, authority: textOrEmpty(authority.id), authorityRole: role, tasks: tasks.map(projectTask) }
+          // The same filters the host's own board tool applies, so the two
+          // surfaces read the same board the same way: an exact status, an
+          // owner (the word "unowned" for the tasks nobody owns), a readiness,
+          // and a page. The host filters after the fact, and so does this.
+          const status = args?.status
+          const owner = args?.owner
+          const ready = args?.ready
+          const filtered = tasks.filter((task) => (
+            (status === undefined || task.status === status)
+            && (owner === undefined || (owner === 'unowned' ? task.ownerName === undefined : task.ownerName === owner))
+            && (ready === undefined || task.ready === ready)
+          ))
+          const cursor = args?.cursor ?? 0
+          const limit = args?.limit ?? 50
+          if (!Number.isSafeInteger(cursor) || cursor < 0) {
+            throw new Error('The "list" action needs cursor: a whole number of rows to skip, zero or more. Zero starts at the first task.')
+          }
+          if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+            throw new Error('The "list" action needs limit: a whole number of rows from 1 through 100. Fifty is the default.')
+          }
+          return {
+            relayed,
+            actor: agent.id,
+            authority: textOrEmpty(authority.id),
+            authorityRole: role,
+            tasks: filtered.slice(cursor, cursor + limit).map(projectTask),
+            ...(cursor + limit < filtered.length ? { nextCursor: cursor + limit } : {}),
+          }
         }
         const taskId = args?.task_id
         if (typeof taskId !== 'string' || taskId.length === 0) {
@@ -1549,7 +1616,7 @@ export function buildSwarmToolDefinitions(ctx) {
     {
       name: 'swarm_graph',
       description:
-        "Answer a question about the task graph this session's own work already describes: the requirement blocks, the board tasks, the lane reports and the decisions. The graph is derived on every call from the artefacts under .swarm/ and from the live board, so it stores nothing of its own and never goes stale. The five questions: coverage (which requirement ids no task covers, with the ids themselves), conflicts (which tasks' write scopes intersect, and which files two different lanes both claim), critical_path (the longest dependency chain and the weight behind its gate), frontier (which tasks are ready now, and which requirements have no task at all), expansion (which discoveries a lane reported and no task was ever made for). Read-only: it never writes to the board and never creates a task.",
+        "Answer a question about the task graph this session's own work already describes: the requirement blocks, the board tasks, the lane reports and the decisions. The graph is derived on every call from the artefacts under .swarm/ and from the live board, so it stores nothing of its own and never goes stale. The five questions: coverage (which requirement ids no task covers, with the ids themselves), conflicts (which tasks' write scopes intersect, and which files two different lanes both claim), critical_path (the longest dependency chain and the weight behind its gate), frontier (which tasks are ready now, and which requirements have no task at all), expansion (which discoveries a lane reported and no task was ever made for). Read-only: it never writes to the board and never creates a task. A lane may read it to see what its own work covers and what waits for it; the decisions the graph feeds — the promotion of a discovery, the plan of the work — belong to the Coordinator. The board is optional: on a host without the agent teams service the tool still answers from the workspace's own artefacts and says that the board is missing. The corpus is the workspace's own .swarm/, so a checkout that does not carry it (a fresh clone, a worktree) has no graph to read.",
       parameters: {
         type: 'object',
         properties: {
@@ -1570,15 +1637,43 @@ export function buildSwarmToolDefinitions(ctx) {
         schema: {
           type: 'object',
           properties: {
-            op: { type: 'string' },
+            op: { type: 'string', enum: ['coverage', 'conflicts', 'critical_path', 'frontier', 'expansion'] },
             degraded: { type: 'boolean' },
             degradedReason: { type: 'string' },
-            degradationChecks: { type: 'array' },
-            vocabulary: { type: 'object' },
-            inputs: { type: 'object' },
-            denominator: { type: 'object' },
-            result: { type: 'object' },
+            degradationChecks: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  check: { type: 'string' },
+                  ok: { type: 'boolean' },
+                  detail: { type: 'string' },
+                },
+                required: ['check', 'ok', 'detail'],
+                additionalProperties: true,
+              },
+            },
+            vocabulary: { type: 'object', additionalProperties: true },
+            inputs: { type: 'object', additionalProperties: true },
+            denominator: { type: 'object', additionalProperties: true },
+            result: { type: 'object', additionalProperties: true },
+            resultKeys: { type: 'array', items: { type: 'string' } },
+            relayed: { type: 'boolean' },
+            authority: { type: 'string' },
           },
+          required: [
+            'op',
+            'degraded',
+            'degradedReason',
+            'degradationChecks',
+            'vocabulary',
+            'inputs',
+            'denominator',
+            'result',
+            'resultKeys',
+            'relayed',
+            'authority',
+          ],
           additionalProperties: false,
         },
         render: (args, value) => {
@@ -1588,7 +1683,10 @@ export function buildSwarmToolDefinitions(ctx) {
           const denominator = value.denominator && typeof value.denominator === 'object'
             ? `\n  denominator: ${Object.entries(value.denominator).map(([key, count]) => `${key}=${count}`).join(', ')}`
             : ''
-          return [textBlock(`swarm_graph ${value.op}${degraded}${root}${denominator}\n  the full answer is in the structured result; every id it names carries the file and line it came from.`)]
+          const relayed = value.relayed
+            ? `\n  board read through ${value.authority}: this session is not a team member, so the board was read read-only through an ancestor the team service recognises`
+            : ''
+          return [textBlock(`swarm_graph ${value.op}${degraded}${root}${denominator}${relayed}\n  the full answer is in the structured result; every id it names carries the file and line it came from.`)]
         },
       },
       execute: async (args, exec) => {
@@ -1598,20 +1696,28 @@ export function buildSwarmToolDefinitions(ctx) {
         const teams = optionalService(ctx, 'agentTeams')
         let board = null
         let boardReason = null
+        // The board is read through the same relay the board tool uses, and the
+        // answer says so: a lane that reads the graph must be able to tell
+        // whether it read the board directly or through the Coordinator.
+        let relayed = false
+        let authorityName = ''
         if (teams === undefined) {
           boardReason = 'board unavailable: this host has no agent teams service'
         } else if (agent === undefined) {
           boardReason = 'board unavailable: this call carries no agent, so the board cannot be read'
         } else {
           try {
-            const { authority } = boardAuthority(agent, exec?.parent)
-            const tasks = teams.listTasks(authority)
+            const relay = boardAuthority(agent, exec?.parent)
+            relayed = relay.relayed === true
+            authorityName = textOrEmpty(relay.authority.id)
+            const tasks = teams.listTasks(relay.authority)
             board = {
               capturedAt: new Date().toISOString(),
+              capturedBy: authorityName,
               tasks: tasks.map((task) => ({
                 id: textOrEmpty(task.id),
                 subject: textOrEmpty(task.subject),
-                text: typeof task.description === 'string' ? task.description : '',
+                description: typeof task.description === 'string' ? task.description : '',
                 status: textOrEmpty(task.status),
                 blockedBy: Array.isArray(task.blockedBy) ? task.blockedBy : [],
                 writeScopes: Array.isArray(task.writeScopes) ? task.writeScopes : [],
@@ -1655,6 +1761,15 @@ export function buildSwarmToolDefinitions(ctx) {
           inputs: { ...(answer?.inputs ?? {}), root: resolved.root, tried: resolved.tried },
           denominator: answer?.denominator ?? {},
           result: answer?.result ?? {},
+          // The payload's own keys, so a reader knows what the result carries
+          // without having to know the shape of every operation in advance.
+          resultKeys: Array.isArray(answer?.resultKeys)
+            ? answer.resultKeys
+            : Object.keys(answer?.result ?? {}),
+          // The board was read through the same relay the board tool uses, and
+          // the answer says which member's authority it was read under.
+          relayed,
+          authority: authorityName,
         }
       },
     },
@@ -1935,7 +2050,11 @@ export function apply(ctx) {
   for (const definition of buildSwarmToolDefinitions(ctx)) {
     const service = SWARM_TOOL_SERVICES[definition.name]
     if (service === undefined) continue
-    registerWhenAvailable(ctx, ['tools', service], definition.name, (childCtx) => {
+    // The registry is always waited for. A tool whose own service IS the
+    // registry — the graph, which needs the workspace and not a board service —
+    // waits for it once, not twice.
+    const wanted = service === 'tools' ? ['tools'] : ['tools', service]
+    registerWhenAvailable(ctx, wanted, definition.name, (childCtx) => {
       const tools = optionalService(childCtx, 'tools')
       if (tools === undefined) return undefined
       try {

@@ -79,7 +79,8 @@ function tool(tools, name) {
  *
  * Only the services the graph tool reads are stubbed: the agent registry (so
  * the board authority can be resolved) and the teams service (so the board can
- * be read).
+ * be read). The tool registry is always there — every real host has one, and
+ * the graph is registered on it alone.
  * @param {object} overrides - the services the host has.
  * @returns {object} the plugin context.
  */
@@ -92,6 +93,7 @@ function hostCtx(overrides = {}) {
       list: () => [rootAgent, agent],
       isOwnedBy: (childId, owner) => childId === agent.id && owner?.id === rootAgent.id,
     },
+    tools: { register: () => () => {} },
     get: (key) => services[key],
   }
 }
@@ -276,6 +278,7 @@ if (taskGraph !== null) {
   const frontierText = JSON.stringify(frontier?.result ?? {})
   check('the frontier answer names the task that is ready', frontierText.includes('task-1'), frontierText.slice(0, 400))
   check('the frontier answer names the requirement with no task', frontierText.includes('F2'), frontierText.slice(0, 400))
+  check('the frontier states the rule the board applies', /completed/i.test(String(frontier?.result?.readyMeaning ?? '')) && !/or absent/i.test(String(frontier?.result?.readyMeaning ?? '')), JSON.stringify(frontier?.result?.readyMeaning))
 
   const conflicts = taskGraph.runOp('conflicts', graph, { board: FIXTURE_BOARD, root: workspace })
   const conflictsText = JSON.stringify(conflicts?.result ?? {})
@@ -341,12 +344,33 @@ if (taskGraph !== null) {
   check('the graph tool names the ids it found', JSON.stringify(answer.result).includes('F1'))
   check('the graph tool read the board as the calling member', reads[0] === agent)
   check('the graph tool did not write to the board', writes.length === 0, `writes: ${writes.length}`)
+  check('the graph tool says who the board was read under', answer.relayed === false && answer.authority === agent.id, `${answer.relayed} / ${answer.authority}`)
+  // The authority model the board tool publishes is the same one the graph
+  // reads the board under: a lane outside the team reads it through an
+  // ancestor the team service recognises, and the answer says which one.
+  const worker = { id: 'session-worker' }
+  const relayAnswer = await graphTool.execute({ op: 'coverage', root: workspace }, { agent: worker, parent: agent, signal })
+  check('the graph says the board was read through an ancestor', relayAnswer.relayed === true && relayAnswer.authority === agent.id, `${relayAnswer.relayed} / ${relayAnswer.authority}`)
+  check('the graph tool names the keys its result carries', Array.isArray(answer.resultKeys) && answer.resultKeys.length > 0, JSON.stringify(answer.resultKeys))
+  check(
+    'the graph tool declares every key it answers with',
+    JSON.stringify(Object.keys(graphTool.output.schema.properties).sort()) === JSON.stringify(Object.keys(answer).sort()),
+    `${Object.keys(graphTool.output.schema.properties).sort().join(',')} vs ${Object.keys(answer).sort().join(',')}`,
+  )
+  check(
+    'the graph tool declares its degradation checks as a check list',
+    graphTool.output.schema.properties.degradationChecks.items.required.includes('check')
+    && graphTool.output.schema.properties.degradationChecks.items.required.includes('ok')
+    && graphTool.output.schema.properties.degradationChecks.items.required.includes('detail'),
+    JSON.stringify(graphTool.output.schema.properties.degradationChecks.items.required),
+  )
 
   const rendered = graphTool.output.render({}, answer)
   check('the graph tool renders its answer as text', rendered[0]?.type === 'text' && rendered[0].text.includes('swarm_graph coverage'), rendered[0]?.text)
 
+  const readsBeforeSecond = reads.length
   const second = await graphTool.execute({ op: 'coverage', root: workspace }, { agent, signal })
-  check('the graph tool reads the board on every call', reads.length === 2, `reads: ${reads.length}`)
+  check('the graph tool reads the board on every call', reads.length === readsBeforeSecond + 1, `reads: ${reads.length}`)
   check('the graph tool answers the same question the same way', JSON.stringify(answer.result) === JSON.stringify(second.result))
 
   const missingRoot = await graphTool.execute({ op: 'coverage', root: join(workspace, 'no-such-place') }, { agent, signal })
@@ -354,8 +378,20 @@ if (taskGraph !== null) {
   check('the graph tool still answers when the workspace is missing', typeof missingRoot.result === 'object')
   check('the graph tool lists what it could not check', Array.isArray(missingRoot.degradationChecks) && missingRoot.degradationChecks.length > 0)
 
+  // The graph derives itself from the workspace's own artefacts, so it is
+  // registered on the tool registry alone. A host without the teams service
+  // still gets it: the board's absence is something the answer reports, not
+  // something the tool can be prevented from.
   const noTeams = buildSwarmTools(hostCtx())
-  check('a host without the board service builds no graph tool', noTeams.some((entry) => entry.name === 'swarm_graph') === false)
+  const noTeamsHasGraph = noTeams.some((entry) => entry.name === 'swarm_graph')
+  check('a host without the board service still builds the graph tool', noTeamsHasGraph === true, noTeams.map((entry) => entry.name).join(','))
+
+  const noBoardAnswer = noTeamsHasGraph
+    ? await tool(noTeams, 'swarm_graph').execute({ op: 'coverage', root: workspace }, { agent, signal })
+    : null
+  check('the graph answers on a host without the board service', typeof noBoardAnswer?.result === 'object')
+  check('the graph says the board is unavailable on such a host', noBoardAnswer?.degraded === true && String(noBoardAnswer?.degradedReason).includes('board unavailable'), noBoardAnswer?.degradedReason)
+  check('the graph names no authority when there is no board to read under', noBoardAnswer?.authority === '', noBoardAnswer?.authority)
 
   const withoutBoard = buildSwarmTools(hostCtx({ agentTeams: { ...teams, listTasks: () => { throw new Error('the board is unavailable') } } }))
   const boardDown = await tool(withoutBoard, 'swarm_graph').execute({ op: 'coverage', root: workspace }, { agent, signal })

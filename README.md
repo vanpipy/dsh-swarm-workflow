@@ -62,15 +62,19 @@ file never drift apart.
 | `swarm-engineering` skill | the role methods, loaded on demand |
 | `swarm-craft-*` skills | the craft guidance: `swarm-craft-shared`, one per role (`developer`, `tester`, `reviewer`) and one per language (`python`, `java`, `go`, `typescript`, `rust`) |
 | `swarm_worktree` | gives a lane its own Git worktree |
-| `swarm_task` | reads and updates the shared team board |
+| `swarm_task` | reads and updates the shared team board — the authoritative board interface for this bundle |
 | `swarm_graph` | answers five questions about the work in progress: coverage, conflicts, critical path, frontier, expansion |
 | `swarm_child` | lists, steers and stops the delegated child lanes |
 | `/swarm` | prints what the swarm can do in this session (when the host has a command registry) |
 
 The table lists what the bundle ships. Each surface appears in a session only
 when the host provides the backing service behind it — `swarm_worktree` needs
-`worktrees`, `swarm_task` and `swarm_graph` need `agentTeams`, `swarm_child`
-needs `subagents`, and `/swarm` needs the host's command registry.
+`worktrees`, `swarm_task` needs `agentTeams`, `swarm_child` needs `subagents`,
+and `/swarm` needs the host's command registry. `swarm_graph` is the
+exception: it needs the tool registry alone, because it derives the graph from
+the workspace's own artefacts and reads the board only as a bonus — a host
+without a board still gets the tool, and the answer says the board was
+unavailable.
 
 The plugin waits for that service instead of sampling availability once: each
 primitive is registered when its service arrives, so a host that provides
@@ -101,6 +105,25 @@ the denominator it divided by, and the ids that were ambiguous — a count
 without a denominator is not a fact. When the board or the workspace artefacts
 are missing it says so in the answer (`degraded`, `degradedReason`) rather than
 returning a smaller graph quietly.
+
+`swarm_task` is the authoritative board interface in this bundle: it reads and
+moves the board, it publishes the board's own field names (the owner is
+published under both `owner` and the host's `ownerName`), and it carries the
+host's own filters (`status`, `owner`, `ready`) and paging (`cursor`, `limit`,
+`nextCursor`). The host's own `team_task_*` tools stay available for a native
+teammate; an agent that works through this bundle reads the board here.
+
+The board is read through the same authority path `swarm_task` uses, and the
+answer discloses it: `relayed` says whether the board was read directly or
+through an ancestor the team service recognises, and `authority` names the
+member it was read under. A lane may read the graph to see what its own work
+covers and what waits for it; the decisions — promoting a discovery, setting
+the plan — belong to the Coordinator.
+
+The corpus is the workspace's own `.swarm/` directory, so a fresh clone or a
+lane's own worktree has no graph until that directory is there. The `root`
+parameter names the checkout to read when the session's own workspace is not
+the one that holds the records.
 
 The derivation ships in the package, under `tools/task-graph/`, and the same
 module runs from the command line:

@@ -131,12 +131,16 @@ async function scenarios(makeHost, label) {
   }
 
   // --- B: the services appear AFTER the plugin was applied -------------------
+  // The graph waits for the tool registry alone — it derives itself from the
+  // workspace's artefacts and reads the board only as a bonus — so it is
+  // registered as soon as the registry is there, while the other three wait
+  // for their own service.
   {
     const registered = []
     const ctx = makeHost(registered)
     ctx.plugin({ inject: bundle.inject, apply: bundle.apply })
     await tick()
-    check(prefix('B nothing registered before the service arrives'), registered.slice(), [])
+    check(prefix('B only the graph registers before the other services arrive'), registered.slice(), ['swarm_graph'])
     ctx.provide('agentTeams', teams)
     ctx.provide('worktrees', worktrees)
     ctx.provide('subagents', subagents)
@@ -152,10 +156,12 @@ async function scenarios(makeHost, label) {
     await tick()
     ctx.provide('agentTeams', teams)
     await tick()
-    check(prefix('C a late agentTeams registers the two board primitives'), registered.slice(), ['swarm_task', 'swarm_graph'])
+    check(prefix('C a late agentTeams registers the two board primitives'), registered.slice(), ['swarm_graph', 'swarm_task'])
   }
 
   // --- D: a host that never provides a service registers none ----------------
+  // Except the graph: it needs the registry and the workspace, and it says so
+  // in its answer when the board is not there.
   {
     const registered = []
     const ctx = makeHost(registered)
@@ -163,7 +169,7 @@ async function scenarios(makeHost, label) {
     await tick()
     ctx.provide('commands', { register: () => () => {} })
     await tick()
-    check(prefix('D no service means no primitive'), registered.slice(), [])
+    check(prefix('D no service leaves the graph as the only primitive'), registered.slice(), ['swarm_graph'])
   }
 
   // --- G: the tool registry arrives after the plugin was applied ---------------

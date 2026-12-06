@@ -427,6 +427,10 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
    * 2. Board tasks
    * ------------------------------------------------------------------ */
   const boardTaskIds = new Set(board.tasks.map((t) => t.id));
+  /* The board's own field name is `description`; a cached board snapshot may
+   * carry the older `text`. Both are read, so the board is read into ONE shape
+   * whatever the caller calls it. */
+  const boardText = (t) => String(t.description ?? t.text ?? '');
   for (const t of board.tasks) {
     addNode(`task:${t.id}`, 'task', t.subject, {
       boardId: t.id,
@@ -434,7 +438,7 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
       revision: t.revision ?? null,
       blockedBy: t.blockedBy ?? [],
       writeScopes: t.writeScopes ?? [],
-      requirementSetMention: (t.text.match(REQ_SET_PATH_RE) || [])[0] ?? null,
+      requirementSetMention: (boardText(t).match(REQ_SET_PATH_RE) || [])[0] ?? null,
     }, {
       rule: 'R-BOARD-TASK',
       source: `live team board (${board.capturedBy})`,
@@ -475,9 +479,9 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
   const satisfiesDetails = [];
   const ambiguousIds = [];
   for (const t of board.tasks) {
-    const setMention = (t.text.match(REQ_SET_PATH_RE) || [])[0];
+    const setMention = (boardText(t).match(REQ_SET_PATH_RE) || [])[0];
     const stem = setMention ? setMention.replace(/^.*\//, '').replace(/\.md$/, '') : null;
-    const idTokens = [...new Set(t.text.match(ID_TOKEN_RE) || [])];
+    const idTokens = [...new Set(boardText(t).match(ID_TOKEN_RE) || [])];
     for (const token of idTokens) {
       let candidates = requirementNodes.filter((r) => r.id === token);
       if (!candidates.length) { ambiguousIds.push({ task: t.id, token, reason: 'no requirement with this id in the corpus' }); continue; }
@@ -1129,7 +1133,7 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
     discoveredWorkNodes: discovered.length,
     discoveredWorkWithNoBoardTask: discoveredNoTask.length,
     requirementSetsWithoutAnyBoardTask: requirementFiles
-      .filter((f) => !board.tasks.some((t) => (t.text.match(REQ_SET_PATH_RE) || []).some((p) => p.endsWith(`/${f}`))))
+      .filter((f) => !board.tasks.some((t) => (boardText(t).match(REQ_SET_PATH_RE) || []).some((p) => p.endsWith(`/${f}`))))
       .map((f) => `.swarm/requirements/${f}`),
   };
   /* ------------------------------------------------------------------ *
