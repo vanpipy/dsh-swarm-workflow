@@ -3,18 +3,17 @@
   "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "DeepSeek Harness plugin: injects the global execution policy into the Coordinator, a scoped view of it plus the role methods into every delegated lane, and registers the swarm-engineering skill. The policy is the user's own text, adapted to this host - the map of every adaptation lives in runtime-note.md, every host-specific fact lives there too, and the craft guidance for the lanes lives in skills/swarm-engineering/, with the language pieces for Python, Java, Go, TypeScript and Rust.",
+  "description": "DeepSeek Harness plugin: injects the global execution policy into the Coordinator, a scoped view of it plus the role methods into every delegated lane, and registers the swarm-engineering skill. The policy is the user's own text, adapted to this host - the map of every adaptation is kept with the bundle's repository under .swarm/decisions/, and the craft guidance for the lanes lives in skills/swarm-engineering/, with the language pieces for Python, Java, Go, TypeScript and Rust.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
     "./prompt-overlay.md": "./prompt-overlay.md",
-    "./runtime-note.md": "./runtime-note.md",
     "./swarm-prompt.md": "./swarm-prompt.md",
     "./skills/*": "./skills/*"
   },
-  "files": ["index.js", "client.js", "cordis.patch.yml", "locale/*.json", "icon.svg", "prompt-overlay.md", "runtime-note.md", "swarm-prompt.md", "skills/", "test/", "tools/", "GRAPH-CAPABILITY.md"],
+  "files": ["index.js", "client.js", "cordis.patch.yml", "locale/*.json", "icon.svg", "prompt-overlay.md", "swarm-prompt.md", "skills/", "test/", "tools/", "GRAPH-CAPABILITY.md"],
   "scripts": {
     "test": "node test/run.mjs"
   },

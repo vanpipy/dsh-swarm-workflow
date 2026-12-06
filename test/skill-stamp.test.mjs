@@ -1,10 +1,10 @@
 // The registered skills must follow every file they are built from.
 //
-// The skill the bundle registers is not the skill file: it is the runtime
-// note's `skill` blocks plus the skill body, so the re-registration stamp has
-// to cover BOTH `skills/swarm-engineering/swarm-engineering.md` AND `runtime-note.md`. A change
-// to runtime-note.md alone must re-register the skill, and a change to the
-// skill file alone must re-register it too.
+// The skill the bundle registers IS the skill file: its body, with the
+// frontmatter read into the catalog line and stripped from the content. The
+// host note is gone, so there is no second file for the stamp to cover: a
+// change to the skill file alone must re-register the skill, and the
+// registered content must be the file's body byte for byte.
 //
 // The bundle registers the craft files the same way it registers the skill:
 // each one is a skill of its own, so the stamp has to cover them as well. A
@@ -16,7 +16,7 @@
 // a sandbox directory and the COPY is exercised there: the copy of index.js
 // resolves its markdown relative to itself, so it reads the sandbox's files.
 // The last checks prove the edit landed in the sandbox and not in the bundle.
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -95,12 +95,24 @@ function frontmatter(path) {
   return fields
 }
 
+/**
+ * The body of a file: everything after the frontmatter block.  The closing
+ * fence of the frontmatter and the line that ends it are the boundary, and the
+ * bytes after that boundary are the body - the body the plugin registers.
+ * @param {string} path - the file.
+ * @returns {string} the body of the file.
+ */
+function bodyOf(path) {
+  const raw = readFileSync(path, 'utf8')
+  const fence = /\r?\n---\r?\n/.exec(raw)
+  return fence === null ? raw : raw.slice(fence.index + fence[0].length)
+}
+
 const sandbox = mkdtempSync(join(tmpdir(), 'swarm-skill-stamp-'))
 
 try {
   // --- the sandbox copy of the bundle ---------------------------------------
   copyFileSync(join(root, 'index.js'), join(sandbox, 'swarm-bundle.mjs'))
-  copyFileSync(join(root, 'runtime-note.md'), join(sandbox, 'runtime-note.md'))
   copyFileSync(join(root, 'prompt-overlay.md'), join(sandbox, 'prompt-overlay.md'))
   copyFileSync(join(root, 'swarm-prompt.md'), join(sandbox, 'swarm-prompt.md'))
   mkdirSync(join(sandbox, 'skills', 'swarm-engineering'), { recursive: true })
@@ -141,6 +153,7 @@ try {
 
   // --- 1. the first registration ---------------------------------------------
   // The skill of the bundle plus the craft files, one registration each.
+  const skillFile = join(root, 'skills', 'swarm-engineering', 'swarm-engineering.md')
   check('the bundle registers the skill when it is applied', registrations.length, 10)
   check('the registered skills carry their names in the order they are registered',
     registrations.map((registration) => registration.name),
@@ -148,20 +161,21 @@ try {
   check('the registered skill keeps the name from the file', registrations[0]?.name, 'swarm-engineering')
   check('the registered skill names this host in its catalog line', registrations[0]?.description.startsWith('On this host the runtime is DeepSeek Harness'), true)
   check('the catalog line keeps the user\'s own description byte for byte', registrations[0]?.description.endsWith(
-    /^description:\s*(.*)$/m.exec(readFileSync(join(root, 'skills', 'swarm-engineering', 'swarm-engineering.md'), 'utf8'))[1].trim(),
+    /^description:\s*(.*)$/m.exec(readFileSync(skillFile, 'utf8'))[1].trim(),
   ), true)
-  check('the registered content carries the note\'s skill block', registrations[0]?.content.includes('## The skill on this host'), true)
+  check('the registered content is the skill file\'s own body, byte for byte', registrations[0]?.content, bodyOf(skillFile))
   check('the registered content carries the user\'s skill body', registrations[0]?.content.includes('A worker cites the requirement as'), true)
-  check('the registered content leaves the coordinator\'s note out', registrations[0]?.content.includes('## The Coordinator on this host'), false)
-  check('the registered content leaves the worker\'s note out', registrations[0]?.content.includes('## The worker lane on this host'), false)
+  check('the registered content carries no host block', registrations[0]?.content.includes('Host capabilities'), false)
+  check('the registered content carries no scope marker', registrations[0]?.content.includes('<!-- swarm:'), false)
   check('the registered content is the body, not the frontmatter', /^---\r?\nname: swarm-engineering/.test(registrations[0]?.content ?? ''), false)
 
   for (const [at, craft] of CRAFT.entries()) {
     const fields = frontmatter(join(root, 'skills', craft.path))
     const registration = registrations[at + 1]
     check(`the ${craft.path} registration carries its own body`, registration?.content.includes(craft.heading), true)
-    check(`the ${craft.path} registration carries the note's skill block`, registration?.content.includes('## The skill on this host'), true)
-    check(`the ${craft.path} registration starts with the note's first block`, registration?.content.startsWith('# '), true)
+    check(`the ${craft.path} registration is the file's own body, byte for byte`, registration?.content,
+      bodyOf(join(root, 'skills', craft.path)))
+    check(`the ${craft.path} registration starts with the file's first heading`, registration?.content.trimStart().startsWith(craft.heading), true)
     check(`the ${craft.path} registration names this host in its catalog line`, registration?.description.startsWith('On this host the runtime is DeepSeek Harness'), true)
     check(`the ${craft.path} catalog line keeps the file's own description byte for byte`, registration?.description.endsWith(fields.description), true)
     check(`the ${craft.path} registration carries the whenToUse from the file`, registration?.whenToUse, fields.whenToUse)
@@ -173,28 +187,18 @@ try {
     }, true)
   }
 
-  // --- 2. a change to runtime-note.md alone re-registers the skills -----------
-  const NOTE_EDIT = ' (edited by the stamp test)'
-  const notePath = join(sandbox, 'runtime-note.md')
-  writeFileSync(notePath, readFileSync(notePath, 'utf8').replace('## The skill on this host', `## The skill on this host${NOTE_EDIT}`), 'utf8')
-  render()
-  check('a change to runtime-note.md alone re-registers the skills', registrations.length, 20)
-  check('the re-registered skill carries the changed note', registrations[10]?.content.includes(`## The skill on this host${NOTE_EDIT}`), true)
-  check('the re-registered skill keeps the user\'s body', registrations[10]?.content.includes('A worker cites the requirement as'), true)
-  check('the previous registrations are disposed when the skills are re-registered', disposed.length, 10)
-  check('the disposed registrations are the first ones', disposed[0] === registrations[0], true)
-
-  // --- 3. a change to the skill file alone re-registers the skills ------------
+  // --- 2. a change to the skill file alone re-registers the skills ------------
+  // The skill file is the one file the stamp covers that is not a craft file.
   const SKILL_EDIT = ' (edited by the stamp test)'
   const skillPath = join(sandbox, 'skills', 'swarm-engineering', 'swarm-engineering.md')
   writeFileSync(skillPath, readFileSync(skillPath, 'utf8').replace('A worker cites the requirement as', `A worker cites the requirement as${SKILL_EDIT}`), 'utf8')
   render()
-  check('a change to the skill file alone re-registers the skills', registrations.length, 30)
-  check('the re-registered skill carries the changed body', registrations[20]?.content.includes(`A worker cites the requirement as${SKILL_EDIT}`), true)
-  check('the re-registered skill keeps the changed note', registrations[20]?.content.includes(`## The skill on this host${NOTE_EDIT}`), true)
-  check('the second round of registrations is disposed as well', disposed.length, 20)
+  check('a change to the skill file alone re-registers the skills', registrations.length, 20)
+  check('the re-registered skill carries the changed body', registrations[10]?.content.includes(`A worker cites the requirement as${SKILL_EDIT}`), true)
+  check('the re-registered skill is the edited file body, byte for byte', registrations[10]?.content, bodyOf(skillPath))
+  check('the second round of registrations is disposed as well', disposed.length, 10)
 
-  // --- 4. a change to a craft file's body re-registers the skills -------------
+  // --- 3. a change to a craft file's body re-registers the skills -------------
   // The edit goes to the heading, not to the frontmatter: the frontmatter
   // description repeats the file's name, and the registered body has its
   // frontmatter stripped.
@@ -202,38 +206,41 @@ try {
   const craftPath = join(sandbox, 'skills', 'swarm-engineering', 'shared.md')
   writeFileSync(craftPath, readFileSync(craftPath, 'utf8').replace('# The shared craft', `# The shared craft${CRAFT_EDIT}`), 'utf8')
   render()
-  check('a change to a craft file alone re-registers the skills', registrations.length, 40)
-  check('the re-registered craft file carries the changed body', registrations[31]?.content.includes(`# The shared craft${CRAFT_EDIT}`), true)
-  check('the re-registered craft file keeps its name', registrations[31]?.name, 'swarm-craft-shared')
-  check('the third round of registrations is disposed as well', disposed.length, 30)
+  check('a change to a craft file alone re-registers the skills', registrations.length, 30)
+  check('the re-registered craft file carries the changed body', registrations[21]?.content.includes(`# The shared craft${CRAFT_EDIT}`), true)
+  check('the re-registered craft file is the edited file body, byte for byte', registrations[21]?.content, bodyOf(craftPath))
+  check('the re-registered craft file keeps its name', registrations[21]?.name, 'swarm-craft-shared')
+  check('the third round of registrations is disposed as well', disposed.length, 20)
 
-  // --- 5. a change to a craft file's frontmatter changes its description ------
+  // --- 4. a change to a craft file's frontmatter changes its description ------
   // The frontmatter is the file's catalog line: changing it changes the
   // description of the registration, and leaves the body alone.
   const DESCRIPTION_EDIT = ' (edited by the stamp test)'
   const testerPath = join(sandbox, 'skills', 'swarm-engineering', 'tester.md')
   writeFileSync(testerPath, readFileSync(testerPath, 'utf8').replace("description: The tester's craft", `description: The tester's craft${DESCRIPTION_EDIT}`), 'utf8')
   render()
-  check('a change to a craft file\'s frontmatter re-registers the skills', registrations.length, 50)
-  check('the re-registered description carries the edited description', registrations[43]?.description.includes(`The tester's craft${DESCRIPTION_EDIT}`), true)
-  check('the re-registered description still names this host', registrations[43]?.description.startsWith('On this host the runtime is DeepSeek Harness'), true)
-  check('the re-registered content still carries the unedited body', registrations[43]?.content.includes("# The tester's craft"), true)
-  check('the re-registered content starts with the note\'s first block', registrations[43]?.content.startsWith('# '), true)
-  check('the edited frontmatter does not leak into the content', registrations[43]?.content.includes(`The tester's craft${DESCRIPTION_EDIT}`), false)
-  check('the fourth round of registrations is disposed as well', disposed.length, 40)
+  check('a change to a craft file\'s frontmatter re-registers the skills', registrations.length, 40)
+  check('the re-registered description carries the edited description', registrations[33]?.description.includes(`The tester's craft${DESCRIPTION_EDIT}`), true)
+  check('the re-registered description still names this host', registrations[33]?.description.startsWith('On this host the runtime is DeepSeek Harness'), true)
+  check('the re-registered content still carries the unedited body', registrations[33]?.content.includes("# The tester's craft"), true)
+  check('the re-registered content starts with the file\'s first heading', registrations[33]?.content.startsWith("# The tester's craft"), true)
+  check('the edited frontmatter does not leak into the content', registrations[33]?.content.includes(`The tester's craft${DESCRIPTION_EDIT}`), false)
+  check('the fourth round of registrations is disposed as well', disposed.length, 30)
 
-  // --- 6. a change to a file the skills do not depend on changes nothing ------
+  // --- 5. a change to a file the skills do not depend on changes nothing ------
+  // The policy is composed into the prompt, not read into a skill, so the stamp
+  // must not cover it: a change to it re-registers nothing.
   const overlayPath = join(sandbox, 'prompt-overlay.md')
   writeFileSync(overlayPath, `${readFileSync(overlayPath, 'utf8')}\n<!-- stamp test: the overlay changed -->\n`, 'utf8')
   render()
-  check('a change to the policy alone does not re-register the skills', registrations.length, 50)
+  check('a change to the policy alone does not re-register the skills', registrations.length, 40)
 
-  // --- 7. the shipped files were never touched --------------------------------
-  check('the shipped runtime note does not carry the sandbox edit', readFileSync(join(root, 'runtime-note.md'), 'utf8').includes(NOTE_EDIT), false)
-  check('the shipped skill file does not carry the sandbox edit', readFileSync(join(root, 'skills', 'swarm-engineering', 'swarm-engineering.md'), 'utf8').includes(SKILL_EDIT), false)
+  // --- 6. the shipped files were never touched --------------------------------
+  check('the shipped skill file does not carry the sandbox edit', readFileSync(skillFile, 'utf8').includes(SKILL_EDIT), false)
   check('the shipped policy does not carry the sandbox edit', readFileSync(join(root, 'prompt-overlay.md'), 'utf8').includes('stamp test: the overlay changed'), false)
   check('the shipped craft file does not carry the sandbox edit', readFileSync(join(root, 'skills', 'swarm-engineering', 'shared.md'), 'utf8').includes(CRAFT_EDIT), false)
   check('the shipped tester craft file does not carry the sandbox edit', readFileSync(join(root, 'skills', 'swarm-engineering', 'tester.md'), 'utf8').includes(DESCRIPTION_EDIT), false)
+  check('the shipped bundle still registers the same skills', existsSync(join(root, 'skills', 'swarm-engineering', 'swarm-engineering.md')), true)
 } catch (error) {
   failures += 1
   console.log(`FAIL the stamp suite could not run -> ${error.message}`)

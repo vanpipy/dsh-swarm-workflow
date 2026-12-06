@@ -40,7 +40,6 @@ const MUST_SCAN = [
   'GRAPH-CAPABILITY.md',
   'prompt-overlay.md',
   'swarm-prompt.md',
-  'runtime-note.md',
   'index.js',
   'package.json',
   'locale/zh.json',

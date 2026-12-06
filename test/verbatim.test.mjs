@@ -4,26 +4,26 @@
 // (the global execution policy), swarm-prompt.md (the delegation briefing) and
 // skills/swarm-engineering/swarm-engineering.md (the role methods). They are
 // the user's own text, adapted to this host's surfaces and carriers: every
-// adapted passage is a row of the surface map in runtime-note.md. The host
-// facts live in that same file, the one file the plugin wrote.
+// adapted passage is a row of the surface map, which the bundle's repository
+// keeps in .swarm/decisions/.
 //
 // This suite holds that boundary. It fails when
 //   - a plugin marker (`<!-- swarm:... -->`) or a gating fragment
 //     (`swarm:requires`) leaks into one of the shipped files,
-//   - host prose (the host's own name, or the name of the plugin's note file)
-//     leaks into one of the shipped files,
-//   - runtime-note.md stops being the host note, or stops being the only
-//     shipped file that carries plugin markers,
+//   - host prose (the host's own name) leaks into one of the shipped files,
+//   - a shipped file names another file of the bundle that the bundle does
+//     not ship,
 //   - a shipped file loses one of the anchors the plugin composes from.
 //   - the delegation briefing loses one of the fields of the brief contract
 //     it states.
 //
-// The scope is the four files the plugin composes from. README.md is the
+// The scope is the files the plugin ships to a reader: the three files it
+// composes from and the nine craft files it registers. README.md is the
 // bundle's documentation and shows the marker syntax on purpose, so it is not
 // a shipped prompt file and is not checked here.
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 
@@ -34,20 +34,34 @@ const root = fileURLToPath(new URL('..', import.meta.url))
  */
 const read = (relative) => readFileSync(join(root, relative), 'utf8')
 
-const NOTE = 'runtime-note.md'
 const OVERLAY = 'prompt-overlay.md'
 const BRIEF = 'swarm-prompt.md'
 const SKILL = 'skills/swarm-engineering/swarm-engineering.md'
-/** The files the plugin composes a prompt from. */
-const SHIPPED = [NOTE, OVERLAY, BRIEF, SKILL]
 /** The files the user owns; the plugin only reads them. */
 const USER_FILES = [OVERLAY, BRIEF, SKILL]
+/**
+ * The craft files the bundle registers as skills of their own. They are
+ * shipped to a reader as well, so the neutrality of the user's text holds for
+ * them too.
+ */
+const CRAFT_FILES = [
+  'skills/swarm-engineering/shared.md',
+  'skills/swarm-engineering/developer.md',
+  'skills/swarm-engineering/tester.md',
+  'skills/swarm-engineering/reviewer.md',
+  'skills/swarm-engineering/languages/python.md',
+  'skills/swarm-engineering/languages/java.md',
+  'skills/swarm-engineering/languages/go.md',
+  'skills/swarm-engineering/languages/typescript.md',
+  'skills/swarm-engineering/languages/rust.md',
+]
+/** Every file the bundle ships to a reader. */
+const SHIPPED_FILES = [...USER_FILES, ...CRAFT_FILES]
 
-const note = read(NOTE)
 const overlay = read(OVERLAY)
 const brief = read(BRIEF)
 const skill = read(SKILL)
-const texts = { [NOTE]: note, [OVERLAY]: overlay, [BRIEF]: brief, [SKILL]: skill }
+const texts = { [OVERLAY]: overlay, [BRIEF]: brief, [SKILL]: skill }
 
 let failures = 0
 let checks = 0
@@ -70,16 +84,25 @@ for (const name of USER_FILES) {
 // --- 2. The shipped files carry no host prose -------------------------------
 for (const name of USER_FILES) {
   check(`${name}: no host name`, !/deepseek harness/i.test(texts[name]))
-  check(`${name}: no host-note file name`, !/runtime-note/i.test(texts[name]))
 }
 
-// --- 3. runtime-note.md is the host note, and the only marked file ----------
-check(`${NOTE}: it names the host`, note.includes('DeepSeek Harness'))
-check(`${NOTE}: it carries scope blocks`, /<!--\s*swarm:note\s/i.test(note))
-{
-  const marked = SHIPPED.filter((name) => /<!--\s*swarm:/i.test(texts[name]))
-  check(`the host note is the only shipped file that carries markers (found: ${marked.join(', ')})`,
-    marked.length === 1 && marked[0] === NOTE)
+// A file name in the user's text is a promise: it points a reader at a file.
+// A template (`.swarm/requirements/<work-item>.md`) is a shape rather than a
+// file, and every other name has to be a file the bundle ships — a name that
+// opens nothing sends the reader after prose that is not there.
+for (const name of USER_FILES) {
+  const named = [...new Set([...texts[name].matchAll(/`([^`\n]*?\.md)`/gu)].map((match) => match[1]))]
+  const missing = named.filter((mention) => !mention.includes('<') && !existsSync(resolve(root, mention)))
+  check(`${name}: it names no file the bundle does not ship`, missing.length === 0)
+}
+
+// --- 3. No shipped file carries a plugin marker ------------------------------
+// The markers were the plugin's own syntax, and no shipped file carries one any
+// more: a marker in a shipped file would be the fragment of a mechanism that
+// no longer exists, and the reader of a prompt would see it.
+for (const name of CRAFT_FILES) {
+  check(`${name}: carries no plugin marker`, !/<!--\s*swarm:/i.test(read(name)))
+  check(`${name}: carries no gating fragment`, !/swarm:requires/i.test(read(name)))
 }
 
 // --- 4. The shipped files still carry the user's own anchors ----------------
@@ -120,9 +143,9 @@ for (const [name, anchor, what] of NEW_ANCHORS) {
 // The two headings under §14 are adapted titles. The canonical text named a
 // native review surface and a mode-dependent end-of-turn trigger, neither of
 // which this host has; the bodies of both sections say so. The adaptation is
-// a row of the surface map in runtime-note.md, and pinning the adapted titles
-// here makes a revert to the canonical titles fail this suite instead of
-// passing silently.
+// a row of the surface map, which the bundle's repository keeps in
+// .swarm/decisions/, and pinning the adapted titles here makes a revert to
+// the canonical titles fail this suite instead of passing silently.
 const ADAPTED_SKILL_HEADINGS = [
   [/^## 14\. The Verification Paths This Host Offers$/m, 'keeps the adapted §14 heading'],
   [/^### 14\.1 No End-of-Turn Trigger Exists on This Host$/m, 'keeps the adapted §14.1 heading'],
@@ -144,8 +167,8 @@ for (const [anchor, what] of ADAPTED_SKILL_HEADINGS) {
 // The canonical text names the `swarm` tool, the settings around it and the
 // Jcode CLI. The adapted text names this host's surfaces instead, so a Jcode
 // token left in the shipped policy is a passage that was never adapted. The
-// host note may name them: the note is where the map of every replacement
-// lives.
+// surface map is where every replacement is recorded, and it lives with the
+// bundle's repository under .swarm/decisions/.
 const JCODE_TOKENS = [
   /\bJcode\b/,
   /\bjcode\b/,

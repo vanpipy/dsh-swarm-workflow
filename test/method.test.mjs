@@ -1,11 +1,11 @@
 // The craft files themselves.
 //
-// The craft guidance is not composed into a prompt: the runtime note names the
-// files through a token, the plugin resolves that token to a path, and a lane
-// reads the file at that path. So the prompt suite can only see the path — it
-// cannot tell a craft file that lost a piece from one that is still whole.
-// This suite reads the files, so a rewrite that drops the craft guidance is a
-// red suite rather than a silently shorter method.
+// The craft guidance is not composed into a prompt: the bundle registers each
+// craft file with the host as a skill of its own, and a lane reads the file
+// the registry names. So the prompt suite can only see the name — it cannot
+// tell a craft file that lost a piece from one that is still whole. This suite
+// reads the files, so a rewrite that drops the craft guidance is a red suite
+// rather than a silently shorter method.
 //
 // Nine craft files ship under `skills/swarm-engineering/`: the shared craft
 // every lane works by, the craft of the Developer, of the Tester and of the
@@ -22,6 +22,7 @@
 // installed.
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { dirname, resolve } from 'node:path'
 
 /** The craft files the bundle ships, and the design each one carries. */
 const CRAFT_FILES = [
@@ -245,7 +246,7 @@ const SHARED_PIECES = [
   '3.11 Diagnostics and logging',
   '3.12 Naming, comments and documentation',
 ]
-/** A token the runtime note uses to name a craft file. */
+/** A token no shipped file may carry: the bundle resolves a craft file by its path, so a leftover token would name nothing. */
 const CRAFT_TOKEN = /\{\{swarm:[a-z-]+\}\}/
 
 let failures = 0
@@ -546,7 +547,16 @@ for (const craft of CRAFT_FILES) {
   check(`craft: ${craft.name} carries no plugin marker`, () => !/<!--\s*swarm:/i.test(craft.text))
   check(`craft: ${craft.name} carries no gating fragment`, () => !/swarm:requires/i.test(craft.text))
   check(`craft: ${craft.name} carries no host prose`, () => !/deepseek harness/i.test(craft.text))
-  check(`craft: ${craft.name} does not name the host note`, () => !/runtime-note/i.test(craft.text))
+  check(`craft: ${craft.name} names no file the bundle does not ship`, () => {
+    // A file name in a craft file is a promise: it points a reader at a file.
+    // A template is a shape rather than a file; every other name has to be a
+    // file that ships, relative to the craft file that names it.
+    const named = [...new Set([...craft.text.matchAll(/`([^`\n]*?\.md)`/gu)].map((match) => match[1]))]
+    const missing = named.filter((mention) =>
+      !mention.includes('<') && !existsSync(resolve(dirname(craft.file), mention)))
+    if (missing.length > 0) throw new Error(`it names ${missing.join(', ')}`)
+    return true
+  })
   check(`craft: ${craft.name} carries no unresolved token`, () => !CRAFT_TOKEN.test(craft.text))
   check(`craft: ${craft.name} names no surface of another host`, () => {
     const found = JCODE_TOKENS.filter((token) => token.test(craft.text)).map((token) => token.source)
@@ -581,7 +591,6 @@ const STALE_INVENTORY = [
 ]
 const INVENTORY_FILES = [
   { path: 'README.md', label: 'README.md' },
-  { path: 'runtime-note.md', label: 'runtime-note.md' },
   { path: 'test/method.test.mjs', label: 'this suite' },
   ...CRAFT_FILES.map((craft) => ({ path: craft.path, label: craft.name })),
 ]
@@ -615,14 +624,14 @@ check('inventory: the dated tester report declares what superseded it', () =>
 
 // --- 7. the README tells the truth --------------------------------------------
 // The bundle adapts the shipped text to this host, and the map of every
-// adaptation is the surface map in runtime-note.md. A README sentence that
-// claims more than that map supports sends a reader to a promise the bundle
-// does not keep, so the claims are checked against the map and against the
-// craft files.
+// adaptation is the surface map, which the bundle's repository keeps in
+// .swarm/decisions/. A README sentence that claims more than that map
+// supports sends a reader to a promise the bundle does not keep, so the claims
+// are checked against the map and against the craft files.
 // The checks read the claims, not a copy of the wording: a check that
 // hard-codes the corrected sentence breaks the next time the sentence is
 // legitimately reworded.
-const ADAPTATION_MAP = 'runtime-note.md'
+const ADAPTATION_MAP = '.swarm/decisions/'
 const readmeParagraphs = readme.split(/\r?\n\s*\r?\n/)
 
 // The shipped text is adapted to this host, and the map says where. A claim
@@ -754,23 +763,24 @@ check('inventory: the README craft index names every section of the craft files 
 // --- 8. the coordination-call exemption list is complete ---------------------
 // F-24: the list of coordination calls that do not consume the read budget has
 // to name every delegation and coordination surface this host offers.  The
-// runtime note is this host's own statement of the surfaces it offers, so the
-// two lists are held to one set: a surface the note lists and the exemption
-// list omits is a call the policy charges to the read budget, and a name the
-// exemption list adds that the note does not list is a call this host does not
-// offer.  One direction alone can be satisfied by a list that has drifted, so
-// both are checked.
+// bundle contributes four surfaces of its own (index.js:50-51): three are thin
+// pass-throughs to a host service (swarm_worktree, swarm_task, swarm_child) and
+// the fourth (swarm_graph) computes a graph over the workspace, which is a
+// read and is charged to the read budget.  The exemption list therefore has to
+// name the three pass-throughs, and it has to leave the graph out: a surface
+// the exemption list omits is a call the policy charges to the read budget, and
+// a name the exemption list adds that the bundle does not offer is a call this
+// host does not have.
 //
 // A name counts as a surface when it is lower case with digits and
-// underscores.  That also keeps the note's files out of the two lists: the
-// `.swarm/` directory carries a dot, the craft skills carry hyphens, and the
-// note's file templates carry braces.
+// underscores.  That also keeps the bundle's own files out of the two lists:
+// the `.swarm/` directory carries a dot, the craft skills carry hyphens, and
+// the file templates carry braces.
 const SURFACE_NAME = /^[a-z][a-z0-9_]*$/
 const surfaceNames = (text) =>
   [...text.matchAll(/`([^`]+)`/g)].map((match) => match[1]).filter((name) => SURFACE_NAME.test(name))
 
 const overlayText = readFileSync(fileURLToPath(new URL('../prompt-overlay.md', import.meta.url)), 'utf8')
-const noteText = readFileSync(fileURLToPath(new URL('../runtime-note.md', import.meta.url)), 'utf8')
 
 // The exemption list is the paragraph that states which calls do not draw on
 // the read budget.  Every backticked name in that paragraph is a claim that
@@ -780,20 +790,11 @@ const exemptionParagraph = overlayText
   .find((paragraph) => paragraph.includes('Coordination calls are not reads'))
 const exemptionNames = exemptionParagraph === undefined ? [] : [...new Set(surfaceNames(exemptionParagraph))]
 
-// The note's surface list is the run of bullets that follows the line that
-// announces them.  A blank line between the announcement and the first bullet
-// does not end the list; the first line that is neither blank nor a bullet
-// does.
-const noteLines = noteText.split(/\r?\n/)
-const surfaceListStart = noteLines.findIndex((line) => line.includes('The surfaces this host offers'))
-const surfaceBullets = []
-for (let at = surfaceListStart + 1; at < noteLines.length; at += 1) {
-  const line = noteLines[at]
-  if (line.trim() === '') continue
-  if (!line.startsWith('- ')) break
-  surfaceBullets.push(line)
-}
-const noteNames = [...new Set(surfaceBullets.flatMap((bullet) => surfaceNames(bullet)))]
+// The surfaces the bundle coordinates through: the three pass-throughs it
+// registers on top of the host's own surfaces (index.js:50-51, index.js:887).
+const BUNDLE_COORDINATION = ['swarm_worktree', 'swarm_task', 'swarm_child']
+// The bundle's graph surface: a read of the workspace, not a coordination call.
+const BUNDLE_READ = 'swarm_graph'
 
 check('inventory: the policy states which coordination calls do not draw on the read budget', () => {
   if (exemptionParagraph === undefined) {
@@ -802,43 +803,21 @@ check('inventory: the policy states which coordination calls do not draw on the 
   if (exemptionNames.length === 0) throw new Error('the exemption list names no call')
   return true
 })
-check('inventory: the runtime note lists the surfaces this host offers', () => {
-  if (surfaceListStart === -1) throw new Error('runtime-note.md no longer announces the surfaces this host offers')
-  if (surfaceBullets.length === 0) throw new Error('the runtime note lists no surface')
-  return true
-})
-check('inventory: the exemption list names every coordination surface the runtime note lists', () => {
-  if (noteNames.length === 0) throw new Error('the runtime note lists no surface')
-  const missing = noteNames.filter((name) => !exemptionNames.includes(name))
+check('inventory: the exemption list names every surface the bundle coordinates through', () => {
+  const missing = BUNDLE_COORDINATION.filter((name) => !exemptionNames.includes(name))
   if (missing.length > 0) throw new Error(`the exemption list does not name ${missing.join(', ')}`)
   return true
 })
-check('inventory: the exemption list names no surface the runtime note does not list', () => {
-  const extra = exemptionNames.filter((name) => !noteNames.includes(name))
-  if (extra.length > 0) {
-    throw new Error(`the exemption list names ${extra.join(', ')}, which the runtime note does not list`)
-  }
-  return true
-})
-// The marker on a bullet names the surface that bullet is about, so a marker
-// that points at a surface its own bullet does not list is a broken
-// annotation.
-check('inventory: every surface marker in the runtime note names a surface of its own bullet', () => {
-  const broken = []
-  for (const bullet of surfaceBullets) {
-    const marker = /<!--\s*swarm:requires\s+([^\s-]+)\s*-->/.exec(bullet)
-    if (marker === null) continue
-    if (!surfaceNames(bullet).includes(marker[1])) broken.push(marker[1])
-  }
-  if (broken.length > 0) {
-    throw new Error(`a surface marker names ${broken.join(', ')}, which its own bullet does not list`)
+check('inventory: the exemption list leaves the bundle\'s graph read out', () => {
+  if (exemptionNames.includes(BUNDLE_READ)) {
+    throw new Error(`the exemption list names ${BUNDLE_READ}, which is a read and not a coordination call`)
   }
   return true
 })
 
 // --- 9. the delegation surfaces are in the exemption list -----------------------
 // F-24 names three sources of surfaces: the delegation list of `swarm-prompt.md`,
-// the coordinator surface list of `runtime-note.md`, and the exemption list of
+// the surfaces the bundle coordinates through, and the exemption list of
 // `prompt-overlay.md`.  The two lists above check the second against the third
 // in both directions; this one adds the first.  The delegation list names the
 // surfaces a lane is started with, so a surface that is offered but not
@@ -876,7 +855,6 @@ const packagedFiles = Array.isArray(packageJson.files) ? packageJson.files : []
 const PACKAGED_PATHS = [
   'index.js',
   'prompt-overlay.md',
-  'runtime-note.md',
   'swarm-prompt.md',
   'skills/swarm-engineering/swarm-engineering.md',
   'tools/task-graph/derive.mjs',

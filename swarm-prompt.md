@@ -1,8 +1,7 @@
 <!--
 This file IS the delegation briefing. The host composes it into the Coordinator's
-prompt only: a worker's view carries the host facts written for it, the policy
-sections up to the worker cut, and the skill's worker sections, so this briefing
-stays with the Coordinator.
+prompt only: a worker's view carries the policy sections up to the worker cut
+and the skill's worker sections, so this briefing stays with the Coordinator.
 Keep it short.
 There is no override path here: the bundle markdown IS the shipped text.
 -->
@@ -11,7 +10,7 @@ Model routing. `subagent` takes `provider` and `model` for the worker it
 starts, and `reasoning_effort` beside them. `list_subagent_models` lists the
 providers and models available here. The host ships that listing, but a
 session registers it only when its tool bundle carries it, so the live
-capability block in the runtime note decides whether you can call it. An
+capability block at the end of this prompt decides whether you can call it. An
 omitted provider or model falls back
 to the child's default, and a model change never reaches a lane that is
 already running. There is no session-wide model setting here.

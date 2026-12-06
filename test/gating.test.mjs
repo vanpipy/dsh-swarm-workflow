@@ -330,7 +330,6 @@ async function scenarios(makeHost, label) {
     try {
       const root = fileURLToPath(new URL('..', import.meta.url))
       cpSync(join(root, 'index.js'), join(sandbox, 'swarm-bundle.mjs'))
-      cpSync(join(root, 'runtime-note.md'), join(sandbox, 'runtime-note.md'))
       cpSync(join(root, 'prompt-overlay.md'), join(sandbox, 'prompt-overlay.md'))
       cpSync(join(root, 'swarm-prompt.md'), join(sandbox, 'swarm-prompt.md'))
       cpSync(join(root, 'skills'), join(sandbox, 'skills'), { recursive: true })
@@ -348,11 +347,13 @@ async function scenarios(makeHost, label) {
         const section = sections[0]
         // The first render registers the skills and collects their disposers.
         const before = section.text({ agent: { id: 'a1' } })
-        // The sandbox's own copy of the note moves, so the next render sees a
-        // changed stamp and releases the skills before it registers them again.
-        const note = join(sandbox, 'runtime-note.md')
+        // The sandbox's own copy of a stamped skill file moves, so the next
+        // render sees a changed stamp and releases the skills before it
+        // registers them again.  The stamp covers the skill file and the nine
+        // craft files, so a craft file is one of the files it covers.
+        const craft = join(sandbox, 'skills', 'swarm-engineering', 'shared.md')
         const moved = new Date(Date.now() + 10000)
-        utimesSync(note, moved, moved)
+        utimesSync(craft, moved, moved)
         const after = section.text({ agent: { id: 'a1' } })
         const again = section.text({ agent: { id: 'a1' } })
         const reports = () => warnings.filter((line) => line.includes('could not be synchronized')).length
@@ -516,77 +517,40 @@ async function scenarios(makeHost, label) {
   check('F4b an unclosed marker leaves no marker text', rendered.includes('swarm:requires'), false)
 }
 
-// --- V1: parseRuntimeNote reads the scope blocks of the host note -----------
-// The plugin ships the user's text and keeps every host-specific fact in
-// runtime-note.md, in blocks that say who they are for.
+// --- V1: the module exposes no host note -------------------------------------
+// The host note is gone, so the module must not still carry its parser: a
+// caller that found `parseRuntimeNote` would be reading a file the bundle no
+// longer ships.  The check reads the module's own exports and the module's
+// own source, so it does not trust the test's idea of what was removed.
 {
-  const note = readBundle('runtime-note.md')
-  const marker = /^\s*<!--\s*swarm:note\s+([a-z\s]+)-->\s*$/gm
-  const markers = [...note.matchAll(marker)]
+  const source = readBundle('index.js')
+  const NOTE_IDENTIFIERS = ['NOTE_MARKER', 'noteBlocks', 'resolveNote', 'CRAFT_TOKEN', 'RUNTIME_NOTE']
 
-  checkResult('V1 the host note has scope blocks', () => markers.length > 0, true)
-  checkResult('V1 every scope block in the file becomes a block', () => bundle.parseRuntimeNote(note).length, markers.length)
-  checkResult('V1 the blocks come back in file order', () => {
-    const blocks = bundle.parseRuntimeNote(note)
-    const positions = blocks.map((block) => {
-      const firstLine = block.text.split('\n').map((line) => line.trim()).find((line) => line !== '')
-      return note.indexOf(firstLine)
-    })
-    return positions.every((position, index) =>
-      position >= 0 && (index === 0 || position > positions[index - 1]))
-  }, true)
-  checkResult('V1 the first block is scoped for every audience', () => {
-    const scopes = bundle.parseRuntimeNote(note)[0].scopes
-    return ['coordinator', 'worker', 'skill'].every((scope) => scopes.includes(scope))
-  }, true)
-  checkResult('V1 one block is scoped for the coordinator only', () =>
-    bundle.parseRuntimeNote(note).some((block) => block.scopes.length === 1 && block.scopes[0] === 'coordinator'), true)
-  checkResult('V1 one block is scoped for the worker only', () =>
-    bundle.parseRuntimeNote(note).some((block) => block.scopes.length === 1 && block.scopes[0] === 'worker'), true)
-  checkResult('V1 one block is scoped for the skill only', () =>
-    bundle.parseRuntimeNote(note).some((block) => block.scopes.length === 1 && block.scopes[0] === 'skill'), true)
-  checkResult('V1 the text before the first marker is not a block', () =>
-    bundle.parseRuntimeNote(note).every((block) => !block.text.includes('This file is the boundary')), true)
-  checkResult('V1 no block carries a marker line', () =>
-    bundle.parseRuntimeNote(note).every((block) => !block.text.includes('swarm:note')), true)
+  checkResult('V1 the module exports no parseRuntimeNote', () => 'parseRuntimeNote' in bundle, false)
+  checkResult('V1 the module names none of the note\'s identifiers', () =>
+    NOTE_IDENTIFIERS.filter((name) => new RegExp(`\\b${name}\\b`).test(source)), [])
+  checkResult('V1 the module reads no host note', () => /runtime-note/i.test(source), false)
 }
 
-// --- V2: parseRuntimeNote on a small inline fixture --------------------------
+// --- V2: the marker engine still gates on the surfaces a host has -----------
+// The bundle no longer ships a marker, so nothing in the shipped text is
+// gated any more.  The engine is still there, and this arm proves it still
+// works on synthetic text: a bullet whose surface the host does not have is
+// dropped, and the bullet next to it stays.  The text lives in this test, so
+// the arm cannot pass on a shipped file that happens to carry a marker.
 {
-  // The marker regex needs at least one whitespace character after
-  // `swarm:note`, and the capture group cannot be empty, so the marker with no
-  // words carries two spaces. Both the strict and the lenient reading of the
-  // marker agree on it: a block with no scope words.
-  const fixture = [
-    '<!-- a leading comment that is not a block -->',
+  const synthetic = [
+    '# A synthetic document',
     '',
-    '<!-- swarm:note coordinator worker -->',
-    'first block, first line',
-    'first block, second line',
+    '- the plain neighbour stays',
+    '- the gated bullet <!-- swarm:requires not_a_real_surface -->',
     '',
-    '<!-- swarm:note skill -->',
-    'second block',
-    '',
-    '<!-- swarm:note  -->',
-    'third block',
-    'the last line of the file',
   ].join('\n')
 
-  checkResult('V2 the fixture yields three blocks', () => bundle.parseRuntimeNote(fixture).length, 3)
-  checkResult('V2 a two-word marker yields both scopes', () => bundle.parseRuntimeNote(fixture)[0].scopes, ['coordinator', 'worker'])
-  checkResult('V2 the first block carries its own text', () => {
-    const text = bundle.parseRuntimeNote(fixture)[0].text
-    return text.includes('first block, first line') && text.includes('first block, second line')
-  }, true)
-  checkResult('V2 the second block is scoped skill only', () => bundle.parseRuntimeNote(fixture)[1].scopes, ['skill'])
-  checkResult('V2 a block stops before the next marker', () =>
-    bundle.parseRuntimeNote(fixture)[1].text.includes('second block') &&
-    !bundle.parseRuntimeNote(fixture)[1].text.includes('first block'), true)
-  checkResult('V2 a marker with no words yields an empty scope list', () => bundle.parseRuntimeNote(fixture)[2].scopes, [])
-  checkResult('V2 the last block runs to the end of the file', () =>
-    bundle.parseRuntimeNote(fixture)[2].text.includes('the last line of the file'), true)
-  checkResult('V2 the leading comment is not a block', () =>
-    bundle.parseRuntimeNote(fixture).every((block) => !block.text.includes('a leading comment')), true)
+  const rendered = bundle.renderPrompt(synthetic, ['subagent'], {})
+  check('V2 the engine drops the bullet whose surface the host does not have', rendered.includes('the gated bullet'), false)
+  check('V2 the engine keeps the bullet next to it', rendered.includes('the plain neighbour stays'), true)
+  check('V2 the engine leaves no marker text behind', rendered.includes('swarm:requires'), false)
 }
 
 // --- V3: extractSection takes one heading section, verbatim ------------------

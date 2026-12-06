@@ -8,18 +8,16 @@
  * `swarm-engineering` skill that carries the role-specific engineering methods,
  * and a `/swarm` command that reports what this session can actually do.
  *
- * The bundle ships four markdown files: `prompt-overlay.md` (the global
- * execution policy), `swarm-prompt.md` (the delegation briefing),
- * `skills/swarm-engineering/swarm-engineering.md` (the role methods) and
- * `runtime-note.md` (the host note — every fact about this runtime). The first
- * three are the user's own text; the plugin reads them, composes a view of them
- * for the audience it is assembling a prompt for, and does not change what a
- * passage says: the composition cuts the policy at the section a worker does
- * not need, drops the lines that name a surface this session does not have, and
- * labels the skill's section headings with the document they belong to. The
- * text names the surfaces of the host it ships on, so those three files differ
- * from the upstream canonical by design: every adapted passage is mapped in the
- * surface map of `runtime-note.md`.
+ * The bundle ships three markdown files: `prompt-overlay.md` (the global
+ * execution policy), `swarm-prompt.md` (the delegation briefing) and
+ * `skills/swarm-engineering/swarm-engineering.md` (the role methods). They are
+ * the user's own text; the plugin reads them, composes a view of them for the
+ * audience it is assembling a prompt for, and does not change what a passage
+ * says: the composition cuts the policy at the section a worker does not need,
+ * drops the lines that name a surface this session does not have, and labels
+ * the skill's section headings with the document they belong to. The text names
+ * the surfaces of the host it ships on, so the shipped files differ from the
+ * upstream canonical by design.
  *
  * Two properties make the workflow track the host instead of a snapshot:
  * every file is re-read when it changes on disk, and the host facts are
@@ -67,22 +65,18 @@ const SKILL_SOURCE = 'dsh-swarm-workflow'
 /**
  * The bundled markdown files, relative to this module.
  *
- * Four of them are composed into the prompts: three are the user's own text,
- * read as they are written, and the runtime note is the plugin's own file and
- * carries the host facts the shipped text cannot state — the surfaces with no
- * counterpart here. The craft files are the guidance the note points at; they
- * are named, not composed.
+ * Three of them are composed into the prompts: they are the user's own text,
+ * read as they are written. The craft files are the guidance the bundle
+ * registers as skills; they are named, not composed.
  */
-const RUNTIME_NOTE = './runtime-note.md'
 const PROMPT_OVERLAY = './prompt-overlay.md'
 const SWARM_BRIEF = './swarm-prompt.md'
 const SKILL_FILE = './skills/swarm-engineering/swarm-engineering.md'
 /**
  * The craft files that ship with this bundle, relative to this module.
  *
- * One file per role, one shared core, and one file per language. The note
- * names them, and a brief names the file and the piece that applies to the
- * lane's role.
+ * One file per role, one shared core, and one file per language. A brief names
+ * the file and the piece that applies to the lane's role.
  */
 const CRAFT_FILES = {
   shared: './skills/swarm-engineering/shared.md',
@@ -122,14 +116,6 @@ export const WORKER_SKILL_SECTIONS = [
   '13. Requirement Handover',
 ]
 
-/**
- * A scope marker that opens one block of the runtime note.
- *
- * The marker is matched one line at a time, so a block boundary can never be
- * moved by whitespace that spans lines.
- */
-const NOTE_MARKER = /^\s*<!--\s*swarm:note\s+([a-z\s]+)-->\s*$/
-
 /** A markdown heading, with the level it carries. */
 const HEADING = /^(#{1,6})\s+(.+?)\s*$/
 
@@ -145,15 +131,6 @@ const HEADING_NUMBER = /^\d+(?:\.\d+)*[A-Za-z]?\.?\s+/
 
 /** Line the plugin replaces with the live capability block. */
 const CAPABILITY_MARKER = '<!-- swarm:capabilities -->'
-
-/**
- * The token the runtime note uses where it names a craft file.
- *
- * The note is written once and read by every audience, but the bundle can be
- * installed under a profile directory, a junction or the source tree, so the
- * path of a craft file is resolved where the module actually lives.
- */
-const CRAFT_TOKEN = /\{\{swarm:([a-z-]+)\}\}/g
 
 /**
  * Trailing marker that ties one prompt bullet to the tools it talks about.
@@ -220,14 +197,14 @@ function fallbackSkillName(file) {
 }
 
 /**
- * The host note prepended to the skill's registered description.
+ * The host line prepended to the skill's registered description.
  *
  * The description in the skill file is the user's own text; the runtime this
  * plugin runs on is named in front of it, because the catalog line is what an
  * agent reads before it decides to load the skill.
  */
-const HOST_NOTE =
-  'On this host the runtime is DeepSeek Harness, not Jcode: the methods are the same, and the live surfaces are the ones the runtime note names. '
+const HOST_LINE =
+  'On this host the runtime is DeepSeek Harness, not Jcode: the methods are the same, and the live surfaces are the ones the capability block names. '
 
 /** How long a probed tool list stays valid before it is probed again. */
 const CAPABILITY_TTL_MS = 5000
@@ -236,11 +213,10 @@ const CAPABILITY_TTL_MS = 5000
  * The surfaces the swarm workflow can use, grouped as the prompt shows them.
  * Each entry names the tool that proves the surface exists in this host.
  *
- * Every surface the note's coordinator list names is listed here, so the block
- * either reports it or names it absent. The note also names the host's wider
- * tool inventory, and those tools are the note's own prose, not the swarm
- * surfaces the block reports on. A surface that the note claims in prose and
- * the block never probes is a claim that decays silently.
+ * Every surface the swarm workflow can use is listed here, so the block either
+ * reports it or names it absent. The host's wider tool inventory is not a
+ * swarm surface, so it is not listed here. A surface the shipped text claims
+ * in prose and the block never probes is a claim that decays silently.
  */
 export const CAPABILITY_GROUPS = [
   {
@@ -381,38 +357,6 @@ function parseSkillFile(raw, fallbackName = 'swarm-engineering', fallbackDescrip
       : fields.whentouse,
     content: raw.slice(match[0].length),
   }
-}
-
-/**
- * Split the runtime note into scoped blocks.
- *
- * The note is the plugin's own file: every host-specific fact lives in it, in
- * a block marked with the audiences it is written for. A prompt ships the
- * blocks of the audience it is assembled for and nothing else, so a fact
- * written for a worker never reaches the Coordinator by accident.
- *
- * Text before the first marker is not a block and is dropped: the head of the
- * file describes the file, not the host.
- * @param {string} raw - the raw runtime note.
- * @returns {{ scopes: string[], text: string }[]} the blocks, in file order.
- */
-export function parseRuntimeNote(raw) {
-  const lines = typeof raw === 'string' ? raw.split('\n') : []
-  const starts = []
-  for (let index = 0; index < lines.length; index += 1) {
-    if (NOTE_MARKER.test(lines[index])) starts.push(index)
-  }
-  return starts.map((start, position) => {
-    const marker = NOTE_MARKER.exec(lines[start])
-    // A block runs from the line after its marker to the line before the next
-    // marker, whichever audience that marker names.
-    const end = position + 1 < starts.length ? starts[position + 1] : lines.length
-    const scopes = marker[1]
-      .split(/\s+/)
-      .map((scope) => scope.toLowerCase())
-      .filter((scope) => scope.length > 0)
-    return { scopes, text: lines.slice(start + 1, end).join('\n') }
-  })
 }
 
 /**
@@ -576,19 +520,6 @@ function skillNumberingNote(policy) {
 }
 
 /**
- * The runtime-note blocks one audience gets.
- * @param {string} raw - the raw runtime note.
- * @param {string} scope - the audience: coordinator, worker or skill.
- * @returns {string[]} the block texts, in file order.
- */
-function noteBlocks(raw, scope) {
-  return parseRuntimeNote(raw)
-    .filter((block) => block.scopes.includes(scope))
-    .map((block) => block.text.trim())
-    .filter((text) => text.length > 0)
-}
-
-/**
  * The name a bundled file is called in a notice.
  * @param {string} path - the path of the bundled file.
  * @returns {string} the file name.
@@ -600,9 +531,8 @@ function bundleName(path) {
 /**
  * The absolute path of a file that ships with this bundle.
  *
- * The note names a craft file and a lane has to be able to open it, so the
- * path is resolved where the module actually lives rather than where the note
- * happens to be read from.
+ * A lane has to be able to open a craft file, so the path is resolved where the
+ * module actually lives rather than where the pointer is read from.
  * @param {string} relativePath - the path of the bundled file, relative to this module.
  * @returns {string} the absolute path.
  */
@@ -611,9 +541,9 @@ function bundlePath(relativePath) {
 }
 
 /**
- * The text the note carries where it names a craft file.
+ * The text that points at a craft file.
  *
- * When a craft file is missing, the note says so instead of pointing at a path
+ * When a craft file is missing, the pointer says so instead of naming a path
  * that opens nothing.
  * @param {string} relativePath - the path of the bundled file, relative to this module.
  * @returns {string} the absolute path, or the notice that stands in for it.
@@ -625,25 +555,6 @@ function bundlePointer(relativePath) {
     return `**the file \`${bundleName(relativePath)}\` is missing from this bundle**`
   }
   return bundlePath(relativePath)
-}
-
-/**
- * The runtime note with the bundle's own paths substituted into it.
- *
- * Every token the note carries is replaced by the path of the craft file it
- * names, so the lane is pointed at the copy that ships with this bundle and
- * not at a path that only existed on the machine that wrote the note.
- * @param {string} raw - the raw runtime note.
- * @returns {string} the note, with every craft token replaced.
- */
-function resolveNote(raw) {
-  return raw.replace(CRAFT_TOKEN, (match, key) => {
-    const relativePath = CRAFT_FILES[key]
-    // A token this bundle does not know is left alone, so the gap is visible
-    // in the prompt instead of silently becoming an empty string.
-    if (!relativePath) return match
-    return bundlePointer(relativePath)
-  })
 }
 
 /**
@@ -668,15 +579,14 @@ function missingSectionNotice(file, title) {
 /**
  * The Coordinator prompt.
  *
- * The Coordinator gets the host facts written for it, the whole global
- * execution policy and the whole delegation briefing: it is the session's
- * main agent, so nothing in the bundle is withheld from it.
- * @param {{ note: string, overlay: string, brief: string, names?: string[], options?: object }} input - the bundle texts and the rendering options.
+ * The Coordinator gets the whole global execution policy and the whole
+ * delegation briefing: it is the session's main agent, so nothing in the
+ * bundle is withheld from it.
+ * @param {{ overlay: string, brief: string, names?: string[], options?: object }} input - the bundle texts and the rendering options.
  * @returns {string} the Coordinator prompt.
  */
 export function composeCoordinatorPrompt(input) {
   const parts = [
-    ...noteBlocks(resolveNote(input?.note ?? ''), 'coordinator'),
     input?.overlay ?? '',
     input?.brief ?? '',
   ].filter((part) => part.length > 0)
@@ -686,11 +596,11 @@ export function composeCoordinatorPrompt(input) {
 /**
  * The worker prompt.
  *
- * A worker gets the host facts written for it, the part of the global
- * execution policy that binds delegated work, and the skill sections a lane
- * cannot infer from its assignment. The Coordinator's operating manual and the
- * delegation briefing stay with the Coordinator.
- * @param {{ note: string, overlay: string, skill: string, names?: string[], options?: object }} input - the bundle texts and the rendering options.
+ * A worker gets the part of the global execution policy that binds delegated
+ * work, and the skill sections a lane cannot infer from its assignment. The
+ * Coordinator's operating manual and the delegation briefing stay with the
+ * Coordinator.
+ * @param {{ overlay: string, skill: string, names?: string[], options?: object }} input - the bundle texts and the rendering options.
  * @returns {string} the worker prompt.
  */
 export function composeWorkerPrompt(input) {
@@ -707,7 +617,6 @@ export function composeWorkerPrompt(input) {
       : labelSkillSection(section)
   })
   const parts = [
-    ...noteBlocks(resolveNote(input?.note ?? ''), 'worker'),
     policy ?? missingSectionNotice(bundleName(PROMPT_OVERLAY), WORKER_OVERLAY_CUT),
     skillNumberingNote(policy),
     ...sections,
@@ -1983,18 +1892,13 @@ export function apply(ctx) {
    */
   const syncSkills = () => {
     const files = [SKILL_FILE, ...Object.values(CRAFT_FILES)]
-    const note = readText(RUNTIME_NOTE)
     // Every file is read before the stamp is built: the stamp comes from the
     // file cache, so a file that was not read yet would stamp as "missing" and
     // the next pass would read as a change that never happened.
     const bodies = files.map((file) => readText(file))
-    // The registered content is the note's skill blocks plus the file body, so
-    // the stamp has to cover every file: a change to any one of them changes
-    // what a lane reads.
-    const stamp = [
-      ...files.map((file) => `${file}:${fileCache.get(file)?.stamp ?? 'missing'}`),
-      `${RUNTIME_NOTE}:${fileCache.get(RUNTIME_NOTE)?.stamp ?? 'missing'}`,
-    ].join('|')
+    // The registered content is the file body, so the stamp has to cover every
+    // file: a change to any one of them changes what a lane reads.
+    const stamp = files.map((file) => `${file}:${fileCache.get(file)?.stamp ?? 'missing'}`).join('|')
     if (stamp === skillStamp) {
       // The files did not change, so the catalog holds what it holds. A skill
       // the host refused is worth another try: a host that was busy is not a
@@ -2006,18 +1910,16 @@ export function apply(ctx) {
     for (const disposer of skillDisposers) disposer()
     skillDisposers = []
     pendingSkills.clear()
-    const hostBlocks = [...noteBlocks(resolveNote(note), 'skill')].join('\n\n')
     for (const [index, file] of files.entries()) {
       const parsed = parseSkillFile(bodies[index], fallbackSkillName(file), DEFAULT_SKILL_DESCRIPTION)
-      const content = [hostBlocks, parsed.content].join('\n\n')
       registerSkill({
         name: parsed.name,
         // The description in the file is the file's own text and stays byte for
         // byte; the runtime this plugin runs on is named in front of it,
         // because the catalog line is what an agent reads before it decides to
         // load the skill.
-        description: HOST_NOTE + parsed.description,
-        content,
+        description: HOST_LINE + parsed.description,
+        content: parsed.content,
         source: SKILL_SOURCE,
         whenToUse: file === SKILL_FILE
           ? MAIN_WHEN_TO_USE
@@ -2089,12 +1991,9 @@ export function apply(ctx) {
       // its second chance. The refusal is still one refusal.
       if (commandRefused) registerCommand(commandContext)
       const names = probeToolNames(ctx, context)
-      // The runtime note is the only file that carries markers, so it is also
-      // the only file that can name a surface this host does not offer.
-      const options = { command: commandRegistered, referenced: referencedTools(readText(RUNTIME_NOTE)) }
+      const options = { command: commandRegistered }
       if (isCoordinator(ctx, context)) {
         return composeCoordinatorPrompt({
-          note: readText(RUNTIME_NOTE),
           overlay: readText(PROMPT_OVERLAY),
           brief: readText(SWARM_BRIEF),
           names,
@@ -2102,7 +2001,6 @@ export function apply(ctx) {
         })
       }
       return composeWorkerPrompt({
-        note: readText(RUNTIME_NOTE),
         overlay: readText(PROMPT_OVERLAY),
         skill: readText(SKILL_FILE),
         names,
@@ -2131,16 +2029,12 @@ export function apply(ctx) {
           if (names === undefined) {
             return { kind: 'error', text: 'The swarm workflow is active, but this host exposes no tool registry to probe.' }
           }
-          // The referenced set names every tool the prompts gate on, so a
-          // marker whose tool this host lacks is reported here too. The
-          // runtime note is the only file that carries markers.
-          const referenced = referencedTools(readText(RUNTIME_NOTE))
           // The command is registered by definition here, so the block it
           // prints is the block the prompt shows — including the `/swarm` line.
-          const block = capabilityBlock(names, { referenced, command: true })
+          const block = capabilityBlock(names, { command: true })
           return {
             kind: 'success',
-            text: `${block}\n\nThe Coordinator drives the swarm: open a session goal, give every parallel lane its own files, and delegate with the surfaces listed above. The \`swarm-engineering\` skill carries the role methods — Developer, Tester, Reviewer, and the runtime note carries this host's facts. Every brief names the craft guidance for its lane; the craft files that ship with this bundle are ${Object.values(CRAFT_FILES).map((file) => bundlePointer(file)).join(', ')}.`,
+            text: `${block}\n\nThe Coordinator drives the swarm: open a session goal, give every parallel lane its own files, and delegate with the surfaces listed above. The \`swarm-engineering\` skill carries the role methods — Developer, Tester, Reviewer, and the capability block above carries this host's facts. Every brief names the craft guidance for its lane; the craft files that ship with this bundle are ${Object.values(CRAFT_FILES).map((file) => bundlePointer(file)).join(', ')}.`,
           }
         },
       })

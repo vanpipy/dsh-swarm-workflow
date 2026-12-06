@@ -3,12 +3,13 @@
 // The block is the one part of the prompt that is probed against the real
 // registry, so it makes two claims: a surface the registry shows is available
 // now, and a surface it does not show must not be planned around. A surface
-// the runtime note names but the block never probes is a claim that decays
-// silently - the note keeps promising it and nothing reports on it.
+// the bundle's own group table names but the block never probes is a claim
+// that decays silently - the table keeps promising it and nothing reports on
+// it.
 //
-// So the block is driven here with a fake registry: every surface the note
-// names is checked to be reported, present or absent, and the bundle's own
-// three primitives are checked not to be advertised as host surfaces.
+// So the block is driven here with a fake registry: every surface the group
+// table names is checked to be reported, present or absent, and the bundle's
+// own three primitives are checked not to be advertised as host surfaces.
 import * as bundle from '../index.js'
 
 let failures = 0
@@ -45,7 +46,7 @@ const call = (name, ...args) => {
 }
 
 /**
- * The surfaces the runtime note names and the block has to report on.
+ * The surfaces the bundle's group table names and the block has to report on.
  * @type {string[]}
  */
 const NAMED_SURFACES = [
@@ -106,7 +107,7 @@ const groupBullets = (block) => block.split('\n')
   .map((match) => ({ label: match[1], text: match[2] }))
 
 // --- 1. the group table ---------------------------------------------------------
-check('the group table probes every surface the note names', () => {
+check('the group table probes every surface the bundle names', () => {
   const tools = groupTools()
   const missing = NAMED_SURFACES.filter((tool) => !tools.includes(tool))
   if (missing.length > 0) throw new Error(`not probed: ${missing.join(', ')}`)

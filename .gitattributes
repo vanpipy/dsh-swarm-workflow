@@ -10,11 +10,9 @@ skills/swarm-engineering/swarm-engineering.md -text
 
 # The plugin's own markdown is kept the same way.
 #
-# The runtime note is composed into a prompt and the craft files are registered
-# as skills, so their bytes are what a lane reads. A CRLF conversion would put
-# a stray carriage return into every composed line, and it would make two
-# checkouts of the same bundle differ.
-runtime-note.md                    -text
+# The craft files are registered as skills, so their bytes are what a lane reads.
+# A CRLF conversion would put a stray carriage return into every registered
+# line, and it would make two checkouts of the same bundle differ.
 README.md                          -text
 GRAPH-CAPABILITY.md                -text
 skills/swarm-engineering/shared.md           -text

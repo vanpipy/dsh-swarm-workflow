@@ -7,19 +7,18 @@ methods (Developer, Tester, Reviewer) the swarm runs on.
 
 ## The boundary
 
-The bundle ships the user's own text, carried from the canonical source, and
-keeps every host-specific fact in one separate file. The three shipped policy
-files are the user's text with this host's surfaces substituted for the
-canonical runtime's; every such passage is a row of the surface map in
-[`runtime-note.md`](runtime-note.md), with the host surface it names. The
-plugin composes a view of the shipped text at runtime instead of rewriting it.
+The bundle ships the user's own text, carried from the canonical source. The
+three shipped policy files are the user's text with this host's surfaces
+substituted for the canonical runtime's; every such passage is named, with the
+host surface it replaces, in the decision record under `.swarm/decisions/` in
+this bundle's repository. The plugin composes a view of the shipped text at
+runtime instead of rewriting it.
 
 | File | Owner | What it is |
 | --- | --- | --- |
 | `prompt-overlay.md` | the user | the global execution policy |
 | `swarm-prompt.md` | the user | the delegation briefing: what to delegate, what a brief must carry, where a requirement lives |
 | `skills/swarm-engineering/swarm-engineering.md` | the user | the role methods, the assignment contract, requirement matching and handover |
-| `runtime-note.md` | the plugin | the host note: the host identity, the Jcode-to-DeepSeek-Harness surface map, the requirement carrier, the verification path, and the live capabilities of the session |
 | `skills/swarm-engineering/shared.md` | the plugin | the shared craft: the three checks that hold in every language, the pieces that shape the code, the other stacks |
 | `skills/swarm-engineering/developer.md` | the plugin | the developer's craft: how a Developer applies the core to an edit |
 | `skills/swarm-engineering/tester.md` | the plugin | the tester's craft: how a Tester applies the core to a check |
@@ -30,16 +29,15 @@ plugin composes a view of the shipped text at runtime instead of rewriting it.
 | `skills/swarm-engineering/languages/typescript.md` | the plugin | the TypeScript pieces: the idioms, the version floors, the traps |
 | `skills/swarm-engineering/languages/rust.md` | the plugin | the Rust pieces: the idioms, the version floors, the traps |
 
-`runtime-note.md` is written in scope blocks, marked
-`<!-- swarm:note coordinator worker skill -->`. The plugin prepends the blocks
-that match the audience it is assembling a prompt for and never rewrites the
-text it composes. The marker that gates a bullet on a tool
-(`<!-- swarm:requires subagent -->`) exists only in that file, so the shipped
-text stays free of host mechanics.
+The shipped files are composed, not rewritten: the plugin reads them as they
+are written and assembles a view of them for the audience it is assembling a
+prompt for. The live capability block is generated from the session's own tool
+registry and appended to the composed prompt, so the prompt states only the
+surfaces this session can actually call.
 
-The note also names the craft files where a lane has to read them. The paths
-are substituted at composition time, so they point at the copy of the bundle
-the session actually loaded — a profile install, a junction and a source
+The bundle names the craft files where a lane has to read them. The paths are
+resolved where the module actually lives, so they point at the copy of the
+bundle the session actually loaded — a profile install, a junction and a source
 checkout each get their own.
 
 Each craft file is also registered with the host as a skill, the way
@@ -142,22 +140,21 @@ with the `file:line` that implements each name.
 The same shipped text produces three views, and every view is assembled from
 the files on disk at prompt-assembly time:
 
-* **Coordinator** — the runtime note's coordinator blocks, the whole execution
-  policy (sections 1 to 12), and the whole delegation briefing. Section 12,
-  Swarm Orchestration, is the Coordinator's operating manual.
-* **Worker** — the runtime note's worker blocks, sections 1 to 11 of the
-  execution policy (the policy governs delegated work as well as direct
-  work), and the three sections of the skill a lane cannot infer from its
-  assignment alone: the assignment and reporting contract, requirement
-  matching, and requirement handover.
-* **Skill** — the runtime note's skill blocks and the skill text itself, with
-  the host note in front of the registered description.
+* **Coordinator** — the whole execution policy (sections 1 to 12) and the whole
+  delegation briefing. Section 12, Swarm Orchestration, is the Coordinator's
+  operating manual.
+* **Worker** — sections 1 to 11 of the execution policy (the policy governs
+  delegated work as well as direct work), and the three sections of the skill a
+  lane cannot infer from its assignment alone: the assignment and reporting
+  contract, requirement matching, and requirement handover.
+* **Skill** — the skill text itself, with the host line in front of the
+  registered description.
 
 The live capability block is generated from the session's own tool registry and
-is written into the prompt in place of the marker in the runtime note, so the
-prompt states only the surfaces this session can actually call. A bullet whose
-tool is missing is dropped rather than shown, and a section the shipped file no
-longer contains is replaced by a visible notice rather than dropped silently.
+appended to the composed prompt, so the prompt states only the surfaces this
+session can actually call. A bullet whose tool is missing is dropped rather
+than shown, and a section the shipped file no longer contains is replaced by a
+visible notice rather than dropped silently.
 
 ## The craft guidance
 
@@ -223,9 +220,9 @@ fifteenth "Style, naming and documentation comments", and `rust.md` names its
 sixth "Errors and the Result type". A language that deserves its own file gets
 one beside it.
 
-The craft reaches the lanes by path and by name. The runtime note names the
-files where the Coordinator writes a brief and where a lane reads them, and
-every file is registered as a skill, so a brief names the skill and the piece
+The craft reaches the lanes by path and by name. The bundle names the files
+where the Coordinator writes a brief and where a lane reads them, and every
+file is registered as a skill, so a brief names the skill and the piece
 that applies to the lane's role — "load `swarm-craft-developer`, section 3,
 before you change a module boundary". A brief that gives a lane a role and no
 piece leaves the lane guessing what good looks like. The files are never
@@ -406,10 +403,9 @@ not the install route.
 
 ```
 index.js                      the plugin: prompt section, skill, tools, /swarm command
-prompt-overlay.md             the global execution policy (the user's text, adapted to this host — see runtime-note.md)
-swarm-prompt.md               the delegation briefing (the user's text, adapted to this host — see runtime-note.md)
-runtime-note.md               the host note: the host facts this plugin wrote, and the surface map of every adaptation
-skills/swarm-engineering/swarm-engineering.md  the role methods (the user's text, adapted to this host — see runtime-note.md)
+prompt-overlay.md             the global execution policy (the user's text, adapted to this host — the adaptation map lives in .swarm/decisions/)
+swarm-prompt.md               the delegation briefing (the user's text, adapted to this host — the adaptation map lives in .swarm/decisions/)
+skills/swarm-engineering/swarm-engineering.md  the role methods (the user's text, adapted to this host — the adaptation map lives in .swarm/decisions/)
 skills/swarm-engineering/shared.md   the shared craft every lane uses (the plugin's prose)
 skills/swarm-engineering/developer.md  the developer's craft (the plugin's prose)
 skills/swarm-engineering/tester.md   the tester's craft (the plugin's prose)
@@ -432,26 +428,24 @@ npm test
 
 The runner starts every suite in its own process and exits non-zero when one
 fails, and its last line names how many suites ran and how many checks they
-made (`ALL SUITES PASSED (11 suites, N checks)`). The suites under `test/` cover
+made (`ALL SUITES PASSED (10 suites, N checks)`). The suites under `test/` cover
 the prompt composition and gating (`render-prompt.test.mjs`), the primitives
 against stub host services (`swarm-tools.test.mjs`), the derived task graph and
 its own tool (`swarm-graph.test.mjs`), the parsing and
 registration timing (`gating.test.mjs`), the verbatim guarantee — that the
 shipped text still carries the user's own anchors and none of the host's
 (`verbatim.test.mjs`) — and the skill re-registration stamp, which has to cover
-the runtime note, the skill file and every craft file (`skill-stamp.test.mjs`),
-the craft wiring — that the note names the craft files, that each path is
+the skill file and every craft file (`skill-stamp.test.mjs`),
+the craft wiring — that the bundle names the craft files, that each path is
 resolved where the bundle lives, that each craft file is registered as a skill
 of its own, and that a CRLF checkout still composes (`method.test.mjs`), and
 the encoding of the shipped text — that every text file is valid UTF-8 and that
 no replacement character, byte order mark or mojibake signature survived in any
 file the scan reaches (`encoding.test.mjs`), the live capability block
-— that every surface the note names is probed, reported present or named absent
-(`capability-probe.test.mjs`), the client half — that it registers the board as
-a tool view keyed by the plugin's own wire tool name and that the dock entry
-carries a label (`client-registration.test.mjs`), and the host's own tool
-inventory — that the note names every model-facing tool the host ships, or
-lists the ones it does not with a reason (`host-surface.test.mjs`). The method
+— that every surface the swarm workflow can use is probed, reported present or
+named absent (`capability-probe.test.mjs`), the client half — that it registers
+the board as a tool view keyed by the plugin's own wire tool name and that the
+dock entry carries a label (`client-registration.test.mjs`). The method
 suite also reads the craft files
 themselves: it asserts that each of the nine still carries the sections its
 design names — the three checks and the twelve shared pieces in the shared
@@ -480,13 +474,13 @@ wording, so a legitimate rewording does not break them.
   (the `worktrees` bundle). Where it is absent, the prompt says so.
 * The execution policy, the delegation briefing and the skill text are the
   user's own text, carried from the canonical and adapted to this host where
-  the canonical named a surface this host does not have. Every adaptation is a
-  row of the surface map in [`runtime-note.md`](runtime-note.md), with the host
-  surface it replaces. Every host-specific fact lives in that same file, and
-  the plugin composes a view of the shipped text instead of editing it.
+  the canonical named a surface this host does not have. Every adaptation is
+  named, with the host surface it replaces, in the decision record under
+  `.swarm/decisions/` in this bundle's repository, and the plugin composes a
+  view of the shipped text instead of editing it.
 * The files under `skills/swarm-engineering/` are plugin prose as well: the
   craft guidance, kept in their own directory under the skill they belong to so
-  it can grow without touching the note or the user's text. The note names
+  it can grow without touching the user's text. The bundle names
   them, every brief names the file and the piece that applies, each one is
   registered as a skill of its own, and they are never composed into a prompt —
   a lane loads the skill it was pointed at.
