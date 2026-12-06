@@ -127,11 +127,11 @@ Each entry prints the expected value, the observed value, the cause (file:line) 
 | M-04 delete the write-verb sentence | **KNOWN-DEFECT (KD-07)** | G-12, G-24 move; **G-13 does not** | see §4 |
 | M-05 delete the task-70 references | PASS | G-10, G-20 | both moved |
 | M-06 point one requirement's `source:` at a report of a second work item | PASS | G-14, G-15, G-16 | all three moved (this needed a second work item in the corpus — the mutation adds it) |
-| M-07 add an `id:` field to a requirement block | **KNOWN-DEFECT (KD-09)** | **G-05 does not move** | see §4 |
+| M-07 strip the id token from one requirement block's heading | **discriminates** (KD-09 retired 2026-12-06) | **G-05 moves** — `writtenIds` 14 → 13, `derivedIds` 0 → 1 | see §4 |
 | M-08 give two blocks in two work items the same id | PASS | G-11 | moved |
 | M-09 delete `README.md` from the fixture root | PASS | G-12, G-24 | both moved |
 | M-10 answer the board questions with the empty board | PASS | B-03, B-04, B-06 move; B-05 stays KNOWN-DEFECT but its observation changed | |
-| M-11 break one of the two `source:` pointers of the cycle fixture | **KNOWN-DEFECT (KD-10)** | S-02, S-03 move; **S-01, S-04 do not** | see §4 |
+| M-11 break **both** `source:` pointers of the cycle fixture | **discriminates** (KD-10 retired 2026-12-06) | S-01, S-02 and S-04 move; S-03 cannot move on any corpus — see §4 |
 | M-12 make the bed write a non-deterministic byte into its own output | PASS | H-01 | the negative control fires |
 | M-13 make the bed write one byte into the fixture | PASS | H-02, H-03 | the negative control fires |
 
@@ -141,9 +141,9 @@ Each entry prints the expected value, the observed value, the cause (file:line) 
 
 Per the Lead's instruction, a further plan defect is implemented with the contract-correct expectation and registered as a known defect — the expectation was never weakened to match the current output.
 
-1. **M-07 / G-05 (KD-09).** The plan's mutation adds an `id:` field to a requirement block and expects `writtenIds`/`derivedIds` to move. The requirement format has no `id:` field: `tools/task-graph/derive.mjs:87-88` accepts `requirement`, `check` and `source` only, and a block's id comes from its heading. An added `id:` line is ignored, so the observation cannot move. **Fix:** either publish `id:` as part of the format and read it in the parser, or re-target M-07 (M-08 already covers the duplicate-id case).
+1. **M-07 / G-05 (KD-09) — retired 2026-12-06.** The plan's mutation added an `id:` field to a requirement block and expected `writtenIds`/`derivedIds` to move. **The cause recorded here was false**: `id:` IS part of the requirement format and the reader honours it — the conventions corpus's F-01 reads four written `id:` lines, and the frozen corpus's 14 ids live in their headings, which the reader counts as written ids too. What was true is narrower: the added `id:` line repeated the id the block already carried from its heading, so no id value changed and the counts stayed 14/0 — a no-op for the observation, not a parser gap. **Repair (2026-12-06):** M-07 was re-targeted to strip the id token from one block heading, so that block falls back to a derived positional id — `writtenIds` 14 → 13, `derivedIds` 0 → 1 — and the matrix now reports the pair as discriminating. The entry stays in `MATRIX_DEFECTS_RETIRED` in `tools/mutations.mjs`, so the retirement is visible in every run.
 2. **M-04 / G-13 (KD-07).** The plan's mutation deletes the write-verb sentence and expects the conflicts op to notice. All five fields G-13 asserts are zero or empty with *and* without the sentence, because the corpus carries no board and no two-lane claim; the field that does move is `conflicts.denominator.filesWrittenByAnyReport`, which G-12 already asserts. **Fix:** point G-13 at a field the write verb moves, or let M-04 name G-12 only.
-3. **M-11 / S-01, S-04 (KD-10).** `cycleDetected` and the note are literals in `tools/task-graph/ops.mjs:622-623`, so breaking the cycle cannot move either. S-02 and S-03 *do* move, and the matrix records that. **Fix:** derive both from the computed cycle.
+3. **M-11 / S-01, S-04 (KD-10) — retired 2026-12-06.** `cycleDetected` and the note were literals in `tools/task-graph/ops.mjs:622-623`, so breaking the cycle moved neither. The answers lane now computes the cycle from the edge set and derives the note from the computed cycle, and M-11 breaks **both** `source:` pointers of the cyclic fixture — so S-01, S-02 and S-04 all move. S-03 cannot move on any corpus: the downstream walk carries a visited-set guard, so the gating item can never be inside its own downstream list.
 4. **M-08 as written.** Giving two blocks *the same set* the same id does not collide: the node map overwrites the first. The plugin's rule is "the same id appears in more than one requirement set", so the mutation was re-targeted to two work items — which is what the check G-11 is about.
 5. **M-05 as written.** The corpus carries the task-70 reference twice (`.swarm/reports/lab-metrics.md` lines 39 and 55); deleting one line left the ghost id alive. The mutation now deletes every line that mentions it.
 

@@ -133,6 +133,12 @@ node tools/task-graph/cli.mjs coverage
 node tools/task-graph/build.mjs
 ```
 
+The graph's vocabulary and the rules that derive it — every node type, every
+edge type, the rule behind each edge, the five questions, the id conventions
+and which of them the current reader honours, and what under `.swarm/graph/`
+is a cache — are written down in `docs/graph-capability/README.md`, with the
+`file:line` that implements each name.
+
 ## How a prompt is composed
 
 The same shipped text produces three views, and every view is assembled from

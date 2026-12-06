@@ -39,6 +39,7 @@ const RULES = {
   'R-DEP-BLOCKED': 'task --depends_on--> task: the board task lists the other task id in blocked_by.',
   'R-WRITE-SCOPE': 'task --writes--> file: a board write scope that is a path.',
   'R-PRODUCES': 'task --produces--> report: a board write scope that names a .swarm/reports/*.md artefact.',
+  'R-PROMOTED-TO': 'discovered work --promoted_to--> task: a board task description carries a `discovers:` token that names the discovered-work node (the design §R3.2 promotion path).',
   'R-SOURCE-POINTER': 'requirement --evidenced_by--> report: the requirement block\'s source: field names a .swarm/reports/*.md artefact (existence is checked; a missing target is flagged dangling).',
   'R-REPORT-REQ-ID': 'report --covers--> requirement: the report body names a requirement id that is unique across the whole corpus.',
   'R-REPORT-TASK-REF': 'report --produced_by--> task: the report body names a board task id (task-NN).',
@@ -67,9 +68,23 @@ const ID_TOKEN_RE = /\b[A-Z]{1,3}-?[A-Z]?\d{1,2}\b/g;
 const HEADING_ID_RE = /^([A-Z][A-Z0-9]{0,2}(?:-[A-Z])?)-?([A-Z]?\d{1,2})$/;
 const PLAIN_ID_RE = /^([A-Z][A-Z0-9]{0,2}(?:-[A-Z])?)-?([A-Z]?\d{1,2})(?![A-Za-z0-9])/;
 const FIELD_RE = /^\s*(?:[-*]\s*)?\*{0,2}(requirement|check|source)\*{0,2}\s*[:：]\s*(.*)$/i;
+/** a block's own written id: `id: R1` — the carrier the derivation reads instead of the position */
+const ID_FIELD_RE = /^\s*(?:[-*]\s*)?\*{0,2}id\*{0,2}\s*[:：]\s*(\S.*?)\s*$/i;
+/** an id value is a single token: no spaces, no colon (it must not break the `req:<work-item>:<id>` namespace) */
+const ID_VALUE_RE = /^[A-Za-z0-9][A-Za-z0-9._\-\/]{0,63}$/;
 const TASK_REF_RE = /\btask-(\d{1,3})\b/g;
 const REPORT_PATH_RE = /\.swarm\/reports\/[A-Za-z0-9._-]+\.md/g;
-const REQ_SET_PATH_RE = /\.swarm\/requirements\/[A-Za-z0-9._-]+\.md/g;
+/* a requirement-set path as the host writes it: POSIX (`/`) or Windows (`\`) */
+const REQ_SET_PATH_RE = /\.swarm[\\/]requirements[\\/][A-Za-z0-9._-]+\.md/g;
+/* a report path as the board writes it in a write scope: POSIX (`/`) or Windows
+ * (`\`), relative or absolute — the separator must not decide whether the rule
+ * fires, so the pattern reads both and only the file name is taken from it */
+const REPORT_SCOPE_RE = /\.swarm[\\/]reports[\\/]([A-Za-z0-9._-]+\.md)$/i;
+/* the `discovers:` token a promoting task carries: `discovers: disc:<report>#<n>` (design §R2.3).
+ * Only a well-formed reference counts — the reference must name a report FILE and a
+ * number — so a prose mention of the token's shape (`disc:<report>#<n>`) is not a token. */
+const DISCOVERS_TOKEN_RE =
+  /\bdiscover(?:s|ed)\s*[:：]\s*`?((?:discovered|disc)?[:：]?(?:[A-Za-z0-9._-]+[\\/])*[A-Za-z0-9._-]+\.md[#:：]\d{1,4})`?/gi;
 const FOLLOWUP_RE =
   /(follow-?up|followup|未覆盖|未解决|建议\s*(新建|Lead|补|后续)|遗留|待办|open item|not covered|recommend|下一步|next step|后续工作)/i;
 export const WRITE_VERB_RE =
@@ -84,6 +99,68 @@ const REPO_FILE_RE =
 const clean = (s) => s.replace(/\s+/g, ' ').trim();
 const excerpt = (s, n = 160) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
+/**
+ * Parse one `discovers:` token into the discovery it names.
+ *
+ * Three spellings are read; the design writes the first one (design §R2.3):
+ *   disc:<report>#<n>       — <n> is the discovery's ordinal inside that report
+ *   discovered:<report>:<n> — the node id the derivation writes (<n> is the line)
+ *   <report>#<n> / <report>:<n> — the bare reference
+ * A token that names no discovery parses to null: the promotion is then
+ * recorded as unresolved, never guessed.
+ */
+function parseDiscoveryToken(raw) {
+  const value = String(raw ?? '')
+    .replace(/^`+|`+$/g, '')
+    .replace(/[.,;:!?)\]]+$/, '')
+    .replace(/^\.swarm[\\/]reports[\\/]/i, '');
+  const prefixed = /^(disc|discovered)[:：]/i.exec(value);
+  const body = prefixed ? value.slice(prefixed[0].length) : value;
+  const m = /^(.+?)[#:：](\d{1,4})$/.exec(body);
+  if (!m) return null;
+  return {
+    file: m[1].replace(/\\/g, '/'),
+    number: Number(m[2]),
+    nodeForm: prefixed && prefixed[1].toLowerCase() === 'discovered' ? 'node-id' : 'ordinal',
+  };
+}
+
+/**
+ * Resolve a parsed discovery token to the node it names.
+ *
+ * The node id the derivation writes is `discovered:<report>:<line>`; the
+ * design's token `disc:<report>#<n>` names the n-th discovery inside that
+ * report. Both readings are tried — the node id form first — and the first
+ * candidate that is a discovered_work node wins.
+ */
+function resolveDiscoveryNode(parsed, discoveriesByReport, nodes) {
+  if (!parsed) return null;
+  const fileNames = parsed.file.toLowerCase().endsWith('.md')
+    ? [parsed.file]
+    : [parsed.file, `${parsed.file}.md`];
+  const candidates = [];
+  for (const fileName of fileNames) {
+    const list = discoveriesByReport.get(fileName) ?? [];
+    const byOrdinal = list[parsed.number - 1];
+    const byLine = `discovered:${fileName}:${parsed.number}`;
+    const push = (nodeId, via) => {
+      if (nodeId && !candidates.some((c) => c.nodeId === nodeId)) candidates.push({ nodeId, via });
+    };
+    if (parsed.nodeForm === 'node-id') {
+      push(byLine, 'the node id the derivation writes');
+      if (byOrdinal) push(byOrdinal.nodeId, 'the ordinal of the discovery inside the report');
+    } else {
+      if (byOrdinal) push(byOrdinal.nodeId, 'the ordinal of the discovery inside the report');
+      push(byLine, 'the report line');
+    }
+  }
+  for (const c of candidates) {
+    const node = nodes.get(c.nodeId);
+    if (node && node.type === 'discovered_work') return c;
+  }
+  return null;
+}
+
 /* ------------------------------------------------------------------ *
  * The board, as the derivation rules read it
  * ------------------------------------------------------------------ */
@@ -94,14 +171,16 @@ function normalizeBoard(board) {
   return {
     present,
     capturedAt: present ? (board.capturedAt ?? null) : null,
-    capturedBy: present ? (board.capturedBy ?? 'the live board (supplied by the caller)') : null,
+    capturedBy: present ? (board.capturedBy ?? 'a board supplied by the caller (its provenance is not recorded)') : null,
     shape: present ? (board.shape ?? '{ tasks: [{ id, subject, text, status, blockedBy, writeScopes }] }') : '{ tasks: [] }',
     tasks: present && Array.isArray(board.tasks) ? board.tasks : [],
   };
 }
 
-/** the board as the prototype emitted it: the snapshot fields, without the internal presence flag */
+/** the board as the prototype emitted it: the snapshot fields, plus the presence
+ *  flag — the answer has to tell "no board" apart from "a board with no tasks" */
 const publicBoard = (b) => ({
+  present: b.present ?? null,
   capturedAt: b.capturedAt,
   capturedBy: b.capturedBy,
   shape: b.shape,
@@ -181,6 +260,7 @@ function buildSchema(root, board) {
       { id: 'informs', from: 'decision', to: 'work_item|report|task', meaning: 'the decision record bears on that artefact', storedIn: 'artefact names inside the decision record' },
       { id: 'references', from: 'report', to: 'file', meaning: 'the report names the path without an edit verb', storedIn: 'path tokens inside the report body' },
       { id: 'discovers', from: 'report', to: 'discovered_work', meaning: 'the report flagged work that has no node of its own', storedIn: 'follow-up markers inside the report body' },
+      { id: 'promoted_to', from: 'discovered_work', to: 'task', meaning: 'the coordinator promoted this discovered work into this board task', storedIn: 'the `discovers:` token in the promoting task description (design §R2.2)' },
       { id: 'owns', from: 'report', to: 'file', meaning: 'the lane states it owns this file ("files I own", "files owned and written") — an explicit ownership claim, stronger than the edit-verb heuristic', storedIn: 'ownership statement inside the report body' },
     ],
     rules: Object.entries(RULES).map(([id, description]) => ({ id, description })),
@@ -196,25 +276,55 @@ function buildSchema(root, board) {
   };
 }
 
+/**
+ * The longest dependency chain of a directed graph.
+ *
+ * The chain names EVERY node on it, the leaf included, so the edge into the
+ * leaf is one of the chain's edges. A back edge — a neighbour that is already
+ * on the current stack — is a cycle: it is recorded and not walked through, so
+ * the DAG is rejected rather than silently sorted, and the chain that is
+ * reported is the longest SIMPLE path through it. The memo is stack-aware: a
+ * node whose subtree holds a cycle is not memoised, because its best chain
+ * depends on the stack it was reached through.
+ *
+ * `length` counts the EDGES of the chain (the unit it has always had);
+ * `path.length` counts its nodes.
+ */
 export function longestChain(adj, keys) {
   const memo = new Map();
+  const cycles = [];
+  const cycleKeys = new Set();
+  const recordCycle = (stack, back) => {
+    const at = stack.lastIndexOf(back);
+    const members = at >= 0 ? stack.slice(at) : [...stack, back];
+    const key = [...members].sort().join('|');
+    if (cycleKeys.has(key)) return;
+    cycleKeys.add(key);
+    cycles.push({ members, back });
+  };
   const walk = (k, stack) => {
     if (memo.has(k)) return memo.get(k);
-    let best = { length: 0, path: [] };
+    let best = { length: 0, path: [k] };
+    let cyclic = false;
     for (const nxt of adj.get(k) ?? []) {
-      if (stack.includes(nxt)) continue;
+      if (stack.includes(nxt)) {
+        recordCycle(stack, nxt);
+        cyclic = true;
+        continue;
+      }
       const sub = walk(nxt, [...stack, nxt]);
+      if (sub.cyclic) cyclic = true;
       if (sub.length + 1 > best.length) best = { length: sub.length + 1, path: [k, ...sub.path] };
     }
-    memo.set(k, best);
-    return best;
+    if (!cyclic) memo.set(k, best);
+    return { length: best.length, path: best.path, cyclic };
   };
   let overall = { length: 0, path: [] };
   for (const k of keys) {
     const r = walk(k, [k]);
     if (r.length > overall.length) overall = r;
   }
-  return overall;
+  return { length: overall.length, path: overall.path, cycles };
 }
 
 export function deriveGraph({ root, board: boardArg = null } = {}) {
@@ -313,6 +423,17 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
           if (/[—–\-:]/.test(after.slice(0, 2))) open(plain[0], i, after.replace(/^[—–\-:\s]+/, ''));
           continue;
         }
+        const w = ID_FIELD_RE.exec(line);
+        if (w && ID_VALUE_RE.test(w[1])) {
+          if (cur) {
+            // a written id outranks the heading token: a disagreement then surfaces as a dangling `covers:` pointer
+            cur.id = w[1];
+            cur.lastLine = i + 1;
+          } else {
+            open(w[1], i, ''); // the id line heads a block of its own
+          }
+          continue; // the id line is metadata — it never becomes prose
+        }
         if (!cur) continue;
         const f = FIELD_RE.exec(line);
         if (f) {
@@ -329,22 +450,47 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
       close();
     } else {
       // chunked fallback: blank-line separated chunks, each holding one requirement
-      const chunks = text.split(/\n\s*\n/);
+      const chunkList = [];
       let offset = 1;
-      for (const chunk of chunks) {
+      for (const chunk of text.split(/\n\s*\n/)) {
         const clines = chunk.split(/\r?\n/);
+        chunkList.push({ clines, start: offset, end: offset + clines.length - 1 });
+        offset += clines.length + 1;
+      }
+      // an `id:` line that stands alone (a blank line between it and its block) heads the chunk that follows it
+      for (let i = 0; i < chunkList.length - 1; i++) {
+        const c = chunkList[i];
+        const hasField = c.clines.some((l) => FIELD_RE.test(l));
+        const hasId = c.clines.some((l) => {
+          const w = ID_FIELD_RE.exec(l);
+          return w && ID_VALUE_RE.test(w[1]);
+        });
+        if (!hasField && hasId) {
+          const next = chunkList[i + 1];
+          next.clines = [...c.clines, ...next.clines];
+          next.start = c.start;
+          chunkList.splice(i, 1);
+          i--;
+        }
+      }
+      for (const { clines, start, end } of chunkList) {
         const hasField = clines.some((l) => FIELD_RE.test(l));
         if (hasField) {
           const block = {
             id: null,
             title: '',
-            line: offset,
-            lastLine: offset + clines.length - 1,
+            line: start,
+            lastLine: end,
             fields: { requirement: [], check: [], source: [] },
             seenField: null,
             preamble: [],
           };
           for (const l of clines) {
+            const w = ID_FIELD_RE.exec(l);
+            if (w && ID_VALUE_RE.test(w[1])) {
+              if (!block.id) block.id = w[1];
+              continue; // the id line is metadata — it never becomes prose
+            }
             const f = FIELD_RE.exec(l);
             if (f) {
               const key = f[1].toLowerCase();
@@ -357,7 +503,6 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
           }
           blocks.push(block);
         }
-        offset += chunk.split(/\r?\n/).length + 1;
       }
     }
 
@@ -431,6 +576,10 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
    * carry the older `text`. Both are read, so the board is read into ONE shape
    * whatever the caller calls it. */
   const boardText = (t) => String(t.description ?? t.text ?? '');
+  /* the promotion path is recorded by the board: the promoting task's
+   * description carries a `discovers:` token (design §R3.2). The tokens are
+   * resolved after the report pass, which creates the discovery nodes. */
+  const promotionTokens = [];
   for (const t of board.tasks) {
     addNode(`task:${t.id}`, 'task', t.subject, {
       boardId: t.id,
@@ -444,20 +593,29 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
       source: `live team board (${board.capturedBy})`,
       line: null,
     });
+    for (const m of boardText(t).matchAll(DISCOVERS_TOKEN_RE)) {
+      promotionTokens.push({ taskId: t.id, token: m[1] });
+    }
     for (const scope of t.writeScopes ?? []) {
-      addEdge('writes', `task:${t.id}`, `file:${scope}`, { scopeKind: 'board write scope' }, {
+      /* the path style is the board's, not the graph's: one file node per path */
+      const scopePath = String(scope).replace(/\\/g, '/');
+      addEdge('writes', `task:${t.id}`, `file:${scopePath}`, { scopeKind: 'board write scope', scopePath: scope }, {
         rule: 'R-WRITE-SCOPE',
         source: `board task ${t.id} write_scopes`,
         line: null,
       });
-      if (/^\.swarm\/reports\//.test(scope)) {
-        const repId = `report:${scope.replace(/^\.swarm\/reports\//, '').replace(/\.md$/, '')}`;
-        addNode(repId, 'report', scope, { path: scope }, {
+      /* a write scope that names a report produces the report node and the
+       * `produces` edge — whichever separator the board wrote it with. */
+      const reportScope = REPORT_SCOPE_RE.exec(String(scope));
+      if (reportScope) {
+        const reportFile = reportScope[1];
+        const repId = `report:${reportFile.replace(/\.md$/, '')}`;
+        addNode(repId, 'report', reportFile, { path: `.swarm/reports/${reportFile}`, declaredByScope: true }, {
           rule: 'R-PRODUCES',
           source: `board task ${t.id} write_scopes`,
           line: null,
         });
-        addEdge('produces', `task:${t.id}`, repId, {}, {
+        addEdge('produces', `task:${t.id}`, repId, { scopePath: scope }, {
           rule: 'R-PRODUCES',
           source: `board task ${t.id} write_scopes`,
           line: null,
@@ -479,17 +637,31 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
   const satisfiesDetails = [];
   const ambiguousIds = [];
   for (const t of board.tasks) {
-    const setMention = (boardText(t).match(REQ_SET_PATH_RE) || [])[0];
-    const stem = setMention ? setMention.replace(/^.*\//, '').replace(/\.md$/, '') : null;
+    /* every requirement set the task names, in the host's own path style: the
+     * set may be written POSIX or Windows, and a task may name more than one
+     * (its own set plus a quoted example of another). */
+    const stemOf = (m) => m.replace(/^.*[\\/]/, '').replace(/\.md$/, '');
+    const setMentions = [...new Set(boardText(t).match(REQ_SET_PATH_RE) || [])];
+    const namedStems = [...new Set(setMentions.map(stemOf))];
     const idTokens = [...new Set(boardText(t).match(ID_TOKEN_RE) || [])];
     for (const token of idTokens) {
       let candidates = requirementNodes.filter((r) => r.id === token);
       if (!candidates.length) { ambiguousIds.push({ task: t.id, token, reason: 'no requirement with this id in the corpus' }); continue; }
-      if (stem) {
-        /* the task names the requirement set file: the id is disambiguated by it */
-        const scoped = candidates.filter((r) => r.stem === stem);
+      if (namedStems.length) {
+        /* the task names the requirement set file: the id is disambiguated by it.
+         * The id resolves only when exactly one NAMED set carries it, so a token
+         * never resolves to more than one block, and naming a set that does not
+         * carry the id yields no edge rather than a wrong one. */
+        const scoped = candidates.filter((r) => namedStems.includes(r.stem));
         if (scoped.length !== 1) {
-          ambiguousIds.push({ task: t.id, token, reason: `the task names ${stem}.md but ${scoped.length} blocks in that set carry the id ${token}` });
+          const named = namedStems.join(', ');
+          ambiguousIds.push({
+            task: t.id,
+            token,
+            reason: namedStems.length === 1
+              ? `the task names ${named}.md but ${scoped.length} blocks in that set carry the id ${token}`
+              : `the task names ${named}.md but ${scoped.length === 0 ? 'no named set carries' : `${scoped.length} blocks in the named sets carry`} the id ${token}`,
+          });
           continue;
         }
         candidates = scoped;
@@ -498,16 +670,17 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
         continue;
       }
       const target = candidates[0];
+      const resolvedMention = setMentions.find((m) => stemOf(m) === target.stem) ?? null;
       addEdge('satisfies', target.nodeId, `task:${t.id}`, {
         requirementId: target.id,
         requirementSet: `.swarm/requirements/${target.file}`,
         note: 'the requirement is served by this board task',
       }, {
-        rule: stem ? 'R-SATISFIES-FILE' : 'R-SATISFIES-ID',
+        rule: namedStems.length ? 'R-SATISFIES-FILE' : 'R-SATISFIES-ID',
         source: `board task ${t.id} text`,
         line: null,
         evidence: clean(
-          (setMention ? `${setMention} ` : '') + `${t.subject}`
+          (resolvedMention ? `${resolvedMention} ` : '') + `${t.subject}`
         ),
       });
       satisfiesDetails.push({ task: t.id, requirement: target.nodeId, token });
@@ -600,6 +773,9 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
   const uniqueIds = new Set([...idOwners.entries()].filter(([, v]) => v.length === 1).map(([k]) => k));
 
   const reportNodeId = (file) => `report:${file.replace(/\.md$/, '')}`;
+  /* the discoveries of each report, in line order — the design's promotion
+   * token (`disc:<report>#<n>`) names the n-th of them */
+  const discoveriesByReport = new Map();
 
   for (const file of reportFiles) {
     const abs = path.join(reportDir, file);
@@ -720,6 +896,8 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
       // 4d. report line carries a follow-up marker -> discovered work
       if (FOLLOWUP_RE.test(line) && clean(line).length > 12) {
         const dw = `discovered:${file}:${i + 1}`;
+        if (!discoveriesByReport.has(file)) discoveriesByReport.set(file, []);
+        discoveriesByReport.get(file).push({ nodeId: dw, line: i + 1, ordinal: discoveriesByReport.get(file).length + 1 });
         addNode(dw, 'discovered_work', excerpt(clean(line), 120), {
           report: relPath,
           line: i + 1,
@@ -736,6 +914,46 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
         });
       }
     }
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 2b. discovered work --promoted_to--> task
+   *
+   * The board carries the promotion: the promoting task's description
+   * holds a `discovers:` token that names the discovery (design §R3.2).
+   * The report pass above creates the discovery nodes, so the promotion
+   * pass runs after it. A token that names no discovery is recorded as
+   * unresolved — it is never turned into an edge.
+   * ------------------------------------------------------------------ */
+  const promotionResults = [];
+  for (const { taskId, token } of promotionTokens) {
+    const parsed = parseDiscoveryToken(token);
+    const resolved = resolveDiscoveryNode(parsed, discoveriesByReport, nodes);
+    if (!resolved) {
+      promotionResults.push({
+        task: taskId,
+        token,
+        resolved: null,
+        status: 'unresolved',
+        reason: parsed
+          ? 'the token names no discovered-work node'
+          : 'the token is not a discovery reference',
+      });
+      continue;
+    }
+    addEdge('promoted_to', resolved.nodeId, `task:${taskId}`, { token, promotionRoute: 'discovers-token' }, {
+      rule: 'R-PROMOTED-TO',
+      source: `live team board (${board.capturedBy})`,
+      line: null,
+      evidence: token,
+    });
+    promotionResults.push({
+      task: taskId,
+      token,
+      resolved: resolved.nodeId,
+      status: 'promoted',
+      reason: resolved.via,
+    });
   }
 
   /* requirement --evidenced_by--> report (from the source: field) */
@@ -1133,8 +1351,15 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
     discoveredWorkNodes: discovered.length,
     discoveredWorkWithNoBoardTask: discoveredNoTask.length,
     requirementSetsWithoutAnyBoardTask: requirementFiles
-      .filter((f) => !board.tasks.some((t) => (boardText(t).match(REQ_SET_PATH_RE) || []).some((p) => p.endsWith(`/${f}`))))
+      .filter((f) => !board.tasks.some((t) => (boardText(t).match(REQ_SET_PATH_RE) || []).some((p) => p.endsWith(`/${f}`) || p.endsWith(`\\${f}`))))
       .map((f) => `.swarm/requirements/${f}`),
+  };
+  findings.promotions = {
+    tokensRead: promotionTokens.length,
+    promoted: promotionResults.filter((p) => p.status === 'promoted').length,
+    unresolved: promotionResults.filter((p) => p.status !== 'promoted').length,
+    results: promotionResults,
+    derived: 'derived: a `discovers:` token in a board task description names the discovery it promotes (rule R-PROMOTED-TO); a token that names no discovery is recorded here instead of becoming an edge',
   };
   /* ------------------------------------------------------------------ *
    * meta — the degradation state, never silent

@@ -269,26 +269,91 @@ if (taskGraph !== null) {
     check(`the ${op} answer carries a denominator`, typeof answer?.denominator === 'object' && answer.denominator !== null)
   }
 
+  // The five questions are answered by VALUES, not by the presence of a string
+  // somewhere in the answer: every check below names the field it reads and
+  // compares the value in that field. A substring search over the whole
+  // answer passes when the answer merely MENTIONS the id in some other place
+  // (finding F3 in docs/validation/graph-lab/expectation-vs-defects.md).
+  const idList = (entries) => (Array.isArray(entries) ? entries.map((entry) => entry?.id) : null)
+  const taskIdList = (entries) => (Array.isArray(entries) ? entries.map((entry) => entry?.task) : null)
+
   const coverage = taskGraph.runOp('coverage', graph, { board: FIXTURE_BOARD, root: workspace })
-  const coverageText = JSON.stringify(coverage?.result ?? {})
-  check('the coverage answer names the requirement ids', coverageText.includes('F1') && coverageText.includes('F2'), coverageText.slice(0, 400))
-  check('the coverage answer carries the denominator it divided by', typeof coverage?.denominator?.requirementBlocks === 'number')
+  const covered = coverage?.result?.coveredByTask
+  const uncovered = coverage?.result?.uncovered
+  check(
+    'the coverage answer names the requirement ids it found covered and left uncovered',
+    JSON.stringify(idList(covered)) === JSON.stringify(['F1'])
+      && JSON.stringify(covered?.[0]?.tasks) === JSON.stringify(['task-1'])
+      && JSON.stringify(idList(uncovered)) === JSON.stringify(['F2']),
+    `expected covered ['F1'] (by task-1) and uncovered ['F2'], got covered=${JSON.stringify(covered)} uncovered=${JSON.stringify(uncovered)}`,
+  )
+  check(
+    'the coverage answer carries the denominator it divided by',
+    coverage?.result?.coverageCounts?.denominator === 2
+      && coverage?.result?.coverageCounts?.coveredByTask === 1
+      && coverage?.result?.coverageCounts?.uncoveredByTask === 1
+      && coverage?.result?.coverageCounts?.uncoveredByTaskAndReport === 1
+      && coverage?.denominator?.requirementBlocks === 2,
+    `expected coverageCounts {denominator 2, coveredByTask 1, uncoveredByTask 1, uncoveredByTaskAndReport 1}, got ${JSON.stringify(coverage?.result?.coverageCounts)}`,
+  )
 
   const frontier = taskGraph.runOp('frontier', graph, { board: FIXTURE_BOARD, root: workspace })
-  const frontierText = JSON.stringify(frontier?.result ?? {})
-  check('the frontier answer names the task that is ready', frontierText.includes('task-1'), frontierText.slice(0, 400))
-  check('the frontier answer names the requirement with no task', frontierText.includes('F2'), frontierText.slice(0, 400))
-  check('the frontier states the rule the board applies', /completed/i.test(String(frontier?.result?.readyMeaning ?? '')) && !/or absent/i.test(String(frontier?.result?.readyMeaning ?? '')), JSON.stringify(frontier?.result?.readyMeaning))
+  check(
+    'the frontier answer names the task that is ready',
+    JSON.stringify(taskIdList(frontier?.result?.readyTasks)) === JSON.stringify(['task-1', 'task-2'])
+      && frontier?.result?.denominator?.readyTasks === 2,
+    `expected ready tasks ['task-1','task-2'], got ${JSON.stringify(frontier?.result?.readyTasks)}`,
+  )
+  check(
+    'the frontier answer names the requirement with no task',
+    JSON.stringify(idList(frontier?.result?.requirementsWithNoTask)) === JSON.stringify(['F2'])
+      && JSON.stringify(idList(frontier?.result?.requirementsWithATask)) === JSON.stringify(['F1']),
+    `expected F2 with no task and F1 with one, got noTask=${JSON.stringify(frontier?.result?.requirementsWithNoTask)} withTask=${JSON.stringify(frontier?.result?.requirementsWithATask)}`,
+  )
+  check(
+    'the frontier states the rule the board applies and counts what it found',
+    /completed/i.test(String(frontier?.result?.readyMeaning ?? ''))
+      && !/or absent/i.test(String(frontier?.result?.readyMeaning ?? ''))
+      && frontier?.result?.denominator?.readyTasks === frontier?.result?.readyTasks?.length
+      && frontier?.result?.denominator?.blockedTasks === frontier?.result?.blockedTasks?.length
+      && frontier?.result?.denominator?.completedTasks === frontier?.result?.completedTasks?.length
+      && frontier?.result?.denominator?.requirementsWithNoTask === frontier?.result?.requirementsWithNoTask?.length,
+    `expected the denominator to match the lists it counted, got ${JSON.stringify(frontier?.result?.denominator)}`,
+  )
 
   const conflicts = taskGraph.runOp('conflicts', graph, { board: FIXTURE_BOARD, root: workspace })
-  const conflictsText = JSON.stringify(conflicts?.result ?? {})
-  check('the conflicts answer names the shared scope', conflictsText.includes('src/'), conflictsText.slice(0, 400))
+  check(
+    'the conflicts answer names the shared scope and the tasks that share it',
+    conflicts?.result?.scopeIntersectionCount === 1
+      && JSON.stringify(conflicts?.result?.scopeIntersections?.[0]?.sharedScopes) === JSON.stringify(['src/'])
+      && JSON.stringify(conflicts?.result?.scopeIntersections?.[0]?.tasks) === JSON.stringify(['task-1', 'task-2']),
+    `expected one intersection over ['src/'] between task-1 and task-2, got count=${conflicts?.result?.scopeIntersectionCount} intersections=${JSON.stringify(conflicts?.result?.scopeIntersections)}`,
+  )
 
   const critical = taskGraph.runOp('critical_path', graph, { board: FIXTURE_BOARD, root: workspace })
-  check('the critical path says which source it used', typeof critical?.result?.source === 'string' && critical.result.source.length > 0, JSON.stringify(critical?.result?.source))
+  check(
+    'the critical path reports its source, its chain and its gate',
+    typeof critical?.result?.source === 'string'
+      && critical.result.source.length > 0
+      && critical?.result?.cycleDetected === false
+      && critical?.result?.longestChain?.lengthInNodes === 0
+      && critical?.result?.longestChain?.lengthInEdges === 0
+      && critical?.result?.gatingItem === null
+      && critical?.result?.denominator?.boardDependencyEdges === 0,
+    `expected a named source, no cycle, an empty chain (0 nodes / 0 edges) and no gate, got ${JSON.stringify(critical?.result)}`,
+  )
 
   const expansion = taskGraph.runOp('expansion', graph, { board: FIXTURE_BOARD, root: workspace })
-  check('the expansion answer counts the discoveries', typeof expansion?.denominator?.discoveredWorkNodes === 'number')
+  check(
+    'the expansion answer counts the discoveries and names them',
+    expansion?.result?.denominator?.discoveredWorkNodes === 1
+      && expansion?.result?.denominator?.unpromoted === 1
+      && expansion?.result?.denominator?.promoted === 0
+      && expansion?.result?.unpromotedDiscoveredWork?.[0]?.node === 'discovered:fixture-lane.md:5'
+      && JSON.stringify(expansion?.result?.promotedDiscoveredWork) === JSON.stringify([])
+      && expansion?.result?.discoveryShape?.counts?.heading === 1,
+    `expected 1 discovered work node, unpromoted and named, got ${JSON.stringify(expansion?.result?.denominator)} / ${JSON.stringify(expansion?.result?.unpromotedDiscoveredWork)}`,
+  )
 
   await checkThrows('an unknown operation is refused', async () => taskGraph.runOp('nonsense', graph, {}), 'nonsense')
 
@@ -315,13 +380,25 @@ if (taskGraph !== null) {
 {
   const reads = []
   const writes = []
+  // A real board task carries its description in `description`; the module
+  // reads the description, so the stub hands the board's own shape over. With
+  // the module's own shape (`text`) the tool would read a board whose tasks
+  // describe nothing, and the answers would look empty for the wrong reason.
+  const BOARD_TASKS = FIXTURE_BOARD.tasks.map((entry) => ({
+    id: entry.id,
+    subject: entry.subject,
+    description: entry.text,
+    status: entry.status,
+    blockedBy: entry.blockedBy,
+    writeScopes: entry.writeScopes,
+  }))
   const teams = {
     tryMembership: (candidate) => (candidate === agent ? { role: 'lead' } : undefined),
     listTasks: (caller) => {
       reads.push(caller)
-      return FIXTURE_BOARD.tasks
+      return BOARD_TASKS
     },
-    getTask: (caller, id) => FIXTURE_BOARD.tasks.find((entry) => entry.id === id),
+    getTask: (caller, id) => BOARD_TASKS.find((entry) => entry.id === id),
     updateTask: async (caller, request) => {
       writes.push({ caller, request })
       throw new Error('the graph tool never writes')
@@ -341,7 +418,14 @@ if (taskGraph !== null) {
   const answer = await graphTool.execute({ op: 'coverage', root: workspace }, { agent, signal })
   check('the graph tool answers the coverage question', answer.op === 'coverage' && typeof answer.result === 'object')
   check('the graph tool reports no degradation on a complete answer', answer.degraded === false, answer.degradedReason)
-  check('the graph tool names the ids it found', JSON.stringify(answer.result).includes('F1'))
+  check(
+    'the graph tool names the ids it found',
+    Array.isArray(answer?.result?.coveredByTask)
+      && answer.result.coveredByTask.length === 1
+      && answer.result.coveredByTask[0]?.id === 'F1'
+      && JSON.stringify(answer?.result?.coveredByTask?.[0]?.tasks) === JSON.stringify(['task-1']),
+    `expected one covered requirement 'F1' covered by 'task-1', got ${JSON.stringify(answer?.result?.coveredByTask)}`,
+  )
   check('the graph tool read the board as the calling member', reads[0] === agent)
   check('the graph tool did not write to the board', writes.length === 0, `writes: ${writes.length}`)
   check('the graph tool says who the board was read under', answer.relayed === false && answer.authority === agent.id, `${answer.relayed} / ${answer.authority}`)

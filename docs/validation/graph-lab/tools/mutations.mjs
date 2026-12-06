@@ -12,7 +12,7 @@
 //                          or, for a check that is red by construction, its
 //                          observed value changed
 //   not-discriminated      the check cannot tell the corrupted corpus from the
-//                          intact one — a failure of the bed
+//                          intact one → a failure of the bed
 //   known-defect           the check cannot discriminate because the plugin
 //                          cannot do what the check asks of it; registered in
 //                          MATRIX_DEFECTS with a cause and a fix
@@ -24,7 +24,7 @@ import os from 'node:os';
 import { allowPath } from './lib/write-tracker.js';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { answerAll } from './lib/derive.js';
+import { answerAll, TOOLS_DIR } from './lib/derive.js';
 import { loadBoards } from './boards.mjs';
 import { writeCycleFixture } from './lib/cycle-fixture.js';
 import { equal, text } from './lib/assert.js';
@@ -181,13 +181,12 @@ export const MUTATIONS = [
       return true;
     }),
   M('M-07', 'fixture', ['G-05'],
-    'add an id: field to one requirement block',
+    'strip the id token from one requirement block heading, so that block falls back to a derived id',
     (root) => {
       const lines = readLines(root, REQUIREMENTS);
       const index = lines.findIndex((line) => /^##\s+R-\d+/.test(line));
       if (index === -1) return false;
-      const id = lines[index].match(/^##\s+(R-\d+)/)[1];
-      lines.splice(index + 1, 0, `id: ${id}`);
+      lines[index] = lines[index].replace(/^##\s+R-\d+\s*/, '## ');
       writeLines(root, REQUIREMENTS, lines);
       return true;
     }),
@@ -211,16 +210,20 @@ export const MUTATIONS = [
   M('M-10', 'board', ['B-03', 'B-04', 'B-05', 'B-06'],
     'answer the board questions with the empty board instead of the populated one',
     () => true),
-  M('M-11', 'cycle', ['S-01', 'S-02', 'S-03', 'S-04'],
-    'break one of the two source: pointers of the cyclic fixture',
+  M('M-11', 'cycle', ['S-01', 'S-02', 'S-04'],
+    'break both source: pointers of the cyclic fixture, so the cycle cannot be detected',
     (root) => {
-      const relative = '.swarm/requirements/alpha.md';
-      const lines = readLines(root, relative);
-      const index = lines.findIndex((line) => /^\s*source\s*[:：]/i.test(line));
-      if (index === -1) return false;
-      lines.splice(index, 1);
-      writeLines(root, relative, lines);
-      return true;
+      const relatives = ['.swarm/requirements/alpha.md', '.swarm/requirements/beta.md'];
+      let applied = false;
+      for (const relative of relatives) {
+        const lines = readLines(root, relative);
+        const index = lines.findIndex((line) => /^\s*source\s*[:：]/i.test(line));
+        if (index === -1) continue;
+        lines.splice(index, 1);
+        writeLines(root, relative, lines);
+        applied = true;
+      }
+      return applied;
     }),
   M('M-12', 'bed', ['H-01'],
     'make the bed write a non-deterministic byte into its own output',
@@ -231,6 +234,42 @@ export const MUTATIONS = [
   M('M-14', 'bed', ['H-03'],
     'make the bed write one byte outside its own temporary root',
     () => true),
+  M('M-15', 'conventions', ['F-01'],
+    'break the covers mention of the conventions board, so no requirement id is covered',
+    (root) => {
+      const relative = 'board-populated.json';
+      const file = path.join(root, relative);
+      const board = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const task = board.tasks.find((entry) => entry.id === 'task-201');
+      if (!task) return false;
+      task.text = 'this task covers nothing';
+      fs.writeFileSync(file, JSON.stringify(board, null, 2) + '\n');
+      return true;
+    }),
+  M('M-16', 'conventions', ['F-02'],
+    'remove one dependency edge of the conventions board, so the chain is one task shorter',
+    (root) => {
+      const relative = 'board-populated.json';
+      const file = path.join(root, relative);
+      const board = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const task = board.tasks.find((entry) => entry.id === 'task-203');
+      if (!task) return false;
+      task.blockedBy = [];
+      fs.writeFileSync(file, JSON.stringify(board, null, 2) + '\n');
+      return true;
+    }),
+  M('M-17', 'conventions', ['F-03'],
+    'remove the discovers token of the conventions board, so the discovery stays unpromoted',
+    (root) => {
+      const relative = 'board-populated.json';
+      const file = path.join(root, relative);
+      const board = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const task = board.tasks.find((entry) => entry.id === 'task-202');
+      if (!task) return false;
+      task.text = 'covers: .swarm/requirements/conventions-lab.md RC-03';
+      fs.writeFileSync(file, JSON.stringify(board, null, 2) + '\n');
+      return true;
+    }),
 ];
 
 // Matrix-level known defects: a (mutation, check) pair that cannot discriminate
@@ -243,19 +282,28 @@ export const MATRIX_DEFECTS = [
     cause: 'the five fields G-13 asserts (scopeIntersectionCount, twoLaneFileClaimCount, multiWriterFileCount, multiWriterFiles, undeclaredScopeWrites) are all zero or empty with and without the write-verb sentence, because the corpus has no board and no two-lane claim',
     fix: 'G-13 has to assert a field that depends on the written file (conflicts.denominator.filesWrittenByAnyReport is the one G-12 asserts), or M-04 has to name a check whose observation the write verb moves.',
   },
+];
+
+// Retired matrix-level defects: a (mutation, check) pair that once could not
+// discriminate and now does. The entry stays, so a reader can see the pair was
+// repaired rather than forgotten — and can check the repair against the numbers
+// it moved.
+export const MATRIX_DEFECTS_RETIRED = [
   {
     kd: 'KD-09',
     mutation: 'M-07',
     check: 'G-05',
-    cause: 'the requirement format has no id: field (tools/task-graph/derive.mjs:87-88 accepts requirement, check and source only), so an added id: line is ignored and writtenIds/derivedIds do not move',
-    fix: 'either publish id: as part of the requirement format and read it in the parser, or change M-07 to a corruption the format supports (M-08 duplicates an id across two requirement sets instead).',
+    retiredOn: '2026-12-06',
+    cause: 'the cause registered when the defect was opened is false: id: IS part of the requirement format now and the reader honours it (the conventions corpus F-01 reads four written id: lines; the frozen corpus carries its 14 ids in the headings, and the reader counts those too). M-07 did insert an id: line, but its value repeated the id the block already carried from its heading, so no id value changed and writtenIds/derivedIds stayed 14/0 — the mutation was a no-op for the observation, not a parser gap.',
+    repair: 'M-07 now strips the id token from one block heading, so that block falls back to a derived positional id: writtenIds 14 → 13 and derivedIds 0 → 1. The pair discriminates.',
   },
   {
     kd: 'KD-10',
     mutation: 'M-11',
     check: 'S-01,S-04',
-    cause: 'the plugin hard-codes cycleDetected=false and the note (tools/task-graph/ops.mjs:622-623), so breaking the cycle does not move either observation',
-    fix: 'compute the cycle from the edge set and derive the note from the computed cycle, then both observations move with the corpus.',
+    retiredOn: '2026-12-06',
+    cause: 'the plugin hard-codes cycleDetected=false and the note (tools/task-graph/ops.mjs:622-623), so breaking the cycle did not move either observation.',
+    repair: 'the answers lane computed the cycle from the edge set and derived the note from the computed cycle; M-11 breaks both source: pointers of the cyclic fixture, so the cycle cannot exist and both observations move.',
   },
 ];
 
@@ -298,7 +346,7 @@ export { buildWorld, statusOf };
  * check discriminates the corruption.
  */
 export function runMutations(ctx) {
-  const { baseWorld, baseStatus, fixtureRoot, cycleRoot, runPath, tempRoot } = ctx;
+  const { baseWorld, baseStatus, fixtureRoot, cycleRoot, conventionsRoot, runPath, tempRoot } = ctx;
   const results = [];
 
   for (const mutation of MUTATIONS) {
@@ -397,6 +445,15 @@ export function runMutations(ctx) {
         const appliedResult = mutation.apply(copy);
         applied = appliedResult !== false;
         mutatedWorld = { ...baseWorld, cycle: answerAll(copy, null) };
+      } else if (mutation.target === 'conventions') {
+        const copy = path.join(tempRoot, `mut-${mutation.id}-conventions`);
+        fs.rmSync(copy, { recursive: true, force: true });
+        copyTree(conventionsRoot, copy);
+        const appliedResult = mutation.apply(copy);
+        applied = appliedResult !== false;
+        const boardFile = path.join(copy, 'board-populated.json');
+        const board = JSON.parse(fs.readFileSync(boardFile, 'utf8'));
+        mutatedWorld = { ...baseWorld, conventions: answerAll(copy, board) };
       }
       for (const checkId of mutation.checks) {
         const check = checkById(checkId);

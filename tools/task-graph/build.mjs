@@ -9,7 +9,9 @@
  *
  * The board is an argument. When it is not given, the snapshot next to the
  * cache (`<root>/.swarm/graph/board-snapshot.json`) is used if it exists; that
- * file is DATA, not code — the package embeds no board.
+ * file is DATA, not code — the package embeds no board. The snapshot is a
+ * cache: `loadBoard` labels it as one, so an answer built from it names the
+ * cache and its path instead of calling it a live board.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,14 +25,36 @@ export const CACHE_REL = path.join('.swarm', 'graph', 'corpus-graph.json');
 /** the board snapshot, relative to the workspace root */
 export const BOARD_REL = path.join('.swarm', 'graph', 'board-snapshot.json');
 
+/** how the board snapshot names itself wherever it is read */
+export const BOARD_CACHE_MARKER = 'board snapshot cache (not a live board)';
+
 /**
  * Read the board snapshot that sits next to the cache.
- * @returns {object|null} the snapshot, or null when there is none
+ *
+ * The snapshot is DATA, not code, and it is stale by nature: it holds one
+ * board as it was when it was captured. The returned board therefore carries an
+ * explicit cache marker and the snapshot's own path in `capturedBy`, because
+ * that string is what an answer publishes as `inputs.board.source`
+ * (`tools/task-graph/ops.mjs:817`). A reader of an answer can tell a cached
+ * board from a live one without reading this file.
+ *
+ * @param {string} root the workspace root
+ * @returns {object|null} the snapshot, labelled as the cache it is, or null when there is none
  */
 export function loadBoard(root) {
   const file = path.join(root, BOARD_REL);
   if (!fs.existsSync(file)) return null;
-  return JSON.parse(fs.readFileSync(file, 'utf8'));
+  const snapshot = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (!snapshot || typeof snapshot !== 'object') return snapshot;
+  const capturedAt = snapshot.capturedAt ?? null;
+  const capturedBy = snapshot.capturedBy ?? null;
+  const rel = BOARD_REL.split(path.sep).join('/');
+  return {
+    ...snapshot,
+    capturedAt,
+    capturedBy: `${BOARD_CACHE_MARKER}: ${rel} — captured ${capturedAt ?? 'unknown time'}`
+      + (capturedBy ? ` by ${capturedBy}` : ''),
+  };
 }
 
 /**

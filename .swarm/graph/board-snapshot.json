@@ -1,0 +1,121 @@
+{
+  "capturedAt": "2026-12-06T14:44:00+08:00",
+  "capturedBy": "corpus-graph lane, team_task_list (read-only) — refreshed for the task-9 ops lane",
+  "shape": "{ tasks: [{ id, subject, text, status, blockedBy, writeScopes }] }",
+  "tasks": [
+    {
+      "id": "task-1",
+      "revision": 1,
+      "status": "pending",
+      "subject": "R1/R2/R5/R6: map the plugin runtime implementation",
+      "text": "R1/R2/R5/R6: map the plugin runtime implementation\nFull requirement set: .swarm/requirements/plugin-orientation.md (R1, R2, R5, R6).",
+      "blockedBy": [],
+      "writeScopes": [
+        ".swarm/reports/plugin-orientation-runtime.md"
+      ]
+    },
+    {
+      "id": "task-2",
+      "revision": 1,
+      "status": "pending",
+      "subject": "R3/R4: map the shipped text, craft layer and adaptation record",
+      "text": "R3/R4: map the shipped text, craft layer and adaptation record\nFull requirement set: .swarm/requirements/plugin-orientation.md (R3, R4).",
+      "blockedBy": [],
+      "writeScopes": [
+        ".swarm/reports/plugin-orientation-text.md"
+      ]
+    },
+    {
+      "id": "task-3",
+      "revision": 1,
+      "status": "pending",
+      "subject": "R7: map the verification story and its limits",
+      "text": "R7: map the verification story and its limits\nFull requirement set: .swarm/requirements/plugin-orientation.md (R7).",
+      "blockedBy": [],
+      "writeScopes": [
+        ".swarm/reports/plugin-orientation-verification.md"
+      ]
+    },
+    {
+      "id": "task-4",
+      "revision": 1,
+      "status": "pending",
+      "subject": "R9: defect and risk audit of the current tree",
+      "text": "R9: defect and risk audit of the current tree\nFull requirement set: .swarm/requirements/plugin-orientation.md (R9).",
+      "blockedBy": [],
+      "writeScopes": [
+        ".swarm/reports/plugin-orientation-defects.md"
+      ]
+    },
+    {
+      "id": "task-5",
+      "revision": 4,
+      "status": "completed",
+      "subject": "Double-confirm the graph-memory \"unexpected missing\" claims against the source repo",
+      "text": "Double-confirm the graph-memory \"unexpected missing\" claims against the source repo\nWrite scope: .swarm/reports/graph-memory-double-confirmation.md (the new report), PLUS a pointer banner in the first 8 lines of .swarm/reports/graph-memory-swarm-integration.md — the banner only; the earlier report's body stays untouched as the historical record, and every correction is named in the new report (old claim -> new claim).",
+      "blockedBy": [],
+      "writeScopes": [
+        ".swarm/reports/graph-memory-double-confirmation.md"
+      ]
+    },
+    {
+      "id": "task-6",
+      "revision": 5,
+      "status": "completed",
+      "subject": "Port-mechanism map: which graph-memory mechanisms transfer to swarm task graphs",
+      "text": "Port-mechanism map: which graph-memory mechanisms transfer to swarm task graphs\nRequirement: identify the graph-memory mechanisms that are portable into a swarm task-graph design, each with a source citation (file:line or command+output), and name the mechanisms deliberately NOT ported with a reason for each.\nDeliverable: .swarm/reports/graph-port-mechanisms.md in the repo D:\\project\\dsh-plugins\\dsh-swarm-workflow.",
+      "blockedBy": [],
+      "writeScopes": [
+        ".swarm/reports/graph-port-mechanisms.md"
+      ]
+    },
+    {
+      "id": "task-7",
+      "revision": 3,
+      "status": "completed",
+      "subject": "Task-design surface map: where swarm currently designs and expands tasks, and where a graph would land",
+      "text": "Task-design surface map: where swarm currently designs and expands tasks, and where a graph would land\nRequirement: map exactly where task design and task expansion happen today in the swarm workflow, and state where a task-graph capability would land, with precise anchors.\nDeliverable: .swarm/reports/task-design-surfaces.md in the repo D:\\project\\dsh-plugins\\dsh-swarm-workflow.",
+      "blockedBy": [],
+      "writeScopes": [
+        ".swarm/reports/task-design-surfaces.md"
+      ]
+    },
+    {
+      "id": "task-8",
+      "revision": 3,
+      "status": "completed",
+      "subject": "Corpus prototype: build a task graph from this repository's own .swarm artefacts",
+      "text": "Corpus prototype: build a task graph from this repository's own .swarm artefacts\nRequirement: build a machine-readable task graph from the artefacts already in this repository and report what it yields — node and edge counts, requirement coverage, write-scope conflicts, dependency critical path, and facts that were only discoverable by reading a report in full.\nDeliverable: .swarm/graph/corpus-graph.json AND .swarm/reports/corpus-graph-findings.md in the repo D:\\project\\dsh-plugins\\dsh-swarm-workflow.",
+      "blockedBy": [],
+      "writeScopes": [
+        ".swarm/graph/corpus-graph.json",
+        ".swarm/reports/corpus-graph-findings.md"
+      ]
+    },
+    {
+      "id": "task-9",
+      "revision": 2,
+      "status": "in_progress",
+      "owner": "corpus-graph",
+      "subject": "Graph operations prototype: coverage, conflicts, critical_path, frontier, expansion over the .swarm corpus",
+      "text": "Graph operations prototype: coverage, conflicts, critical_path, frontier, expansion over the .swarm corpus\nRequirement block carried on this board task (task-9). Durable requirement set: .swarm/requirements/graph-task-capability.md.\nSource artefacts: .swarm/graph/build-corpus-graph.mjs, .swarm/graph/corpus-graph.json, .swarm/reports/corpus-graph-findings.md, .swarm/designs/swarm-graph-task-design.md.",
+      "blockedBy": [],
+      "writeScopes": [
+        ".swarm/graph",
+        ".swarm/reports/graph-ops-prototype.md"
+      ]
+    },
+    {
+      "id": "task-10",
+      "revision": 2,
+      "status": "in_progress",
+      "owner": "anchor-audit",
+      "subject": "Anchor audit of the swarm graph task design doc",
+      "text": "Anchor audit of the swarm graph task task design doc\nDesign doc audited: .swarm/designs/swarm-graph-task-design.md. Deliverable: .swarm/reports/graph-design-anchor-audit.md.",
+      "blockedBy": [],
+      "writeScopes": [
+        ".swarm/reports/graph-design-anchor-audit.md"
+      ]
+    }
+  ]
+}

@@ -80,8 +80,8 @@ const EDGE_VOCABULARY = {
     note: 'the follow-up marker',
   },
   promoted_to: {
-    design: 'promoted_to', prototype: null, arrow: 'computed',
-    note: 'no promotion token exists in the corpus — the expansion op derives candidate promotions',
+    design: 'promoted_to', prototype: 'promoted_to', arrow: 'same',
+    note: "the `discovers:` token in the promoting task's description (rule R-PROMOTED-TO): discovered_work -> task",
   },
   informs: {
     design: 'informs', prototype: 'informs', arrow: 'same',
@@ -531,6 +531,7 @@ function createOps(graph, board) {
     const useBoard = boardDeps.length > 0;
     const source = useBoard ? 'board blocked_by' : 'requirement-file dependency edges';
     const deps = useBoard ? boardDeps : workItemDeps;
+    const boardLabel = describeBoard(board);
 
     const adj = new Map();
     for (const e of deps) {
@@ -542,7 +543,8 @@ function createOps(graph, board) {
       : [...new Set(deps.flatMap((e) => [e.from, e.to]))];
     const chain = longestChain(adj, keys);
 
-    /* every chain of the maximum length, with its evidence */
+    /* every chain of the maximum length, with its evidence — the leaf is part of
+       the path, so the edge into it is one of the chain's edges */
     const chainEdges = chain.path.slice(0, -1).map((from, i) => {
       const to = chain.path[i + 1];
       const e = deps.find((d) => d.from === from && d.to === to);
@@ -555,20 +557,46 @@ function createOps(graph, board) {
       };
     });
 
-    /* what the gating item gates */
+    /* a cycle is reported, never sorted away */
+    const cycles = chain.cycles ?? [];
+    const cycleMembers = [...new Set(cycles.flatMap((c) => c.members))].sort();
+
+    /* The gating item is the last node of the chain — the item every other node
+       in the chain waits for. Its downstream is what it BLOCKS, never what it
+       waits for: the board edge runs from the blocked task to its blocker, so
+       the dependents of a node are the edges that point AT it. */
     const gatingId = chain.path[chain.path.length - 1] ?? null;
     const downstream = new Set();
+    const gateDependencies = new Set();
     if (gatingId) {
-      const stack = [gatingId];
-      while (stack.length) {
-        const cur = stack.pop();
+      /* the nodes the gate waits for */
+      const depStack = [gatingId];
+      const depSeen = new Set([gatingId]);
+      while (depStack.length) {
+        const cur = depStack.pop();
         for (const e of deps) {
           if (e.from !== cur) continue;
-          if (downstream.has(e.to)) continue;
-          downstream.add(e.to);
-          stack.push(e.to);
+          if (depSeen.has(e.to)) continue;
+          depSeen.add(e.to);
+          gateDependencies.add(e.to);
+          depStack.push(e.to);
         }
       }
+      /* the nodes the gate blocks */
+      const downStack = [gatingId];
+      const downSeen = new Set([gatingId]);
+      while (downStack.length) {
+        const cur = downStack.pop();
+        for (const e of deps) {
+          if (e.to !== cur) continue;
+          if (downSeen.has(e.from)) continue;
+          downSeen.add(e.from);
+          downstream.add(e.from);
+          downStack.push(e.from);
+        }
+      }
+      /* in a cycle a node can be both; the gate never waits for what it blocks */
+      for (const d of gateDependencies) downstream.delete(d);
     }
     const gatedCounts = (nodeId) => {
       const wi = nodeId.replace(/^wi:/, '');
@@ -587,8 +615,10 @@ function createOps(graph, board) {
     return {
       source,
       sourceReason: useBoard
-        ? `the live board carries ${boardDeps.length} blocked_by edge(s) across ${boardTasks.length} tasks, so the board DAG is the dependency graph`
-        : `the live board carries 0 blocked_by edges across ${boardTasks.length} tasks — the board has no dependency structure at all — so the requirement-file dependency edges (${workItemDeps.length} edges, rule R-WORKITEM-DEP) are the only depends_on edges that exist`,
+        ? `${boardLabel} carries ${boardDeps.length} blocked_by edge(s) across ${boardTasks.length} tasks, so the board DAG is the dependency graph`
+        : boardIsPresent(board)
+          ? `${boardLabel} carries 0 blocked_by edges across ${boardTasks.length} tasks — the board has no dependency structure at all — so the requirement-file dependency edges (${workItemDeps.length} edges, rule R-WORKITEM-DEP) are the only depends_on edges that exist`
+          : `no board was read (the board is absent), so the requirement-file dependency edges (${workItemDeps.length} edges, rule R-WORKITEM-DEP) are the only depends_on edges that exist`,
       denominator: {
         boardTasks: boardTasks.length,
         boardTasksWithBlockers: boardTasks.filter((t) => (t.blockedBy ?? []).length > 0).length,
@@ -597,11 +627,12 @@ function createOps(graph, board) {
       },
       boardChainLength,
       longestChain: {
-        length: chain.length,
+        length: chain.path.length,
         lengthInNodes: chain.path.length,
-        lengthInEdges: Math.max(0, chain.path.length - 1),
+        lengthInEdges: chainEdges.length,
         path: chain.path,
         edges: chainEdges,
+        cycleMembers,
       },
       gatingItem: gatingId
         ? {
@@ -619,8 +650,10 @@ function createOps(graph, board) {
         source: e.derived?.source ?? null,
         line: e.derived?.line ?? null,
       })),
-      cycleDetected: false,
-      note: 'the DAG is rejected rather than sorted if a cycle appears; this corpus has none',
+      cycleDetected: cycles.length > 0,
+      note: cycles.length > 0
+        ? `the DAG is rejected rather than sorted: a dependency cycle was detected among ${cycleMembers.join(', ')} — the chain above is the longest simple path through it, not a sorted one`
+        : 'the DAG is rejected rather than sorted if a cycle appears; this corpus has none',
     };
   }
 
@@ -708,8 +741,26 @@ function createOps(graph, board) {
     const shapeCounts = { discovery: 0, heading: 0, 'bare-marker': 0 };
     const shapeExamples = { heading: [], 'bare-marker': [] };
 
+    /* Two promotion routes, never blurred:
+     *   1. the board records it — a `discovers:` token in the promoting task's
+     *      description yields a promoted_to edge (rule R-PROMOTED-TO). This is
+     *      the design's route (design §R2.2) and the authoritative one.
+     *   2. the fallback — the discovery's own text names a live task id
+     *      (OP-PROMOTION-SIGNAL). It was the only route before the token
+     *      existed, so it is kept and reported separately. */
+    const promotedByToken = new Map();
+    for (const e of edgesOfType('promoted_to')) {
+      const taskId = String(e.to).replace(/^task:/, '');
+      if (!promotedByToken.has(e.from)) promotedByToken.set(e.from, []);
+      promotedByToken.get(e.from).push({ task: taskId, token: e.props?.token ?? e.derived?.evidence ?? null });
+    }
+
     for (const d of discovered) {
-      const promotedTo = promotionSignal(d, liveTaskIds);
+      const tokenRoutes = promotedByToken.get(d.id) ?? [];
+      const tokenTask = tokenRoutes.length > 0 ? tokenRoutes[0].task : null;
+      const textTask = tokenTask ? null : promotionSignal(d, liveTaskIds);
+      const promotedTo = tokenTask ?? textTask;
+      const promotionRoute = tokenTask ? 'discovers-token' : (textTask ? 'text-signal' : null);
       const shape = discoveryShape(d);
       shapeCounts[shape] = (shapeCounts[shape] ?? 0) + 1;
       if (shape !== 'discovery' && shapeExamples[shape].length < 6) {
@@ -723,7 +774,13 @@ function createOps(graph, board) {
         source: d.derived.source,
         signal: shape,
         promotedTo,
-        derived: 'derived: the report line carries a follow-up marker (rule R-REPORT-FOLLOWUP); no board task names it',
+        promotionRoute,
+        promotionEvidence: tokenTask ? (tokenRoutes[0].token ?? null) : null,
+        derived: promotedTo
+          ? (promotionRoute === 'discovers-token'
+            ? 'derived: the report line carries a follow-up marker (rule R-REPORT-FOLLOWUP); a board task promotes it with a `discovers:` token (rule R-PROMOTED-TO)'
+            : 'derived: the report line carries a follow-up marker (rule R-REPORT-FOLLOWUP); the discovery text names a live task id (OP-PROMOTION-SIGNAL)')
+          : 'derived: the report line carries a follow-up marker (rule R-REPORT-FOLLOWUP); no board task names it',
       };
       if (promotedTo) promoted.push(entry);
       else unpromoted.push(entry);
@@ -748,6 +805,12 @@ function createOps(graph, board) {
         derived: 'derived: no work-item stem claims this report by file-name prefix and the report header names none (rules R-WORKITEM-PREFIX / R-REPORT-OWNERSHIP)',
       }));
 
+    const promotionFacts = graph.findings?.promotions ?? {};
+    const byToken = promoted.filter((e) => e.promotionRoute === 'discovers-token').length;
+    const byText = promoted.filter((e) => e.promotionRoute === 'text-signal').length;
+    const tokensRead = promotionFacts.tokensRead ?? 0;
+    const tokensUnresolved = promotionFacts.unresolved ?? 0;
+
     return {
       denominator: {
         discoveredWorkNodes: discovered.length,
@@ -756,8 +819,12 @@ function createOps(graph, board) {
         liveBoardTasks: liveTaskIds.length,
         ghostTaskIds: new Set(danglingTaskReferences.map((d) => d.task)).size,
         laneReports: graph.nodes.filter((n) => n.type === 'report').length,
+        promotionsByToken: byToken,
+        promotionsByTextSignal: byText,
+        promotionTokensRead: tokensRead,
+        promotionTokensUnresolved: tokensUnresolved,
       },
-      promotionSignal: 'a discovered_work node counts as promoted when its own text names a live task id (OP-PROMOTION-SIGNAL). The design §R2.2 `promoted_to` edge has no native home in this corpus — no board task carries a `discovers:` token.',
+      promotionSignal: `a discovered_work node counts as promoted when a board task carries it. Route 1 (authoritative, the design §R2.2 promoted_to edge): the promoting task's description carries a \`discovers:\` token that names the discovery — ${tokensRead} token(s) were read from the board, ${byToken} discovery node(s) were promoted that way and ${tokensUnresolved} token(s) named no discovery. Route 2 (fallback, OP-PROMOTION-SIGNAL): the discovery's own text names a live task id — ${byText} node(s) were promoted that way. The two routes are counted separately so they are never blurred.`,
       unpromotedDiscoveredWork: unpromoted,
       promotedDiscoveredWork: promoted,
       discoveryShape: {
@@ -777,6 +844,42 @@ function createOps(graph, board) {
     expansion: opExpansion,
   };
 }
+
+/* -------------------------------------------------------------------------- *
+ * The board the answer read.
+ *
+ * "No board" and "a board that holds no task" are different facts: the first
+ * is a degradation, the second is a measurement. The presence flag travels
+ * with the board (derive.mjs publicBoard), so the two never collapse into
+ * "no tasks".
+ * ------------------------------------------------------------------------- */
+const boardIsPresent = (board) =>
+  board !== null && board !== undefined && board.present !== false;
+
+/** the file the board was read from, when the board records one */
+const boardPath = (board) => {
+  if (!boardIsPresent(board)) return null;
+  if (typeof board.path === 'string' && board.path.trim() !== '') return board.path.trim();
+  const capturedBy = typeof board.capturedBy === 'string' ? board.capturedBy : '';
+  const m = capturedBy.match(/([A-Za-z0-9._\\/-]*\.swarm[\\/][A-Za-z0-9._\\/-]*\.json)/i);
+  return m ? m[1] : null;
+};
+
+/**
+ * How the answer names the board it read. The wording states the board's own
+ * provenance — a live board, a snapshot cache, or a board file of some other
+ * kind — and never calls a file-backed board a live board.
+ */
+const describeBoard = (board) => {
+  if (!boardIsPresent(board)) return 'no board was read (the board is absent)';
+  const capturedBy = typeof board.capturedBy === 'string' ? board.capturedBy : '';
+  const path = boardPath(board);
+  if (/cache/i.test(capturedBy)) {
+    return path ? `the board snapshot cache (${path})` : 'the board snapshot cache';
+  }
+  if (/\blive\b|team_task_list|board relay/i.test(capturedBy)) return 'the live board';
+  return capturedBy ? `the board "${capturedBy}"` : 'the board supplied by the caller';
+};
 
 /* -------------------------------------------------------------------------- *
  * The envelope — every answer carries `degraded` and a reason (§R6.1), and a
@@ -812,11 +915,18 @@ function envelope(op, payload, checks, graph, context, board) {
         source: 'the graph handed to runOp (derived by tools/task-graph/derive.mjs)',
         root: context.root ?? null,
       },
-      board: {
-        capturedAt: board?.capturedAt ?? null,
-        source: board?.capturedBy ?? null,
-        tasks: Array.isArray(board?.tasks) ? board.tasks.length : 0,
-      },
+      /* the board the answer read — null when no board was read, so "no board"
+         and "a board that holds no task" stay apart */
+      board: boardIsPresent(board)
+        ? {
+            present: true,
+            empty: (Array.isArray(board?.tasks) ? board.tasks.length : 0) === 0,
+            capturedAt: board?.capturedAt ?? null,
+            source: board?.capturedBy ?? null,
+            tasks: Array.isArray(board?.tasks) ? board.tasks.length : 0,
+            path: boardPath(board),
+          }
+        : null,
     },
     denominator: payload?.denominator ?? {},
     result: payload ?? {},
@@ -834,7 +944,9 @@ function commonChecks(graph, board) {
   const artefactsPresent = graph?.meta?.artefacts?.present
     ?? ((graph?.nodes?.length ?? 0) + (graph?.edges?.length ?? 0) > 0);
   const boardTasks = Array.isArray(board?.tasks) ? board.tasks : [];
-  const boardPresent = boardTasks.length > 0;
+  /* an empty board is a measurement, not a degradation: only a board that was
+     not read at all is "board unavailable" */
+  const boardPresent = boardIsPresent(board);
   return [
     {
       check: 'workspace artefacts present',
@@ -847,7 +959,9 @@ function commonChecks(graph, board) {
       check: 'board available',
       ok: boardPresent,
       detail: boardPresent
-        ? `${boardTasks.length} tasks in the snapshot`
+        ? (boardTasks.length === 0
+          ? 'the board is present and holds 0 tasks — an empty board is a fact, not a degradation'
+          : `${boardTasks.length} tasks in the snapshot`)
         : 'board unavailable (design §R4.2 degrade: "board unavailable")',
     },
   ];

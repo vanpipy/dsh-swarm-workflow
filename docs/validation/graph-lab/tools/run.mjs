@@ -3,11 +3,11 @@
 //
 // The executable test bed for the swarm_graph capability.
 //
-//   node docs/validation/graph-lab/tools/run.mjs [--layer=A|B|C|D|E|all]
+//   node docs/validation/graph-lab/tools/run.mjs [--layer=A|B|C|D|E|F|all]
 //                                                    [--json=<file>]
 //                                                    [--verify-manifest]
 //
-// Every check of test-plan.md §3–§6 is evaluated against the plugin's own
+// Every check of test-plan.md §3–§ is evaluated against the plugin's own
 // exported functions and printed as one line:
 //
 //   <id> <PASS|KNOWN-DEFECT|UNEXPECTED-FAIL> [<requirement ids>] <what it asserted>
@@ -39,13 +39,13 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { CHECKS, KNOWN_DEFECTS, knownDefectFor, REQUIREMENT_SETS, CHECK_REQUIREMENTS, LAYER_NAMES } from './checks.mjs';
+import { CHECKS, KNOWN_DEFECTS, knownDefectFor, REQUIREMENT_SETS, CHECK_REQUIREMENTS, LAYER_NAMES, REBASELINED_DEFECTS } from './checks.mjs';
 import { answerAll, FIXTURE_DIR, REPO_ROOT, REPO_SWARM_DIR, MANIFEST_FILE, TOOLS_DIR, insideRepo } from './lib/derive.js';
 import { loadBoards } from './boards.mjs';
 import { writeCycleFixture } from './lib/cycle-fixture.js';
 import { equal, text, diff, hasFlag, scanAssertionDiscipline } from './lib/assert.js';
 import { setTempRoot, allowPath, writesOutsideTempRoot } from './lib/write-tracker.js';
-import { runMutations, MATRIX_DEFECTS } from './mutations.mjs';
+import { runMutations, MATRIX_DEFECTS, MATRIX_DEFECTS_RETIRED } from './mutations.mjs';
 
 function argValue(name) {
   const prefix = `--${name}=`;
@@ -233,7 +233,10 @@ const cycleRoot = path.join(tempRoot, 'cycle');
 fs.mkdirSync(cycleRoot, { recursive: true });
 writeCycleFixture(cycleRoot, fs, path);
 
+const conventionsRoot = path.join(TOOLS_DIR, '..', 'fixtures', 'conventions');
+const conventionBoards = loadBoards(conventionsRoot);
 const world = {
+    conventions: answerAll(conventionsRoot, conventionBoards.populated.board),
   noBoard: answerAll(fixtureRoot, null),
   empty: answerAll(fixtureRoot, boards.empty.board),
   populated: answerAll(fixtureRoot, boards.populated.board),
@@ -283,7 +286,7 @@ const evaluate = (check) => {
 };
 
 for (const check of CHECKS) {
-  if (check.layer === 'A' || check.layer === 'B' || check.layer === 'C') evaluate(check);
+  if (check.layer === 'A' || check.layer === 'B' || check.layer === 'C' || check.layer === 'F') evaluate(check);
 }
 
 // H-01: two consecutive runs of the bed produce byte-identical output.
@@ -373,7 +376,7 @@ for (const [id, evaluation] of evaluations) {
   baseStatus[id] = { status: evaluation.status, observed: evaluation.observed };
 }
 const matrix = (LAYER === 'E' || LAYER === 'all')
-  ? runMutations({ baseWorld: world, baseStatus, fixtureRoot, cycleRoot, runPath: RUN_PATH, tempRoot })
+  ? runMutations({ baseWorld: world, baseStatus, fixtureRoot, cycleRoot, conventionsRoot, runPath: RUN_PATH, tempRoot })
   : [];
 
 // ---- the after snapshot: the bed must have written nothing.
@@ -417,7 +420,7 @@ for (const check of reported) counts[evaluations.get(check.id).status] += 1;
 const total = reported.length;
 
 const byLayer = [];
-for (const layer of ['A', 'B', 'C', 'D']) {
+for (const layer of ['A', 'B', 'C', 'D', 'F']) {
   const layerChecks = reported.filter((check) => check.layer === layer);
   if (layerChecks.length === 0) continue;
   const layerCounts = { PASS: 0, 'KNOWN-DEFECT': 0, 'UNEXPECTED-FAIL': 0, SKIP: 0 };
@@ -440,12 +443,29 @@ const matrixFailures = matrix.flatMap((m) => m.entries
 const discipline = scanAssertionDiscipline(bedSources(TOOLS_DIR));
 
 lines.push('SUMMARY');
-lines.push(`  checks: ${total} total — ${counts.PASS} PASS, ${counts['KNOWN-DEFECT']} KNOWN-DEFECT, ${counts['UNEXPECTED-FAIL']} UNEXPECTED-FAIL, ${counts.SKIP} SKIP`);
+  if (REBASELINED_DEFECTS.length > 0) {
+    lines.push('  re-baselined defects (the fix landed first, then the baseline moved):');
+    for (const entry of REBASELINED_DEFECTS) {
+      lines.push(`    ${entry.kd} (${entry.checks.join(', ')}) —  ${entry.defect}`);
+      lines.push(`      fix: ${entry.fix}`);
+      lines.push(`      fix landed ${entry.fixLandedOn}; re-baselined ${entry.reBaselinedOn} (after the fix)`);
+    }
+  }
+  lines.push(`  checks: ${total} total — ${counts.PASS} PASS, ${counts['KNOWN-DEFECT']} KNOWN-DEFECT, ${counts['UNEXPECTED-FAIL']} UNEXPECTED-FAIL, ${counts.SKIP} SKIP`);
 lines.push('  by layer:');
 for (const line of byLayer) lines.push(line);
 lines.push(`  assertion discipline (R-02): ${discipline.scanned} source file(s) scanned, ${discipline.offenders.length} offender(s)`);
 for (const offender of discipline.offenders) lines.push(`    offender: ${offender.file} — ${offender.shape}`);
 lines.push(`  mutation matrix (R-03): ${matrix.length} mutations, ${matrixPairs} pairs — ${matrixDiscriminated} discriminate, ${matrixPairs - matrixDiscriminated - matrixFailures.length} known defects, ${matrixFailures.length} failures`);
+if (matrix.length > 0) {
+  // R-03 asks every value-exact check to have a named failure proof. A check
+  // that no corpus mutation can falsify is reported here, not hidden.
+  const coveredByMatrix = new Set();
+  for (const entry of matrix) for (const pair of entry.entries) coveredByMatrix.add(pair.check);
+  const withoutProof = reported.filter((check) => !coveredByMatrix.has(check.id)).map((check) => check.id);
+  lines.push(`  failure-proof coverage (R-03): ${reported.length - withoutProof.length} of ${reported.length} checks carry a mutation pair`);
+  if (withoutProof.length > 0) lines.push(`    without a failure proof: ${withoutProof.join(', ')}`);
+}
 lines.push("  boundaries (R-10): the live-board path is NOT exercised by this bed; a host with the agent-teams service is NOT exercised; the plugin's own corpus in a checkout that has one is NOT exercised; the corpus shapes the real lab does not have are NOT exercised — the bed runs against the frozen fixture only");
 lines.push('  open known defects:');
 const reportedIds = new Set(reported.map((check) => check.id));
@@ -457,6 +477,16 @@ for (const defect of KNOWN_DEFECTS) {
   if (open.length === 0) continue;
   lines.push(`    ${defect.kd} (${open.join(', ')}) ${defect.finding === '-' ? '' : defect.finding + ' '}— ${defect.cause}`);
   lines.push(`      fix: ${defect.fix}`);
+}
+// Retired matrix-level defects: a (mutation, check) pair that once could not
+// discriminate and now does. The entries stay, so a reader can check the
+// repair against the numbers it moved instead of trusting a line of prose.
+if (MATRIX_DEFECTS_RETIRED.length > 0) {
+  lines.push('  retired matrix-level defects (the pair discriminates now; the entry stays so the repair is checkable):');
+  for (const defect of MATRIX_DEFECTS_RETIRED) {
+    lines.push(`    ${defect.kd} (${defect.mutation} → ${defect.check}) retired ${defect.retiredOn}`);
+    lines.push(`      ${defect.repair}`);
+  }
 }
 for (const defect of MATRIX_DEFECTS) {
   const mutation = matrix.filter((m) => m.id === defect.mutation)[0];
@@ -476,7 +506,7 @@ if (matrix.length > 0) {
     lines.push(`    ${mutation.id} ${verdict} — ${mutation.note}`);
     for (const entry of mutation.entries) {
       const tag = entry.discriminated ? 'discriminates' : 'does not discriminate';
-      lines.push(`      ${entry.check}: ${tag} (${entry.baseStatus} → ${entry.mutatedStatus}; ${entry.detail})`);
+      lines.push(`      ${entry.check}: ${tag} (${entry.baseStatus} — ${entry.mutatedStatus}; ${entry.detail})`);
     }
   }
 }
@@ -503,8 +533,7 @@ process.stdout.write(output);
 // The concurrent-writer observation. It is about the environment, not about
 // the bed: the repository's .swarm/ tree is the live corpus of a running
 // swarm, so another lane writing a report into it while this run is in
-// flight is not a defect of the bed. The count therefore goes to stderr —
-// stdout has to stay byte-identical between two runs for H-01 to hold, and
+// flight is not a defect of the bed. The count therefore goes to stderr — // stdout has to stay byte-identical between two runs for H-01 to hold, and
 // that number is another writer's to move.
 process.stderr.write(`  concurrent writer (R-09): ${repoSwarmChangedCount} file(s) under the repository .swarm/ changed while this run was in flight — an observation about other writers, not about the bed; the bed's own writes are asserted by H-03 (writesOutsideTempRoot=${writesOutsideTempRoot()})\n`);
 

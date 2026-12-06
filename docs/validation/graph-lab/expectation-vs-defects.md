@@ -22,6 +22,18 @@ of the biggest ones are the expectations themselves, and one is the test plan's.
 
 ## 1. The verdict in one paragraph
 
+> **Re-baselined 2026-12-06.** This document is the record of what the test found, so the
+> table in §3 keeps the verdicts as they were measured. Four of the defects it names were
+> fixed on 2026-12-06 and their checks are green again: **KD-01** (B-01), **KD-02** (B-05),
+> **KD-04** (B-02) and **KD-05** (S-01…S-04). The register moved **after** the fix, and the
+> record of the move is in `acceptance.md` §4.1, `requirements.md`, `test-plan.md` §9.1 and
+> the bed's own registry (`REBASELINED_DEFECTS`). Three defects stay registered and stay red:
+> KD-03 (B-07), KD-06 (H-04, H-05) and the one matrix-level entry that stays open, KD-07 — KD-09
+> and KD-10 were retired on 2026-12-06: KD-10 when M-11 was re-scoped, KD-09 when M-07 was
+> re-targeted (its registered cause was false — `id:` IS part of the requirement format and the
+> reader honours it). The verdict below therefore describes the state the
+> test measured; §6 and §7 carry the numbers as they stand now.
+
 The plugin does not fail because it ignored the contract. It fails in **three** different
 ways, and separating them is the point of this comparison:
 
@@ -33,8 +45,11 @@ ways, and separating them is the point of this comparison:
    (the denominator). The design's "expected" numbers for both were *measured from the
    tool under test*, so they agreed with the defect and could never have caught it. The
    test's value is not that it found more defects; it is that it broke this circle.
-3. **Three places where the defect is in the test plan, not in the plugin** — KD-07,
-   KD-09, KD-10: mutations that cannot move the check they name.
+3. **One place where the defect is in the test plan, not in the plugin** — KD-07: a mutation
+   that cannot move the check it names. Two more were in this class — KD-09 and KD-10 — and
+   both were retired on 2026-12-06 after their mutations were re-targeted; KD-09's registered
+   cause was false (the `id:` field is part of the requirement format and the reader honours
+   it) and is corrected in §3's table and in the bed's own registry.
 
 And one finding that has no expectation at all: the reviewer's F6, plus three more
 properties the test measured that **no written expectation covers** (§5).
@@ -83,7 +98,16 @@ properties the test measured that **no written expectation covers** (§5).
 | **F6** (reviewer) — `expansion` reports two similarly named counts for one thing | the design defines `ghost_task` as a **task id** (`:110`,`:116`) and D4 requires each ghost task to be accounted for (`:268`) | **AMBIGUOUS** (non-blocking) | on the lab fixture: `expansion.denominator.ghostTaskIds` = **8** = `nodesByType.historical_task` = 8, but `expansion.result.ghostTasks.length` = **11** (per-occurrence entries). On the plugin's own corpus today: **75 vs 155** — the reviewer measured 53 vs 94 at its own snapshot, and the design counted 55 at its snapshot; the *ratio* is stable, the names are not | two names for one thing | rename the array to say it is occurrences |
 | **KD-02** — the longest chain drops its leaf, so the chain, its node count, its edge count and the named gate are all wrong | **E5** — and the design's own "expected" numbers are **the bug's output** | **CIRCULAR** — the expectation was measured from the tool under test | true longest chain over the corpus's 5 `depends_on` edges = **3 edges / 4 nodes** (`gap-fixes → verification-campaign → consistency-fixes → consistency-audit`); the tool reports `length 3, lengthInNodes 3, lengthInEdges 2`, path without the leaf. The gate is therefore the **wrong node**: it names `consistency-fixes` (29 blocks / 12 reports) where the true leaf-gate is `consistency-audit` (**15 blocks / 6 reports**). Design §R5 records "longest chain 3 nodes / 2 edges" and "gating `swarm-plugin-consistency-fixes` (29 blocks, 12 reports)" — **both are exactly what the buggy tool prints** | `derive.mjs:207` `path:[k, ...sub.path]` never appends the leaf; the memo at `:202`/`:209` is not stack-aware; `ops.mjs:546` `chainEdges = chain.path.slice(0,-1)`; `ops.mjs:602` `lengthInEdges = path.length - 1` on the already-truncated path | build the chain from the edge set with the leaf included, and derive `lengthInNodes`/`lengthInEdges` from the edge count, not from the path |
 | **F1** (reviewer) — the coverage denominator is not reproducible by an independent count | **E10** + **E12** | **UNVERIFIABLE** — the contract demands "a denominator" but **no published rule defines a requirement block** | tool: 148 blocks on the plugin's corpus, 14 on the lab fixture; the fixture file literally holds **18** `requirement:` lines under **14** `## R-xx` headings (4 headings carry two blocks each). Independent counts: 119 / 82 / 80 — none matches. The sets count (15 / 14) and the report count (86 / 3) **do** reproduce | the rule lives only in `derive.mjs:263-383`: a block opens at an id-bearing heading **or** an id-bearing line, a heading without an id closes the open block, and every non-field line continues the current field | publish the parsing rule (it is now published in `oracle.md`), and then the count becomes falsifiable |
-| **KD-07 / KD-09 / KD-10** — mutations that cannot move the check they name | none — these are the **test plan's** defects | **PLAN DEFECT** | M-04 → G-13: the five fields it asserts are zero with and without the write-verb sentence; M-07 → G-05: the requirement format has no `id:` field; M-11 → S-01/S-04: both targets are literals | the mutation matrix was written against the plugin's shape, not against the check | judge M-04 on G-12/G-24, let M-08 carry G-05, derive S-01/S-04 from the computed cycle |
+| **KD-07** — a mutation that cannot move the check it names | none — this is the **test plan's** defect | **PLAN DEFECT** | M-04 → G-13: the five fields it asserts are zero with and without the write-verb sentence | the mutation matrix was written against the plugin's shape, not against the check | judge M-04 on G-12/G-24 |
+| **KD-09** — **retired 2026-12-06**: the mutation could not move G-05 | none — this was the **test plan's** defect | **PLAN DEFECT — repaired** | the cause registered here was **false**: `id:` IS part of the requirement format and the reader honours it — the conventions corpus's F-01 reads four written `id:` lines, and the frozen corpus's 14 ids live in their headings, which the reader counts as written ids too. What was true is narrower: M-07's added `id:` line repeated the id the block already carried from its heading, so no id value changed and `writtenIds`/`derivedIds` stayed 14/0 — a no-op for the observation, not a parser gap | the mutation was written against the fixture's shape, not against the observation | M-07 now strips the id token from one block heading, so that block falls back to a derived positional id: `writtenIds` 14 → 13, `derivedIds` 0 → 1. The pair discriminates |
+| **KD-10** — **retired 2026-12-06**: the mutation could not move S-01/S-04 | none — this was the **test plan's** defect | **PLAN DEFECT — repaired** | M-11 → S-01/S-04: both targets were literals | the mutation was written against the plugin's shape, not against the check | the plugin computes the cycle from the edge set; M-11 breaks both `source:` pointers and both observations move |
+
+The table above is the record of the measurement. Four of its rows were closed by the answers
+lane on 2026-12-06 — KD-01, KD-02, KD-04 and KD-05 — and the register was moved **after** the
+fix (see the note in §1 and `acceptance.md` §4.1). Two matrix-level entries were retired on
+2026-12-06 — KD-10 with M-11's re-scoping and KD-09 with M-07's re-targeting, whose registered
+cause was false and is corrected in the row above — so the one matrix-level entry that stays
+open is KD-07.
 
 ### The expectations that held
 
@@ -181,11 +205,18 @@ finding. They are the class of defect a written contract cannot catch on its own
 
 The comparison is only honest if the test's gaps are in it too:
 
-1. **R-03 is not met.** 13 of the bed's 43 checks have no mutation pair; 8 of those are
+1. **R-03 is not met.** 14 of the bed's 46 checks have no mutation pair; 8 of those are
    *passing* checks with no failure proof at all (`G-02, G-04, G-17, G-19, G-23, G-25,
-   S-05, S-06`). A check nobody has broken is not a check.
-2. **Three mutations do not discriminate** (KD-07, KD-09, KD-10) — the plan's own defect,
-   registered rather than dropped.
+   S-05, S-06`). A check nobody has broken is not a check. The three checks the conventions
+   corpus added (F-01, F-02, F-03) each own a mutation — M-15, M-16, M-17 — so the number
+   of proven checks rose; S-03 still owns none, because the plugin's downstream walk guards
+   against the gate listing itself and no corpus can falsify that check.
+2. **One mutation does not discriminate** (KD-07) — the plan's own defect, registered
+   rather than dropped. Two matrix-level entries were retired on 2026-12-06: KD-10, because
+   M-11 now breaks **both** `source:` pointers of the cyclic fixture and S-01, S-02 and S-04
+   all move with it; and KD-09, because M-07 was re-targeted to strip the id token from one
+   block heading (`writtenIds` 14 → 13, `derivedIds` 0 → 1) — its registered cause was false
+   and is corrected in §3's table and in the bed's own registry.
 3. **The live board is never exercised.** Every board in the bed is a file. The
    `swarm_task` / agent-teams path, `relayed`/`authority`, and the plugin's own
    `index.js` execute path are **read but not run**. The plugin's degradation of a
@@ -201,18 +232,19 @@ The comparison is only honest if the test's gaps are in it too:
 
 ## 7. What this comparison does *not* decide
 
-It does not fix anything. The six pinned defects (`KD-01`…`KD-06`) are still red on
+It does not fix anything. Four of the six defects it pinned (`KD-01`, `KD-02`, `KD-04`,
+`KD-05`) were fixed on 2026-12-06 and the register moved after the fix (§1's note); **KD-03**
+(B-07), **KD-06** (H-04, H-05) and the matrix-level **KD-07** are still red on
 purpose, and the branch `004-graph-task-capability` is still unpushed. Two decisions are
 the user's, unchanged:
 
-1. **Fix the six pinned defects, and in what order?** The comparison changes the ordering
-   advice: KD-01 and KD-04 are one fix in one place (`ops.mjs:833-854` plus the presence
-   flag in `derive.mjs`), KD-05 is one fix in two places (`ops.mjs:622-623`,
-   `derive.mjs:199-218`, `ops.mjs:560-572`), KD-02 is one fix in `derive.mjs` plus the two
-   derived numbers in `ops.mjs`, KD-03 is one fix in the wording plus `inputs.board`, and
-   KD-06/F3 are one fix in the shipped suite's assertions. **Fixing any one of them turns
-   that check green, and the bed's exit contract answers `2` when a registered defect goes
-   green** — the baseline has to be re-established deliberately, not by accident.
+1. **Fix the remaining pinned defects, and in what order?** The comparison changes the
+   ordering advice: KD-03 is one fix in the wording plus `inputs.board`, and KD-06/F3 are
+   one fix in the shipped suite's assertions. **Fixing any one of them turns that check
+   green, and the bed's exit contract answers `2` when a registered defect goes green** — the
+   baseline has to be re-established deliberately, not by accident; the re-baseline of
+   2026-12-06 is what that looked like in practice (four defects moved out in one go, after
+   the fixes were in the tree).
 2. **Push or not.** The branch carries the lab (`26dbc8f`), the fixture's `-text` rule
    (`d013ec9`) and the clone proof (`48868ad`) on top of `c660e3c`.
 

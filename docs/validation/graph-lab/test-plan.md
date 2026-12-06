@@ -149,6 +149,56 @@ checked against the plugin's own output by the design audit (`task-4`):
   **distinct** scopes, so `declaredWriteScopes` = **2** (`src/`, `docs/`), not the four
   declarations.
 
+### 2.1 The conventions fixture — layer F (R-11)
+
+The three board variants above are the *same* corpus with a different board. Layer F is a
+**second corpus**, and it is the one that reaches the conventions the frozen corpus cannot:
+a requirement block that carries its own **written id**, a board whose tasks carry
+**dependency edges** and `covers:` mentions, and a **discovery that is promoted** instead of
+left unpromoted.
+
+It lives beside the frozen fixture, not inside it, so the frozen corpus and its manifest
+stay untouched:
+
+```
+docs/validation/graph-lab/fixtures/conventions/
+├── .swarm/requirements/conventions-lab.md   # 4 blocks, each with a written `id:` line
+├── .swarm/reports/conventions-report.md     # the report the requirement blocks point at
+└── board-populated.json                     # 3 tasks: dependency edges, covers: mentions, one discovers: token
+```
+
+The corpus, in full:
+
+* **`.swarm/requirements/conventions-lab.md`** — four blocks, `RC-01` … `RC-04`. Each block is
+  an `## RC-0n <title>` heading followed by a line `id: RC-0n` and the three fields
+  (`requirement:`, `check:`, `source:`). The **written `id:` line** is what the plugin reads
+  (`writtenIds` = 4, `derivedIds` = 0): the id is in the corpus, not derived from a heading.
+* **`.swarm/reports/conventions-report.md`** — a work item's report, and the place a discovery
+  is promoted from: its line 9 is the heading
+  `## Lead's follow-up: the promotion rule needs a written mention`, and the plugin names
+  that discovery `discovered:conventions-report.md:9`.
+* **`board-populated.json`** — three tasks, in the board format §2 documents
+  (`build.mjs:24`, `derive.mjs:91-101`):
+  * `task-201` (completed, no blocker, `src/`) —
+    `covers: .swarm/requirements/conventions-lab.md RC-01 and RC-02`
+  * `task-202` (in progress, blocked by task-201, `src/`) —
+    `covers: .swarm/requirements/conventions-lab.md RC-03 discovers: discovered:conventions-report.md:9`
+  * `task-203` (pending, blocked by task-202, `docs/`) — `This task names no requirement.`
+
+Layer F's three checks (R-11, R-05):
+
+| check | what it asserts | expected |
+|---|---|---|
+| F-01 | the **covers edges**: the board's `covers:` mentions name the requirement ids, and only the ids count | `requirementBlocks` 4, `writtenIds` 4, `derivedIds` 0, `requirementSets` 1, `boardTasks` 3, `laneReports` 1, covered 3 (`RC-01`, `RC-02`, `RC-03`), uncovered 1 (`RC-04`), `coverage` `3/4`, 3 `satisfies` edges, and `RC-04` is uncovered by the board yet evidenced by the report |
+| F-02 | the **dependency edges**: the board's `blockedBy` chain is counted, and the longest chain holds every task of it | `boardTasks` 3, `boardTasksWithBlockers` 2, `boardDependencyEdges` 2, `requirementFileDependencyEdges` 0, `longestChain` 3 nodes / 2 edges — `task:task-203` → `task:task-202` → `task:task-201` — and `cycleDetected` false |
+| F-03 | the **promotion**: a discovery named by a `discovers:` token is promoted, and linked to the task that promoted it | `discoveredWorkNodes` 1, `promoted` 1, `unpromoted` 0, `promotionRoute` `discovers-token`, the promoted node `discovered:conventions-report.md:9`, `promotedTo` `task-202`, `promotionsByToken` 1, `promotionsByTextSignal` 0, `ghostTaskIds` 0 |
+
+Each of the three owns a failure proof in §7's matrix: **M-15** takes the `covers:` mentions
+out (F-01), **M-16** takes one `blockedBy` edge out (F-02), **M-17** takes the `discovers:`
+token out (F-03). The promotion is asserted as *promoted and linked*: a promotion that was
+counted but not linked to its task would fail F-03, because F-03 asserts `promotedTo` and
+`promotionRoute` as exact values.
+
 ## 3. Layer A — the corpus checks (R-02, R-05)
 
 Every check names an exact expected value. The expected values live in
@@ -308,24 +358,37 @@ named checks green is a failure of the bed.
 | M-08 | give two blocks the same id | G-11 |
 | M-09 | delete `README.md` from the fixture root | G-12, G-24 |
 | M-10 | replace the populated board with the empty board | B-03, B-04, B-05, B-06 |
-| M-11 | break one of the two `source:` pointers in the cycle fixture | S-01, S-02, S-03, S-04 |
+| M-11 | break **both** `source:` pointers in the cycle fixture | S-01, S-02, S-04 |
 | M-12 | inject a non-deterministic byte into the bed's output stream | H-01 |
 | M-13 | make the bed write one byte into the fixture | H-02, H-03 |
 | M-14 | make the bed write one byte **outside its own temporary root** (into a harness-owned sibling scratch directory, never into the repository) | H-03 |
+| M-15 | take the `covers:` mentions out of the conventions board | F-01 |
+| M-16 | take one `blockedBy` edge out of the conventions board | F-02 |
+| M-17 | take the `discovers:` token out of the conventions board | F-03 |
 
 M-12, M-13 and M-14 are negative controls: they prove that the determinism and no-write checks
 can fail at all, which no fixture edit can demonstrate. M-14 exists because the write ledger
 replaced H-03's tree diff — a new assertion with no way to go red would be exactly the
 "check that cannot fail" class this lab exists to kill.
 
-Two mutations in the original matrix turned out not to hold as written, and were corrected
-rather than dropped — the bed recorded the correction as a matrix-level known defect:
+Three mutations in the original matrix turned out not to hold as written, and were corrected
+rather than dropped — the bed recorded each correction as a matrix-level known defect, and
+records the retirement of a defect whose pair now discriminates:
 
 | mutation | the original form | what actually happened | the corrected form |
 |---|---|---|---|
 | M-04 | delete the write-verb sentence at `lab-acceptance-r5.md:88` | G-13 asserts five fields that are zero with and without the sentence (the corpus has no board and no two-lane claim), so G-13 did not move | G-13 is kept as written; the mutation is judged on G-12 and G-24, which do move. Registered as **KD-07**. |
-| M-07 | add an `id:` field to one requirement block | the requirement format has no `id:` field (`tools/task-graph/derive.mjs:87-88` accepts `requirement`, `check` and `source` only), so the added line is ignored | M-08 (the same id in two work items) carries the collision check. Registered as **KD-09**. |
-| M-11 | break one `source:` pointer in the cycle fixture | `cycleDetected` and the note are literals (`tools/task-graph/ops.mjs:622-623`), so S-01 and S-04 cannot move; S-02 and S-03 do | S-01…S-04 stay as the contract's expectations; the mutation is judged on S-02 and S-03. Registered as **KD-10**. |
+| M-07 | add an `id:` field to one requirement block | the **cause registered at the time was false**: `id:` IS part of the requirement format now and the reader honours it — the conventions corpus's F-01 reads four written `id:` lines, and the frozen corpus's 14 ids live in their headings, which the reader counts as written ids too. What was true is narrower: M-07's added `id:` line repeated the id the block already carried from its heading, so no id value changed and `writtenIds`/`derivedIds` stayed 14/0 — a no-op for the observation, not a parser gap | M-07 was re-targeted: it now strips the id token from one block heading, so that block falls back to a derived positional id — `writtenIds` 14 → 13, `derivedIds` 0 → 1. The pair discriminates, and **KD-09 is retired** on 2026-12-06; its entry stays in `MATRIX_DEFECTS_RETIRED` in `tools/mutations.mjs` so the retirement is visible. |
+| M-11 | break one `source:` pointer in the cycle fixture | `cycleDetected` and the note were literals (`tools/task-graph/ops.mjs:622-623`), so S-01 and S-04 could not move; S-02 and S-03 did | the plugin computes the cycle from the edge set now, so the mutation breaks **both** pointers and S-01, S-02 and S-04 all move. **KD-10 is retired** with the 2026-12-06 re-baseline — S-01…S-04 left the defect register, and KD-05 with them. |
+
+**S-03 has no corpus-based failure proof, and that is reported rather than hidden.** S-03
+asserts that the gating item does not list itself as its own downstream. The plugin's
+downstream walk carries a visited-set guard (`tools/task-graph/ops.mjs:560-572`), so the
+observation is `false` for every corpus: with a cycle the gating item is `wi:beta` and its
+downstream is empty, and without one there is no gating item at all. No fixture mutation can
+turn S-03 red — only a plugin that lost the guard could. The bed therefore does **not** pair
+it with a mutation it cannot move: it names S-03 in the failure-proof coverage line it prints
+on every run ("without a failure proof: … S-03 …"), and §10 lists it as not verified.
 
 ## 8. The runner
 
@@ -378,7 +441,7 @@ classifies the difference:
 | `FAIL` | observed != expected and the check is **not** registered — the bed itself is wrong, or the plugin regressed |
 
 A check is *known-defect* when it asserts the **target** behaviour that the plugin does not
-yet implement (B-01, B-05, B-07, S-01…S-04, H-04, H-05). The bed never flips such a check to
+yet implement (B-07, H-04, H-05). The bed never flips such a check to
 green by itself, and never hides it: it is printed with its finding id in every run. And the
 bed never weakens an expectation to match the current output — that is the exact failure mode
 (F3) this lab exists to kill.
@@ -387,21 +450,50 @@ bed never weakens an expectation to match the current output — that is the exa
 
 | id | finding | defect | fix |
 |---|---|---|---|
-| KD-01 / B-01 | contract §3.3 | a board that is **present but empty** is reported as a degradation: all five ops answer `degraded: true` with `{check: "board available", ok: false}`, because `tools/task-graph/ops.mjs:833-854` computes `boardPresent = boardTasks.length > 0` — availability decided by the task count, not by the board's presence | `boardPresent` must mean `board !== null`; an empty board is a board |
-| KD-02 / B-05 | — | the longest board chain **drops its leaf**: the dependency graph task-103 → task-102 → task-101 is 3 nodes / 2 edges, and `denominator.boardDependencyEdges` is 2, but `longestChain` answers 2 nodes / 1 edge — `tools/task-graph/derive.mjs:207` builds `path:[k,...sub.path]` without the leaf, and the memo at `derive.mjs:202/209` is not stack-aware | build the chain from the edge set, leaf included; make the memo stack-aware |
 | KD-03 / B-07 | F2 | the answer does not say where its board came from: `inputs.board` carries `{capturedAt, source, tasks}` with no path, and `critical_path.sourceReason`, the frontier entries' `source` and every scope intersection's `source` say "live board" for a board that was read from a file | the envelope must carry the board's provenance — the file path or "live board" — and `build.mjs:30-33` must pass it through |
-| KD-04 / B-02 | — | an absent board and a board that is present but empty are indistinguishable in the answer: `inputs.board` is always an object, so the no-board variant reports a board with `capturedAt: null` and no tasks (`tools/task-graph/derive.mjs:92-101` and the envelope builder in `ops.mjs`) | `inputs.board` must be `null` when no board was supplied |
-| KD-05 / S-01…S-04 | F4 | `cycleDetected` is the literal `false` at `ops.mjs:622`; the note at `ops.mjs:623` is a constant; the DFS at `derive.mjs:205` truncates a cycle; the downstream walk at `ops.mjs:560-572` has no visited set, so the gating item lists itself | compute the cycle from the edge set, name its members, refuse to report a chain for a cyclic graph, and guard the downstream walk |
 | KD-06 / H-04, H-05 | F5 | `test/swarm-graph.test.mjs:305-308` resolves the workspace against the repository directory and therefore needs a repository `.swarm/`; the header at `:16` claims the opposite | resolve the workspace against a temporary fixture workspace instead of the repository, and correct the header to say what the suite actually does |
 | KD-07 / M-04 → G-13 | — | the mutation cannot move G-13: the five fields G-13 asserts are zero or empty with and without the write-verb sentence, because the corpus has no board and no two-lane claim | judge the mutation on G-12 and G-24, which do move, or give G-13 a field that depends on the written file |
-| KD-09 / M-07 → G-05 | — | the mutation cannot move G-05: the requirement format has no `id:` field (`tools/task-graph/derive.mjs:87-88` accepts `requirement`, `check` and `source` only), so an added `id:` line is ignored | publish `id:` as part of the format and read it in the parser, or let M-08 carry the collision check |
-| KD-10 / M-11 → S-01, S-04 | — | the mutation cannot move S-01 and S-04: `cycleDetected` and the note are literals (`tools/task-graph/ops.mjs:622-623`), so breaking the cycle leaves both observations unchanged | compute the cycle from the edge set and derive the note from it, so both move with the corpus |
 | F1 (a finding, not a check) | F1 | the denominator is reproducible only under an unpublished block-parsing rule | publish the rule (it is written out in `oracle.md` §"the parsing rule") beside the number |
+
+**KD-09 (M-07 → G-05) was retired on 2026-12-06** and is no longer in this table. The cause
+registered when it was opened was false: `id:` IS part of the requirement format now and the
+reader honours it — the conventions corpus's F-01 reads four written `id:` lines, and the
+frozen corpus's 14 ids live in their headings, which the reader counts as written ids too.
+What was true is narrower: M-07's added `id:` line repeated the id the block already carried
+from its heading, so no id value changed and `writtenIds`/`derivedIds` stayed 14/0 — a no-op
+for the observation, not a parser gap. M-07 was re-targeted to strip the id token from one
+block heading, so that block falls back to a derived positional id (`writtenIds` 14 → 13,
+`derivedIds` 0 → 1) and the pair now discriminates. The entry stays in
+`MATRIX_DEFECTS_RETIRED` in `tools/mutations.mjs`, printed by every run.
 
 The bed does not apply these fixes. It measures them, and it stays green only while they are
 still red — so a fix that lands without re-baselining is visible immediately. The ids above are
-the ids the bed prints; KD-07, KD-09 and KD-10 are the matrix-level entries, and there is no
+the ids the bed prints; KD-07 is the one matrix-level entry that stays open, and there is no
 KD-08: the numbering skips it because no finding needed it.
+
+### 9.1 The re-baseline of 2026-12-06 — seven defects closed, the baseline moved after the fix
+
+Four registered defects were fixed by the answers lane and left the register on 2026-12-06.
+The rule this lab follows is that **the re-baseline follows the fix**: a defect is only
+removed from the register once the fix is in the tree, and the bed's exit contract enforces
+the order — a registered defect that turns green while it is still registered makes the run
+exit 2 ("a registered known defect turned green: … update the registry"). The re-baseline
+below is that update, made after the fix landed.
+
+| id | checks | the rule that was wrong | the fix that landed (file + symbol) | fix landed | re-baselined |
+|---|---|---|---|---|---|
+| KD-01 | B-01 | board availability was decided by the task count — `tools/task-graph/ops.mjs` computes `boardPresent = boardTasks.length > 0`, so a board that is present but empty answers `degraded: true` | `tools/task-graph/ops.mjs` — `boardPresent` now means `board !== null` | 2026-12-06 | 2026-12-06 (after the fix) |
+| KD-02 | B-05 | the longest chain dropped its leaf — `tools/task-graph/derive.mjs` built `path:[k,...sub.path]` without the leaf, and its memo was not stack-aware | `tools/task-graph/derive.mjs` — the chain walk and its stack-aware memo | 2026-12-06 | 2026-12-06 (after the fix) |
+| KD-04 | B-02 | an absent board and a board that is present but empty were indistinguishable — `tools/task-graph/derive.mjs` always produced an object and the envelope builder in `tools/task-graph/ops.mjs` always passed one | `tools/task-graph/derive.mjs` + the envelope builder in `tools/task-graph/ops.mjs` — `inputs.board` is `null` when no board was supplied | 2026-12-06 | 2026-12-06 (after the fix) |
+| KD-05 | S-01…S-04 | `cycleDetected` and the note were literals, the chain walk truncated the back-edge, and the downstream walk had no visited set — `tools/task-graph/ops.mjs` (`cycleDetected`, the note, the downstream walk) and `tools/task-graph/derive.mjs` (the chain walk) | `tools/task-graph/ops.mjs` — `cycleDetected`, the note and the downstream walk's visited set; `tools/task-graph/derive.mjs` — the chain walk that refuses to truncate the back-edge | 2026-12-06 | 2026-12-06 (after the fix) |
+
+The bed's own registry carries the same record: `REBASELINED_DEFECTS` in
+`docs/validation/graph-lab/tools/checks.mjs`, and the summary of every run prints one line
+per defect with its cause, its fix and the two dates. Three defects stay registered and stay
+red — **KD-03** (B-07), **KD-06** (H-04, H-05) and the one matrix-level entry that stays open,
+**KD-07** (M-04 → G-13) — and the two matrix-level entries **KD-09** and **KD-10** were retired
+on 2026-12-06: KD-10 with M-11's re-scoping (see §7) and KD-09 with M-07's re-targeting, whose
+registered cause was false and is corrected above.
 
 ## 10. What this bed does not verify (R-10)
 
@@ -415,6 +507,17 @@ KD-08: the numbering skips it because no finding needed it.
   ids, one file node, no dangling pointer, no bare discovery marker, no plain-id mode. The
   oracle listed 21 such behaviours (`.swarm/reports/graph-lab-corpus-oracle.md` §6); the bed
   covers the two that the cycle fixture needs and records the rest as open.
+* **S-03 cannot fail on any corpus** (R-03). The check asserts that the gating item does not
+  list itself as its own downstream, and the plugin's downstream walk carries a visited-set
+  guard (`tools/task-graph/ops.mjs:560-572`), so the observation is `false` whatever the
+  corpus: with a cycle the gating item is `wi:beta` and its downstream is empty, without one
+  there is no gating item. S-03 is therefore listed in the bed's failure-proof coverage line
+  as having no mutation pair, instead of being paired with a mutation that cannot move it.
+* **Fourteen checks carry no mutation pair** (R-03): `G-02, G-04, G-17, G-19, G-23, G-25,
+  B-01, B-02, B-07, S-03, S-05, S-06, H-04, H-05`. Three of them are still registered known
+  defects (B-07, H-04, H-05), three were re-baselined green on 2026-12-06 (§9.1: B-01, B-02
+  and S-03), and the other eight are passing checks whose structure no current mutation
+  touches. The bed prints the list on every run.
 * **The other languages.** The cross-language contract belongs to `mixed-lab`; this bed is
   about one implementation.
 * **Performance.** The bed measures correctness, not speed.

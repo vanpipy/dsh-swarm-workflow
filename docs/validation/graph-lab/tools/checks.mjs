@@ -3,7 +3,7 @@
 // Every check of the bed.
 //
 // A check carries:
-//   id        the check id of test-plan.md §3–§6
+//   id        the check id of test-plan.md §3–§
 //   layer     A (corpus) | B (board states) | C (cyclic fixture) | D (hermeticity)
 //   finding   the review finding the check maps to ('-' when it maps to none)
 //   what      one line: what the check asserts
@@ -23,6 +23,7 @@ export const REQUIREMENT_SETS = {
   B: ['graph-lab/R-04', 'graph-lab/R-02'],
   C: ['graph-lab/R-07', 'graph-lab/R-02'],
   D: ['graph-lab/R-09', 'graph-lab/R-02'],
+  F: ['graph-lab/R-11', 'graph-lab/R-05'],
 };
 
 // Requirement ids per check. The layer default applies unless a check names
@@ -44,6 +45,7 @@ export const LAYER_NAMES = {
   C: 'layer C — the synthetic cyclic fixture',
   D: 'layer D — determinism and hermeticity',
   E: 'layer E — the mutation matrix',
+  F: 'layer F — the conventions corpus',
 };
 
 const REQUIREMENT_IDS = ['R-01', 'R-02', 'R-03', 'R-04', 'R-05', 'R-06', 'R-07', 'R-08', 'R-09', 'R-10', 'R-11', 'R-12', 'R-13', 'R-14'];
@@ -148,7 +150,7 @@ const corpusChecks = [
   G('G-06', 'F1', 'coverage.coverageCounts = 0 covered / 14 uncovered / 14 uncovered-and-reported / 0 evidenced-only, over a denominator of 14',
     { coveredByTask: 0, uncoveredByTask: 14, uncoveredByTaskAndReport: 14, uncoveredByTaskButEvidencedByReport: 0, denominator: 14 },
     (w) => pick(w.noBoard.answers.coverage.result.coverageCounts, ['coveredByTask', 'uncoveredByTask', 'uncoveredByTaskAndReport', 'uncoveredByTaskButEvidencedByReport', 'denominator'])),
-  G('G-07', 'F1', 'coverage.uncovered[].id = R-01 … R-14, in that order', CORPUS_IDS,
+  G('G-07', 'F1', 'coverage.uncovered[].id = R-01 –R-14, in that order', CORPUS_IDS,
     (w) => values(w.noBoard.answers.coverage.result.uncovered, 'id')),
   G('G-08', 'F1', 'coverage.uncovered[].line = 31, 53, 82, 92, 120, 129, 141, 167, 176, 182, 191, 207, 225, 233',
     [31, 53, 82, 92, 120, 129, 141, 167, 176, 182, 191, 207, 225, 233],
@@ -170,7 +172,7 @@ const corpusChecks = [
         uncoveredIds: item.uncoveredIds,
       };
     }),
-  G('G-10', 'F1', 'coverage.ghostTasks carries 8 distinct task ids, task-70 … task-77',
+  G('G-10', 'F1', 'coverage.ghostTasks carries 8 distinct task ids, task-70 –task-77',
     { count: 8, taskIds: ['task-70', 'task-71', 'task-72', 'task-73', 'task-74', 'task-75', 'task-76', 'task-77'] },
     (w) => {
       const ghosts = w.noBoard.answers.coverage.result.ghostTasks || {};
@@ -372,7 +374,130 @@ const hermeticChecks = [
     (w) => ({ headerClaimsNoCorpus: w.suite.headerClaimsNoCorpus, workspaceCheckFailed: w.suite.workspaceCheckFailed })),
 ];
 
-export const CHECKS = [...corpusChecks, ...boardChecks, ...cycleChecks, ...hermeticChecks];
+const F = (id, finding, what, expected, observe) => ({
+  id, layer: 'F', kind: 'conventions', finding, what, expected, observe,
+});
+
+// Layer F — the conventions corpus. It is a second, unfrozen corpus root:
+// `fixtures/conventions/` carries its own requirement set (blocks that state a
+// written id), its own report (with a follow-up marker) and its own board (with
+// dependency edges, covers mentions and one discovers token). The frozen corpus
+// in `fixture/` is byte-pinned by the manifest and is not touched.
+const conventionsChecks = [
+  F('F-01', '-', 'the conventions corpus: the written ids are read, and the board covers three of the four blocks',
+    {
+      requirementBlocks: 4,
+      requirementSets: 1,
+      writtenIds: 4,
+      derivedIds: 0,
+      boardTasks: 3,
+      laneReports: 1,
+      coveredByTask: 3,
+      uncoveredByTask: 1,
+      uncoveredByTaskAndReport: 0,
+      uncoveredByTaskButEvidencedByReport: 1,
+      denominator: 4,
+      coveredIds: ['RC-01', 'RC-02', 'RC-03'],
+      uncoveredIds: ['RC-04'],
+      coverage: '3/4',
+      satisfiesEdges: 3,
+    },
+    (w) => {
+      const coverage = w.conventions.answers.coverage.result;
+      const denominator = coverage.denominator || {};
+      const counts = coverage.coverageCounts || {};
+      const item = (coverage.perWorkItem || [])[0] || {};
+      const graph = census(w.conventions.answers.coverage);
+      return {
+        requirementBlocks: denominator.requirementBlocks,
+        requirementSets: denominator.requirementSets,
+        writtenIds: denominator.writtenIds,
+        derivedIds: denominator.derivedIds,
+        boardTasks: denominator.boardTasks,
+        laneReports: denominator.laneReports,
+        coveredByTask: counts.coveredByTask,
+        uncoveredByTask: counts.uncoveredByTask,
+        uncoveredByTaskAndReport: counts.uncoveredByTaskAndReport,
+        uncoveredByTaskButEvidencedByReport: counts.uncoveredByTaskButEvidencedByReport,
+        denominator: counts.denominator,
+        coveredIds: item.coveredByTaskIds,
+        uncoveredIds: item.uncoveredIds,
+        coverage: item.coverage,
+        satisfiesEdges: (graph.edgesByType || {}).satisfies,
+      };
+    }),
+  F('F-02', '-', 'the conventions board: the dependency edges are counted, and the longest chain holds every task of it',
+    {
+      boardTasks: 3,
+      boardTasksWithBlockers: 2,
+      boardDependencyEdges: 2,
+      requirementFileDependencyEdges: 0,
+      length: 3,
+      lengthInNodes: 3,
+      lengthInEdges: 2,
+      path: ['task:task-203', 'task:task-202', 'task:task-201'],
+      edgesCount: 2,
+      cycleDetected: false,
+    },
+    (w) => {
+      const critical = w.conventions.answers.critical_path.result;
+      const denominator = critical.denominator || {};
+      const chain = critical.longestChain || {};
+      return {
+        boardTasks: denominator.boardTasks,
+        boardTasksWithBlockers: denominator.boardTasksWithBlockers,
+        boardDependencyEdges: denominator.boardDependencyEdges,
+        requirementFileDependencyEdges: denominator.requirementFileDependencyEdges,
+        length: chain.length,
+        lengthInNodes: chain.lengthInNodes,
+        lengthInEdges: chain.lengthInEdges,
+        path: chain.path,
+        edgesCount: (chain.edges || []).length,
+        cycleDetected: critical.cycleDetected,
+      };
+    }),
+  F('F-03', '-', 'the conventions corpus: the discovery in the report is promoted by the board, and linked to the task that promoted it',
+    {
+      discoveredWorkNodes: 1,
+      promoted: 1,
+      unpromoted: 0,
+      liveBoardTasks: 3,
+      ghostTaskIds: 0,
+      laneReports: 1,
+      promotionsByToken: 1,
+      promotionsByTextSignal: 0,
+      promotionTokensRead: 1,
+      promotionTokensUnresolved: 0,
+      promotedNodes: ['discovered:conventions-report.md:9'],
+      promotedTo: ['task-202'],
+      promotionRoute: 'discovers-token',
+      unpromotedNodes: [],
+    },
+    (w) => {
+      const expansion = w.conventions.answers.expansion.result;
+      const denominator = expansion.denominator || {};
+      const promoted = expansion.promotedDiscoveredWork || [];
+      const unpromoted = expansion.unpromotedDiscoveredWork || [];
+      return {
+        discoveredWorkNodes: denominator.discoveredWorkNodes,
+        promoted: denominator.promoted,
+        unpromoted: denominator.unpromoted,
+        liveBoardTasks: denominator.liveBoardTasks,
+        ghostTaskIds: denominator.ghostTaskIds,
+        laneReports: denominator.laneReports,
+        promotionsByToken: denominator.promotionsByToken,
+        promotionsByTextSignal: denominator.promotionsByTextSignal,
+        promotionTokensRead: denominator.promotionTokensRead,
+        promotionTokensUnresolved: denominator.promotionTokensUnresolved,
+        promotedNodes: promoted.map((entry) => entry.node),
+        promotedTo: promoted.map((entry) => entry.promotedTo),
+        promotionRoute: promoted.length > 0 ? promoted[0].promotionRoute : null,
+        unpromotedNodes: unpromoted.map((entry) => entry.node),
+      };
+    }),
+];
+
+export const CHECKS = [...corpusChecks, ...boardChecks, ...cycleChecks, ...hermeticChecks, ...conventionsChecks];
 
 // The known-defect registry.
 //
@@ -381,41 +506,68 @@ export const CHECKS = [...corpusChecks, ...boardChecks, ...cycleChecks, ...herme
 // the observed value, the cause (file:line) and the fix. A registered check
 // whose observed value equals the expected value means the plugin was fixed:
 // the run then exits 2, because the registry has to be updated.
-export const KNOWN_DEFECTS = [
+// The re-baseline.
+//
+// Seven registered defects turned green because the answers lane landed their
+// fixes. The bed's baseline moved AFTER the fixes, never before: each entry
+// names the defect, the fix that landed (file and symbol), the date the fix
+// landed, the date the baseline moved, and the fact that the baseline follows
+// the fix. The entries live here, not in KNOWN_DEFECTS: a defect that is fixed
+// is not a known defect any more.
+export const REBASELINED_DEFECTS = [
   {
     kd: 'KD-01',
-    finding: '-',
     checks: ['B-01'],
-    cause: 'tools/task-graph/ops.mjs:833-854 (boardPresent = boardTasks.length > 0)',
-    fix: 'board presence must be decided by `board !== null`, not by the number of tasks: a board that is present but empty is a quiet board, not a degraded one.',
+    finding: '-',
+    defect: 'a board that is present but empty was reported as a degraded board, because board presence was decided by the number of tasks the board carried',
+    fix: 'tools/task-graph/ops.mjs — the board-availability computation (boardPresent) now asks whether a board was supplied, not how many tasks it carries',
+    fixState: 'in the working tree, uncommitted',
+    fixLandedOn: '2026-12-06',
+    reBaselinedOn: '2026-12-06',
+    reBaselineFollowsTheFix: true,
   },
   {
     kd: 'KD-02',
-    finding: '-',
     checks: ['B-05'],
-    cause: 'tools/task-graph/derive.mjs:207 (path:[k,...sub.path] drops the leaf) with the non-stack-aware memo at derive.mjs:202 and :209',
-    fix: 'the longest-chain walk must keep the leaf node of the chain, and the memo must be stack-aware so a chain cannot be truncated by a shared suffix.',
+    finding: '-',
+    defect: 'the longest chain dropped its leaf, so a chain of three tasks was reported as a chain of two',
+    fix: 'tools/task-graph/derive.mjs — the longest-chain walk (the path builder and its memo) keeps the leaf node of the chain and is stack-aware',
+    fixState: 'in the working tree, uncommitted',
+    fixLandedOn: '2026-12-06',
+    reBaselinedOn: '2026-12-06',
+    reBaselineFollowsTheFix: true,
   },
+  {
+    kd: 'KD-04',
+    checks: ['B-02'],
+    finding: '-',
+    defect: 'an absent board and a board that is present but empty were indistinguishable, because inputs.board was always an object',
+    fix: 'tools/task-graph/derive.mjs and the envelope builder in tools/task-graph/ops.mjs — inputs.board is null when no board was supplied',
+    fixState: 'in the working tree, uncommitted',
+    fixLandedOn: '2026-12-06',
+    reBaselinedOn: '2026-12-06',
+    reBaselineFollowsTheFix: true,
+  },
+  {
+    kd: 'KD-05',
+    checks: ['S-01', 'S-02', 'S-03', 'S-04'],
+    finding: 'F4',
+    defect: 'the cycle was never detected: cycleDetected and the note were literals, the chain walk truncated the back-edge, and the downstream walk had no visited-set guard',
+    fix: 'tools/task-graph/ops.mjs — the cycle is computed from the edge set (cycleDetected) and the note is derived from it; tools/task-graph/derive.mjs — the chain walk refuses to truncate the back-edge; the downstream walk in tools/task-graph/ops.mjs carries a visited-set guard',
+    fixState: 'in the working tree, uncommitted',
+    fixLandedOn: '2026-12-06',
+    reBaselinedOn: '2026-12-06',
+    reBaselineFollowsTheFix: true,
+  },
+];
+
+export const KNOWN_DEFECTS = [
   {
     kd: 'KD-03',
     finding: 'F2',
     checks: ['B-07'],
     cause: 'tools/task-graph/build.mjs:24,30-33 (the board is read as a snapshot and the provenance is not carried into the answer)',
     fix: 'the board snapshot must carry the file it was read from into inputs.board, and the sourceReason must not call a file-backed board a live board.',
-  },
-  {
-    kd: 'KD-04',
-    finding: '-',
-    checks: ['B-02'],
-    cause: 'tools/task-graph/derive.mjs:92-101 and the envelope builder in tools/task-graph/ops.mjs (inputs.board is always an object)',
-    fix: 'inputs.board must be null when no board was supplied, so an absent board and a board that is present but empty are distinguishable in the answer.',
-  },
-  {
-    kd: 'KD-05',
-    finding: 'F4',
-    checks: ['S-01', 'S-02', 'S-03', 'S-04'],
-    cause: 'tools/task-graph/ops.mjs:622-623 (cycleDetected and the note are literals), tools/task-graph/derive.mjs:205 (the DFS truncates the back-edge) and tools/task-graph/ops.mjs:560-572 (the downstream walk has no visited-set guard)',
-    fix: 'compute the cycle from the edge set, name its members, refuse to report a chain for a cyclic graph, and guard the downstream walk against its own node.',
   },
   {
     kd: 'KD-06',

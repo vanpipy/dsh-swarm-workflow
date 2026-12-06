@@ -142,3 +142,49 @@ The design that implements this set is `docs/validation/graph-lab/test-plan.md`.
     source: docs/validation/craft-lab/acceptance.md — "The comparison is between two
             briefs, not two environments" — and docs/validation/mixed-lab/acceptance.md,
             the repo's own convention of stating the boundary
+
+## R-11 — The conventions of a real swarm are exercised by their own corpus
+
+    requirement: The bed contains a second corpus that exercises the conventions the frozen
+                 corpus cannot reach — a requirement block that carries its own written id, a
+                 board whose tasks carry dependency edges and covers: mentions, and a
+                 discovery that is promoted rather than left unpromoted — and asserts each of
+                 them with an exact value, in the same value-exact style as every other check.
+    check: the conventions corpus is present and is asserted: the written ids are counted and
+           the derived ids are not, the covers edges and the dependency edges are counted with
+           their exact values, and the promotion is asserted as promoted *and* linked to the
+           task that promoted it; each of the three checks has a mutation that turns it red.
+    source: the contract's rules about written ids, covers edges and promotion
+            (.swarm/designs/swarm-graph-tool-contract.md) — and the frozen corpus itself,
+            which cannot demonstrate them: its blocks carry no written id, its board carries
+            no dependency edges, and none of its discoveries is promoted
+
+## The re-baseline of 2026-12-06 — the baseline moved after the fix, never before
+
+Four of the defects this requirement set registered — **KD-01** (B-01), **KD-02** (B-05),
+**KD-04** (B-02) and **KD-05** (S-01…S-04) — were fixed on 2026-12-06 and left the defect
+register on the same day, **after** the fix. The order is enforced, not asserted: a
+registered defect that turns green while it is still registered makes the bed exit 2
+("a registered known defect turned green: … update the registry"), so the registry was moved
+only once the fix was in the tree.
+
+| id | checks | the rule that was wrong | the fix that landed (file + symbol) | fix landed | re-baselined |
+|---|---|---|---|---|---|
+| KD-01 | B-01 | board availability was decided by the task count (`tools/task-graph/ops.mjs`, `boardPresent = boardTasks.length > 0`) | `tools/task-graph/ops.mjs` — `boardPresent` now means `board !== null` | 2026-12-06 | 2026-12-06 (after the fix) |
+| KD-02 | B-05 | the longest chain dropped its leaf (`tools/task-graph/derive.mjs`, `path:[k,...sub.path]`, with a memo that was not stack-aware) | `tools/task-graph/derive.mjs` — the chain walk and its stack-aware memo | 2026-12-06 | 2026-12-06 (after the fix) |
+| KD-04 | B-02 | an absent board and an empty board were indistinguishable (`tools/task-graph/derive.mjs` and the envelope builder in `tools/task-graph/ops.mjs`) | `tools/task-graph/derive.mjs` + the envelope builder in `tools/task-graph/ops.mjs` — `inputs.board` is `null` when no board was supplied | 2026-12-06 | 2026-12-06 (after the fix) |
+| KD-05 | S-01…S-04 | `cycleDetected` and the note were literals, the chain walk truncated the back-edge, and the downstream walk had no visited set (`tools/task-graph/ops.mjs`, `tools/task-graph/derive.mjs`) | `tools/task-graph/ops.mjs` — `cycleDetected`, the note, the downstream walk's visited set; `tools/task-graph/derive.mjs` — the chain walk | 2026-12-06 | 2026-12-06 (after the fix) |
+
+The three defects that stay registered stay red: **KD-03** (B-07), **KD-06** (H-04, H-05) and
+the one matrix-level entry that stays open, **KD-07** (M-04 → G-13). The same record is in the
+bed's own registry (`REBASELINED_DEFECTS` in `docs/validation/graph-lab/tools/checks.mjs`), in the
+test plan §9.1 and in `acceptance.md` §4.1.
+
+Two matrix-level defects were **retired** on 2026-12-06; their entries stay in the bed's own
+registry (`MATRIX_DEFECTS_RETIRED` in `docs/validation/graph-lab/tools/mutations.mjs`), so the
+retirement is visible in every run:
+
+| id | pair | the cause registered then | how it was repaired |
+|---|---|---|---|
+| KD-09 | M-07 → G-05 | **that cause was false**: `id:` IS part of the requirement format and the reader honours it — the conventions corpus's F-01 reads four written `id:` lines, and the frozen corpus's 14 ids live in their headings, which the reader counts as written ids too. What was true is narrower: M-07's added `id:` line repeated the id the block already carried from its heading, so no id value changed and `writtenIds`/`derivedIds` stayed 14/0 — a no-op for the observation, not a parser gap | M-07 was re-targeted: it now strips the id token from one block heading, so that block falls back to a derived positional id — `writtenIds` 14 → 13, `derivedIds` 0 → 1. The pair discriminates |
+| KD-10 | M-11 → S-01, S-04 | the plugin hard-coded `cycleDetected = false` and the note (`tools/task-graph/ops.mjs:622-623`), so breaking the cycle moved neither observation | the answers lane computed the cycle from the edge set; M-11 breaks both `source:` pointers of the cyclic fixture, so both observations move |
