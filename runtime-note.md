@@ -3,8 +3,7 @@ This file is the boundary. Everything else in this bundle is the user's own
 words, adapted to the host this plugin runs on; everything in this file is
 written for that host. The plugin prepends the parts of this file that match the
 audience it is assembling a prompt for, and it never rewrites the shipped text
-at composition time. The adapted passages are recorded in
-docs/host-adaptation.md.
+at composition time. The adapted passages are mapped in the surface map below.
 -->
 
 <!-- swarm:note coordinator worker skill -->
@@ -19,10 +18,10 @@ composes a view of them.
 
 Everything that depends on the runtime lives here. The shipped text names the
 surfaces of the host it ships on, so the adaptation to this host is already in
-it; the surface map below records what that adaptation replaced, and
-`docs/host-adaptation.md` records every adapted passage. Where a Jcode surface
-has no counterpart here, the rule it carried still holds and the substitute is
-named. Everywhere else the shipped text stays authoritative.
+it; the surface map below records what that adaptation replaced, and every
+adapted passage is one of its rows. Where a Jcode surface has no counterpart
+here, the rule it carried still holds and the substitute is named. Everywhere
+else the shipped text stays authoritative.
 
 <!-- swarm:note coordinator worker skill -->
 ## Host identity
@@ -310,7 +309,8 @@ task on the shared board; it is the only thing you act on.
 
 This Skill is the user's own text, adapted to this host: where the canonical
 text named a Jcode surface or a Jcode carrier, it names this host's. Every
-adapted section is listed in `docs/host-adaptation.md`.
+adapted section is a row of the surface map in the note the Coordinator
+carries.
 
 <!-- swarm:note worker skill -->
 ## The names in the skill that are runtime names

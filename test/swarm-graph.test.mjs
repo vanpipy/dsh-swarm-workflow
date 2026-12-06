@@ -273,7 +273,7 @@ if (taskGraph !== null) {
   // somewhere in the answer: every check below names the field it reads and
   // compares the value in that field. A substring search over the whole
   // answer passes when the answer merely MENTIONS the id in some other place
-  // (finding F3 in docs/validation/graph-lab/expectation-vs-defects.md).
+  // (finding F3, from the graph-lab notes that were removed with the docs tree).
   const idList = (entries) => (Array.isArray(entries) ? entries.map((entry) => entry?.id) : null)
   const taskIdList = (entries) => (Array.isArray(entries) ? entries.map((entry) => entry?.task) : null)
 

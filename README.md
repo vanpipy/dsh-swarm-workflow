@@ -10,10 +10,8 @@ methods (Developer, Tester, Reviewer) the swarm runs on.
 The bundle ships the user's own text, carried from the canonical source, and
 keeps every host-specific fact in one separate file. The three shipped policy
 files are the user's text with this host's surfaces substituted for the
-canonical runtime's; every such passage is listed, with its reason, in
-[`docs/host-adaptation.md`](docs/host-adaptation.md) and
-[`docs/host-adaptation.json`](docs/host-adaptation.json). A passage the record
-does not list is identical to the canonical, character for character, and the
+canonical runtime's; every such passage is a row of the surface map in
+[`runtime-note.md`](runtime-note.md), with the host surface it names. The
 plugin composes a view of the shipped text at runtime instead of rewriting it.
 
 | File | Owner | What it is |
@@ -136,8 +134,8 @@ node tools/task-graph/build.mjs
 The graph's vocabulary and the rules that derive it — every node type, every
 edge type, the rule behind each edge, the five questions, the id conventions
 and which of them the current reader honours, and what under `.swarm/graph/`
-is a cache — are written down in `docs/graph-capability/README.md`, with the
-`file:line` that implements each name.
+is a cache — are written down in [`GRAPH-CAPABILITY.md`](GRAPH-CAPABILITY.md),
+with the `file:line` that implements each name.
 
 ## How a prompt is composed
 
@@ -285,21 +283,18 @@ so the Coordinator reviews its own diff and states what it verified, or spends
 a Reviewer lane — one verification run at acceptance, and a second one is the
 user's to start.
 
-## The validation record
+## What this bundle has been run against
 
-This bundle has been run against three test beds: `swarm-lab`, which asked
-whether the workflow, the host surfaces and code quality hold when a swarm runs
-the work; `craft-lab`, which asked whether a lane that loads the craft guidance
-produces a different artefact from a lane that does not; and `mixed-lab`, which
-asked whether the workflow holds when the same contract is implemented across
-five languages. Their requirement sets, decisions, lane reports and acceptance
-reports are in [`docs/validation/`](docs/validation/README.md).
-
-The acceptance reports there carry their own boundary sections: what was
-demonstrated, and what this host could not verify. Two findings from them are
-worth reading before quoting any number — the craft comparison is between two
-briefs and not two environments, and one material cross-language divergence
-(Go accepts an unknown record key) is left open on purpose.
+This bundle has been run against three test beds: one that asked whether the
+workflow, the host surfaces and code quality hold when a swarm runs the work;
+one that asked whether a lane that loads the craft guidance produces a
+different artefact from a lane that does not; and one that asked whether the
+workflow holds when the same contract is implemented across five languages.
+Their requirement sets and findings live in this repository's `.swarm/` corpus
+(`.swarm/requirements/` and `.swarm/reports/`). Two findings are worth
+reading before quoting any number — the craft comparison is between two briefs
+and not two environments, and one material cross-language divergence (Go
+accepts an unknown record key) is left open on purpose.
 
 ## Install
 
@@ -411,10 +406,10 @@ not the install route.
 
 ```
 index.js                      the plugin: prompt section, skill, tools, /swarm command
-prompt-overlay.md             the global execution policy (the user's text, adapted to this host — see docs/host-adaptation.md)
-swarm-prompt.md               the delegation briefing (the user's text, adapted to this host — see docs/host-adaptation.md)
-runtime-note.md               the host note: the host facts this plugin wrote
-skills/swarm-engineering/swarm-engineering.md  the role methods (the user's text, adapted to this host — see docs/host-adaptation.md)
+prompt-overlay.md             the global execution policy (the user's text, adapted to this host — see runtime-note.md)
+swarm-prompt.md               the delegation briefing (the user's text, adapted to this host — see runtime-note.md)
+runtime-note.md               the host note: the host facts this plugin wrote, and the surface map of every adaptation
+skills/swarm-engineering/swarm-engineering.md  the role methods (the user's text, adapted to this host — see runtime-note.md)
 skills/swarm-engineering/shared.md   the shared craft every lane uses (the plugin's prose)
 skills/swarm-engineering/developer.md  the developer's craft (the plugin's prose)
 skills/swarm-engineering/tester.md   the tester's craft (the plugin's prose)
@@ -425,11 +420,8 @@ client.js, locale/, icon.svg  the Web-GUI side (the card renders the English lit
 package.json                   the manifest: the name, the version, and the `files` allowlist that decides what ships
 README.md                     this file: what the bundle does, how it is installed, and how it is checked
 test/                         the suite that travels with the bundle
-tools/                         the drift guard: the section-by-section checker and its Node wrapper
 tools/task-graph/             the task-graph derivation the `swarm_graph` tool runs: `derive.mjs` reads the artefacts, `ops.mjs` answers the five questions, `index.mjs` is the entry point, `cli.mjs` and `build.mjs` are the command line
-docs/host-adaptation.md       the record of every passage of the shipped text adapted to this host, with its reason
-docs/host-adaptation.json     the same record, machine-readable: the sections, both hashes and the reason
-docs/validation/              the validation record: the three test beds' evidence (it ships with the package, like the rest of docs/)
+GRAPH-CAPABILITY.md           the task graph written down: every node and edge type, the rule behind each edge, the five questions, the id conventions, and what is a cache
 ```
 
 ## Tests
@@ -440,7 +432,7 @@ npm test
 
 The runner starts every suite in its own process and exits non-zero when one
 fails, and its last line names how many suites ran and how many checks they
-made (`ALL SUITES PASSED (12 suites, N checks)`). The suites under `test/` cover
+made (`ALL SUITES PASSED (11 suites, N checks)`). The suites under `test/` cover
 the prompt composition and gating (`render-prompt.test.mjs`), the primitives
 against stub host services (`swarm-tools.test.mjs`), the derived task graph and
 its own tool (`swarm-graph.test.mjs`), the parsing and
@@ -452,16 +444,15 @@ the craft wiring — that the note names the craft files, that each path is
 resolved where the bundle lives, that each craft file is registered as a skill
 of its own, and that a CRLF checkout still composes (`method.test.mjs`), and
 the encoding of the shipped text — that every text file is valid UTF-8 and that
-no replacement character or mojibake signature survived outside the historical
-quotes under `docs/validation/` (`encoding.test.mjs`), the live capability block
+no replacement character, byte order mark or mojibake signature survived in any
+file the scan reaches (`encoding.test.mjs`), the live capability block
 — that every surface the note names is probed, reported present or named absent
 (`capability-probe.test.mjs`), the client half — that it registers the board as
 a tool view keyed by the plugin's own wire tool name and that the dock entry
 carries a label (`client-registration.test.mjs`), and the host's own tool
 inventory — that the note names every model-facing tool the host ships, or
-lists the ones it does not with a reason (`host-surface.test.mjs`). The twelfth
-step is the policy self-check, which compares the bundle against its own record
-and needs no canonical repository. The method suite also reads the craft files
+lists the ones it does not with a reason (`host-surface.test.mjs`). The method
+suite also reads the craft files
 themselves: it asserts that each of the nine still carries the sections its
 design names — the three checks and the twelve shared pieces in the shared
 craft, and the nineteen numbered sections each language file carries, which are
@@ -473,34 +464,11 @@ when this machine has one, and against a local model of the host's service
 semantics (`test/lib/cordis-model.mjs`) when it does not — so the suite runs on
 a machine with no DSH host at all.
 
-The method suite also checks the README against the bundle's own record: that
-the README claims no unmodified shipping of text the record says was adapted,
-that it describes the drift guard as the section-by-section comparison the
-guard performs, that the craft index names every section of the craft files it
-lists, and that the number of test beds it names is the number the validation
-record names. The checks read the claims themselves, not a copy of the
+The method suite also checks the README against the bundle itself: that the
+README claims no unmodified shipping of the shipped text, that it names the
+map where the adaptation is recorded, and that the suite count it states is the
+count the runner runs. The checks read the claims themselves, not a copy of the
 wording, so a legitimate rewording does not break them.
-
-The shipped text is carried from a canonical source that lives in another
-repository, so that pair needs its own gate. The guard is
-`tools/check-policy-sync.ps1`, and it compares the three shipped policy files
-**section by section** against the canonical, using the record in
-`docs/host-adaptation.json`. A section nobody adapted must be identical to the
-canonical, character for character; an adapted section must be listed with
-both hashes and a reason. An unrecorded difference, an out-of-date hash, an
-entry with no reason and a record that lists a section which no longer differs
-all fail; a heading that was renamed is recorded with its canonical wording in
-`canonicalHeading`, so a deliberate rename is an adaptation and not a failure.
-The canonical side is read at the revision the record pins, and the canonical's
-working tree is reported next to it, so a canonical that has moved is its own
-failure instead of a quiet change to the comparison. The nine craft files are
-compared through the documented port transform and reported separately from the
-policy files. Run it with `npm run check:policy` (the bundle against the
-canonical) or `node tools/check-policy.mjs --self` (the bundle half only, which
-needs no canonical repository); the command exits 0 when every comparison it
-made agreed, 1 when something drifted, failed, or a comparison could not be
-made at all, and 2 when the guard could not run — an argument it does not know,
-no PowerShell to run it with, or no bundle tree to compare.
 
 ## Notes
 
@@ -512,11 +480,10 @@ no PowerShell to run it with, or no bundle tree to compare.
   (the `worktrees` bundle). Where it is absent, the prompt says so.
 * The execution policy, the delegation briefing and the skill text are the
   user's own text, carried from the canonical and adapted to this host where
-  the canonical named a surface this host does not have. Every adaptation is
-  listed, with its reason, in [`docs/host-adaptation.md`](docs/host-adaptation.md);
-  every other passage is identical to the canonical, character for character.
-  Every host-specific fact lives in `runtime-note.md`, and the plugin composes
-  a view of the shipped text instead of editing it.
+  the canonical named a surface this host does not have. Every adaptation is a
+  row of the surface map in [`runtime-note.md`](runtime-note.md), with the host
+  surface it replaces. Every host-specific fact lives in that same file, and
+  the plugin composes a view of the shipped text instead of editing it.
 * The files under `skills/swarm-engineering/` are plugin prose as well: the
   craft guidance, kept in their own directory under the skill they belong to so
   it can grow without touching the note or the user's text. The note names

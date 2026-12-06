@@ -92,7 +92,7 @@ artefact and line it was read from.
 Declared as `OP_NAMES` at `tools/task-graph/ops.mjs:28`, answered by
 `runOp()` (`ops.mjs:973`); the tool description states them at
 `index.js:1618-1619`, and this bundle's own README states them at
-`README.md:94-100`.
+`README.md:92-98`.
 
 | operation | the question | the denominator it reports | implemented at |
 | --- | --- | --- | --- |
@@ -369,5 +369,5 @@ start-up (§9). Each answer carries `vocabulary` (§6), `inputs.graph` (the node
 and edge counts, §2 and §3) and `inputs.board` (§8), so the vocabulary this
 document states can be read back out of any answer.
 
-The document's own claims about the graph's shape are checked by the test bed:
-`node docs/validation/graph-lab/tools/run.mjs`.
+The document's own claims about the graph's shape are checked by the shipped
+suite: `node test/run.mjs` (the graph suite is `test/swarm-graph.test.mjs`).

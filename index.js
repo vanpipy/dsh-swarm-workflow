@@ -18,8 +18,8 @@
  * not need, drops the lines that name a surface this session does not have, and
  * labels the skill's section headings with the document they belong to. The
  * text names the surfaces of the host it ships on, so those three files differ
- * from the upstream canonical by design: every adapted passage is recorded in
- * `docs/host-adaptation.md` and guarded by the cross-repo checker.
+ * from the upstream canonical by design: every adapted passage is mapped in the
+ * surface map of `runtime-note.md`.
  *
  * Two properties make the workflow track the host instead of a snapshot:
  * every file is re-read when it changes on disk, and the host facts are

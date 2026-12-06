@@ -19,12 +19,6 @@
 // executed. A run that skipped an arm says so in that line, and that line
 // does not read "ALL SUITES PASSED": a run that skipped an arm never reads as
 // a run that verified it.
-//
-// The policy self-check runs with them: the adaptation record
-// (docs/host-adaptation.json) must still describe the bundle's own policy
-// text.  It needs no canonical repository, so it runs in every checkout. It
-// prints its own counters, and the runner does not read them: the guard is
-// owned by another lane, and the runner must not depend on what it prints.
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
@@ -79,23 +73,11 @@ for (const suite of suites) {
   }
 }
 
-console.log('\n=== policy self-check ===')
-const policy = spawnSync(
-  process.execPath,
-  [join(here, '..', 'tools', 'check-policy.mjs'), '--self'],
-  { stdio: 'inherit' },
-)
-const policyStatus = policy.status === null ? 1 : policy.status
-if (policyStatus !== 0) {
-  failed += 1
-  console.log(`SUITE FAILED: policy self-check (exit ${policyStatus})`)
-}
-
 console.log('\n=== the size of this run ===')
 for (const entry of perSuite) console.log(`  ${entry.suite.padEnd(24)} ${entry.count} checks`)
-console.log(`  ${perSuite.length} test suites, ${checks} checks executed (the policy self-check is step ${suites.length + 1} of ${suites.length + 1} and prints its own counters)`)
+console.log(`  ${perSuite.length} test suites, ${checks} checks executed`)
 
-const total = suites.length + 1
+const total = suites.length
 if (failed > 0) {
   console.log(`\n${failed} of ${total} SUITE(S) FAILED (${checks} checks executed)`)
 } else if (skippedArms.length > 0) {

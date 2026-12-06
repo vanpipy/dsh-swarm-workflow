@@ -146,6 +146,12 @@ falsified by any corpus mutation (the downstream walk's visited-set guard keeps 
 downstream list). Two matrix-level defects were retired in the visible way — KD-10, then KD-09, whose
 registered cause was found FALSE and corrected in every document that repeated it.
 
+Addendum (2026-12-06, after the measurement): the proof bed and its whole tree were removed with the `docs/`
+tree by the user's order, so the bed's own documents no longer exist on disk. The measurements above stand as the
+record of what the bed proved on 2026-12-06; the bed's documents are recoverable at commit `60d0fe8`, and
+`.swarm/decisions/2026-12-06-docs-tree-removal.md` records what the removal costs. The surviving proof is
+`test/swarm-graph.test.mjs`: the shipped suite asserts the answers' VALUES, so an empty answer fails it.
+
 The work is delivered in two lanes, and the order between them is part of the requirement rather than a
 preference: the answers must be TRUE before the bed is re-baselined over them.
 
@@ -171,17 +177,20 @@ preference: the answers must be TRUE before the bed is re-baselined over them.
    (.swarm/graph/board-snapshot.json) carries 1 blocked_by edge(s) across 2 tasks" — and a board that is not a
    cache is named as what it is. The five result-key sets did not change: the new fields live inside the keys
    that already existed, so the reporter's contract is unchanged.
-2. **The proof** (`docs/validation/graph-lab/`, `test/swarm-graph.test.mjs`): the bed's fixture adopts the
-   conventions (a requirement set with written ids, a board with dependency edges and covers tokens, one
-   promoted discovery); every check that the answers fixed in (1) now owns has a failure proof; the checks that
-   were registered known defects and are now green are re-baselined — deliberately and visibly, because the
-   bed's exit contract answers 2 when a registered defect turns green, and that answer IS the event. The shipped
-   suite's five-question assertions assert VALUES, not substrings, so an empty answer fails them.
+2. **The proof** (the bed under `docs/validation/graph-lab/`, removed 2026-12-06 — see the addendum below — and
+   `test/swarm-graph.test.mjs`): the bed's fixture adopts the conventions (a requirement set with written ids, a
+   board with dependency edges and covers tokens, one promoted discovery); every check that the answers fixed in
+   (1) now owns has a failure proof; the checks that were registered known defects and are now green are
+   re-baselined — deliberately and visibly, because the bed's exit contract answers 2 when a registered defect
+   turns green, and that answer IS the event. The shipped suite's five-question assertions assert VALUES, not
+   substrings, so an empty answer fails them.
 
-source: `docs/validation/graph-lab/expectation-vs-defects.md` (the defect register); `docs/validation/graph-lab/
-requirements.md`; `tools/task-graph/ops.mjs:622-623` (cycle detection), `:544-546`, `:560-572`, `:582-585` (the
-chain and the downstream), `:837` (the empty board), `tools/task-graph/build.mjs:24,30-33` (the board's
-provenance); `test/swarm-graph.test.mjs:274-291` (the substring assertions).
+source: the defect register and the requirement set the removed proof bed carried are recoverable at commit
+`60d0fe8` (`git show 60d0fe8:docs/validation/graph-lab/expectation-vs-defects.md`,
+`git show 60d0fe8:docs/validation/graph-lab/requirements.md`); `tools/task-graph/ops.mjs:622-623` (cycle
+detection), `:544-546`, `:560-572`, `:582-585` (the chain and the downstream), `:837` (the empty board),
+`tools/task-graph/build.mjs:24,30-33` (the board's provenance); `test/swarm-graph.test.mjs:274-291` (the
+substring assertions); `.swarm/decisions/2026-12-06-docs-tree-removal.md` (the removal).
 
 ---
 

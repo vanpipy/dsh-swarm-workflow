@@ -614,18 +614,19 @@ check('inventory: the dated tester report declares what superseded it', () =>
   reportHead.includes('nine craft files') && reportHead.includes('ten skills'))
 
 // --- 7. the README tells the truth --------------------------------------------
-// The bundle keeps a record of what it changed for this host
-// (docs/host-adaptation.md). A README sentence that claims more than that
-// record supports sends a reader to a promise the bundle does not keep, so
-// the claims are checked against the record and against the craft files.
+// The bundle adapts the shipped text to this host, and the map of every
+// adaptation is the surface map in runtime-note.md. A README sentence that
+// claims more than that map supports sends a reader to a promise the bundle
+// does not keep, so the claims are checked against the map and against the
+// craft files.
 // The checks read the claims, not a copy of the wording: a check that
 // hard-codes the corrected sentence breaks the next time the sentence is
 // legitimately reworded.
-const ADAPTATION_RECORD = 'docs/host-adaptation.md'
+const ADAPTATION_MAP = 'runtime-note.md'
 const readmeParagraphs = readme.split(/\r?\n\s*\r?\n/)
 
-// The shipped text is adapted to this host, and the record says where. A claim
-// of unmodified shipping is true only when the paragraph names the record.
+// The shipped text is adapted to this host, and the map says where. A claim
+// of unmodified shipping is true only when the paragraph names the map.
 const UNADAPTED_SHIPPING_CLAIM = [
   /\bbyte[\s-]for[\s-]byte\b/i,
   /\bshipped\s+verbatim\b/i,
@@ -636,58 +637,14 @@ const UNADAPTED_SHIPPING_CLAIM = [
 check('inventory: the README claims no unmodified shipping of the shipped text', () => {
   const claimed = readmeParagraphs.filter((paragraph) =>
     UNADAPTED_SHIPPING_CLAIM.some((claim) => claim.test(paragraph)))
-  const unguarded = claimed.filter((paragraph) => !paragraph.includes(ADAPTATION_RECORD))
+  const unguarded = claimed.filter((paragraph) => !paragraph.includes(ADAPTATION_MAP))
   if (unguarded.length > 0) {
-    throw new Error(`${unguarded.length} paragraph(s) claim unmodified shipping without naming ${ADAPTATION_RECORD}`)
+    throw new Error(`${unguarded.length} paragraph(s) claim unmodified shipping without naming ${ADAPTATION_MAP}`)
   }
   return true
 })
-check('inventory: the README names the adaptation record', () =>
-  readme.includes(ADAPTATION_RECORD))
-
-// The guard compares the shipped policy files section by section against the
-// hashes the record holds. The README must describe that comparison and must
-// not describe a whole-file byte comparison.
-const GUARD_PARAGRAPH = /check-policy-sync|policy files?/i
-check('inventory: the README describes the drift guard as a section-by-section comparison', () => {
-  const paragraphs = readmeParagraphs.filter((paragraph) => GUARD_PARAGRAPH.test(paragraph))
-  if (paragraphs.length === 0) throw new Error('the README no longer describes the drift guard')
-  const guard = paragraphs.join('\n')
-  if (!/\bsections?\b/i.test(guard)) throw new Error('the guard description names no section')
-  if (!/\bhash(es|ed)?\b/i.test(guard)) throw new Error('the guard description names no recorded hash')
-  if (/\bbyte[\s-]for[\s-]byte\b/i.test(guard)) {
-    throw new Error('the guard description claims a whole-file byte comparison')
-  }
-  return true
-})
-
-// The number of test beds the README states is the number the validation
-// record names, and the README names each of them.
-const VALIDATION_BEDS = ['swarm-lab', 'craft-lab', 'mixed-lab']
-const validation = readFileSync(fileURLToPath(new URL('../docs/validation/README.md', import.meta.url)), 'utf8')
-const recordBeds = VALIDATION_BEDS.filter((bed) => validation.includes(bed))
-check('inventory: the README names every test bed the validation record names', () => {
-  if (recordBeds.length !== VALIDATION_BEDS.length) {
-    throw new Error(`the validation record names ${recordBeds.length} of ${VALIDATION_BEDS.length} beds`)
-  }
-  const missing = recordBeds.filter((bed) => !readme.includes(bed))
-  if (missing.length > 0) throw new Error(`the README does not name ${missing.join(', ')}`)
-  return true
-})
-const BED_COUNT_WORDS = {
-  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
-}
-check('inventory: the README states the number of test beds the validation record names', () => {
-  const stated = [...readme.matchAll(/(\w+)\s+test beds/g)]
-    .map((match) => BED_COUNT_WORDS[match[1].toLowerCase()])
-    .filter((count) => count !== undefined)
-  if (stated.length === 0) throw new Error('the README states no number of test beds')
-  const wrong = stated.filter((count) => count !== recordBeds.length)
-  if (wrong.length > 0) {
-    throw new Error(`the README states ${wrong.join(' and ')} test beds; the record names ${recordBeds.length}`)
-  }
-  return true
-})
+check('inventory: the README names the map where the adaptation is recorded', () =>
+  readme.includes(ADAPTATION_MAP))
 
 // The README states how many suites the runner runs. The runner knows, so the
 // number is read from the runner and compared with the README's own claim: a
@@ -696,31 +653,15 @@ check('inventory: the README states the number of test beds the validation recor
 const runnerSource = readFileSync(fileURLToPath(new URL('../test/run.mjs', import.meta.url)), 'utf8')
 const suiteList = runnerSource.match(/const suites = \[([\s\S]*?)\]/)
 const runnerSuites = suiteList === null ? 0 : (suiteList[1].match(/\.test\.mjs/g) ?? []).length
-// The policy self-check is the step after the test suites, so it counts too.
-const expectedSuites = runnerSuites + 1
-const STEP_ORDINALS = {
-  first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7,
-  eighth: 8, ninth: 9, tenth: 10, eleventh: 11, twelfth: 12,
-}
+const expectedSuites = runnerSuites
 check('inventory: the README states the number of suites the runner runs', () => {
   const stated = [...readme.matchAll(/\((\d+)\s+suites?/g)].map((match) => Number(match[1]))
   if (stated.length === 0) throw new Error('the README states no suite count')
   const wrong = stated.filter((count) => count !== expectedSuites)
   if (wrong.length > 0) {
     throw new Error(
-      `the README states ${wrong.join(' and ')} suites; the runner runs ${expectedSuites} `
-      + `(${runnerSuites} test suites and the policy self-check)`,
+      `the README states ${wrong.join(' and ')} suites; the runner runs ${expectedSuites}`,
     )
-  }
-  return true
-})
-check('inventory: the README calls the policy self-check the last step of the runner', () => {
-  const ordinal = /The\s+(\w+)\s+step\s+is\s+the\s+policy\s+self-check/.exec(readme)
-  if (ordinal === null) throw new Error('the README does not call the policy self-check the last step')
-  const number = STEP_ORDINALS[ordinal[1].toLowerCase()]
-  if (number === undefined) throw new Error(`the README calls the last step "${ordinal[1]}", which names no number`)
-  if (number !== expectedSuites) {
-    throw new Error(`the README calls the policy self-check step ${number}; it is step ${expectedSuites}`)
   }
   return true
 })
@@ -923,20 +864,22 @@ check('inventory: the exemption list names every delegation surface the briefing
 })
 
 // --- 10. the package ships what an install needs -------------------------------
-// F-28: an install has to carry the adaptation record and the drift guard, so
-// the record that says what was adapted and the checker that keeps it honest
-// travel with the bundle.  `npm pack` is not on every host, so the check reads
-// the manifest itself: the `files` array has to name the directories that
-// carry them, and the files they carry have to exist on disk.  A directory
-// entry ships what is under it, which is how npm packs it.
+// An install has to carry the files the plugin reads at runtime, so the
+// manifest's `files` array has to name them and the files it names have to
+// exist on disk.  `npm pack` is not on every host, so the check reads the
+// manifest itself.  A directory entry ships what is under it, which is how npm
+// packs it.
 const packageJson = JSON.parse(
   readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8'),
 )
 const packagedFiles = Array.isArray(packageJson.files) ? packageJson.files : []
 const PACKAGED_PATHS = [
-  'docs/host-adaptation.md',
-  'docs/host-adaptation.json',
-  'tools/check-policy-sync.ps1',
+  'index.js',
+  'prompt-overlay.md',
+  'runtime-note.md',
+  'swarm-prompt.md',
+  'skills/swarm-engineering/swarm-engineering.md',
+  'tools/task-graph/derive.mjs',
 ]
 /**
  * Whether the manifest's files array ships a path.
@@ -947,7 +890,7 @@ const PACKAGED_PATHS = [
 const ships = (files, path) =>
   files.some((entry) => entry === path || (entry.endsWith('/') && path.startsWith(entry)))
 
-check('inventory: the package ships the record and the guard', () => {
+check('inventory: the package ships the files the plugin reads at runtime', () => {
   if (packagedFiles.length === 0) throw new Error('package.json names no files')
   const missing = PACKAGED_PATHS.filter((path) => !ships(packagedFiles, path))
   if (missing.length > 0) throw new Error(`the package does not ship ${missing.join(', ')}`)

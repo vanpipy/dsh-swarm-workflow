@@ -13,14 +13,13 @@
 //
 // The policy suites compare the three policy files and the nine craft files
 // with the canonical, so damage in those files is caught. Nothing compares
-// docs/host-adaptation.md or README.md, so damage there is invisible. This
-// suite reads the bundle's text files and fails on damage.
+// GRAPH-CAPABILITY.md or README.md, so damage there is invisible. This suite
+// reads the bundle's text files and fails on damage.
 //
 // The scope is the bundle's text files, minus the three directories that hold
-// no shipped content (.git, node_modules, .swarm). U+FFFD is allowed under
-// docs/validation/, where the historical reports quote damaged text as
-// evidence. The CJK text in locale/zh.json is ordinary content: it is scanned
-// like every other file, and it is not damage.
+// no shipped content (.git, node_modules, .swarm). The CJK text in
+// locale/zh.json is ordinary content: it is scanned like every other file, and
+// it is not damage.
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join, relative, sep } from 'node:path'
@@ -31,8 +30,6 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 const TEXT_EXTENSIONS = ['.md', '.mjs', '.js', '.json', '.ps1', '.yml', '.yaml', '.txt']
 /** The directories that hold no shipped content. */
 const SKIP_DIRECTORIES = ['.git', 'node_modules', '.swarm']
-/** The directory where U+FFFD is documented evidence rather than damage. */
-const QUOTED_EVIDENCE = 'docs/validation'
 /** The replacement character a decoder leaves behind. */
 const REPLACEMENT = '\ufffd'
 /** An em dash read as CP936 and written back out as UTF-8. */
@@ -40,7 +37,7 @@ const MOJIBAKE = '\u9225'
 /** The files the scan has to reach: no other check compares them. */
 const MUST_SCAN = [
   'README.md',
-  'docs/host-adaptation.md',
+  'GRAPH-CAPABILITY.md',
   'prompt-overlay.md',
   'swarm-prompt.md',
   'runtime-note.md',
@@ -127,7 +124,7 @@ const scanned = new Set(files)
 const missing = MUST_SCAN.filter((file) => !scanned.has(file))
 const scopeProblems = []
 if (missing.length > 0) scopeProblems.push(`not scanned: ${missing.join(', ')}`)
-if (files.length <= 50) scopeProblems.push(`only ${files.length} files were scanned`)
+if (files.length <= 30) scopeProblems.push(`only ${files.length} files were scanned`)
 check(
   scopeProblems.length === 0
     ? `the scan reaches every text file of the bundle (${files.length} files), including the ones no other check compares`
@@ -145,12 +142,12 @@ check(
 
 const replaced = files.filter((file) => {
   const text = content.get(file).text
-  return text !== null && text.includes(REPLACEMENT) && !file.startsWith(`${QUOTED_EVIDENCE}/`)
+  return text !== null && text.includes(REPLACEMENT)
 })
 check(
   replaced.length === 0
-    ? `no scanned file carries the replacement character U+FFFD outside ${QUOTED_EVIDENCE}/`
-    : `no scanned file carries the replacement character U+FFFD outside ${QUOTED_EVIDENCE}/ -> ${replaced.join(', ')}`,
+    ? 'no scanned file carries the replacement character U+FFFD'
+    : `no scanned file carries the replacement character U+FFFD -> ${replaced.join(', ')}`,
   () => replaced.length === 0,
 )
 
@@ -158,12 +155,11 @@ const withBom = files.filter((file) => {
   const bytes = content.get(file).bytes
   return bytes.length >= 3
     && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf
-    && !file.startsWith(`${QUOTED_EVIDENCE}/`)
 })
 check(
   withBom.length === 0
-    ? `no scanned file carries a UTF-8 byte order mark outside ${QUOTED_EVIDENCE}/`
-    : `no scanned file carries a UTF-8 byte order mark outside ${QUOTED_EVIDENCE}/ -> ${withBom.join(', ')}`,
+    ? 'no scanned file carries a UTF-8 byte order mark'
+    : `no scanned file carries a UTF-8 byte order mark -> ${withBom.join(', ')}`,
   () => withBom.length === 0,
 )
 
@@ -178,7 +174,7 @@ check(
   () => mangled.length === 0,
 )
 
-console.log(`encoding: ${files.length} text files scanned; U+FFFD is allowed under ${QUOTED_EVIDENCE}/, where the historical reports quote damaged text as evidence`)
+console.log(`encoding: ${files.length} text files scanned`)
 console.log(`SUITE CHECKS: ${checks}`)
 console.log(failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECK(S) FAILED`)
 process.exit(failures === 0 ? 0 : 1)

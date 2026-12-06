@@ -4,9 +4,8 @@
 // (the global execution policy), swarm-prompt.md (the delegation briefing) and
 // skills/swarm-engineering/swarm-engineering.md (the role methods). They are
 // the user's own text, adapted to this host's surfaces and carriers: every
-// adapted passage is recorded in docs/host-adaptation.md and guarded by the
-// cross-repo checker. The host facts live in runtime-note.md, the one file the
-// plugin wrote.
+// adapted passage is a row of the surface map in runtime-note.md. The host
+// facts live in that same file, the one file the plugin wrote.
 //
 // This suite holds that boundary. It fails when
 //   - a plugin marker (`<!-- swarm:... -->`) or a gating fragment
@@ -121,9 +120,9 @@ for (const [name, anchor, what] of NEW_ANCHORS) {
 // The two headings under §14 are adapted titles. The canonical text named a
 // native review surface and a mode-dependent end-of-turn trigger, neither of
 // which this host has; the bodies of both sections say so. The adaptation is
-// recorded in docs/host-adaptation.md, and pinning the adapted titles here
-// makes a revert to the canonical titles fail this suite instead of passing
-// silently.
+// a row of the surface map in runtime-note.md, and pinning the adapted titles
+// here makes a revert to the canonical titles fail this suite instead of
+// passing silently.
 const ADAPTED_SKILL_HEADINGS = [
   [/^## 14\. The Verification Paths This Host Offers$/m, 'keeps the adapted §14 heading'],
   [/^### 14\.1 No End-of-Turn Trigger Exists on This Host$/m, 'keeps the adapted §14.1 heading'],
