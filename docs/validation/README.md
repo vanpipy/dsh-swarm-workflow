@@ -127,6 +127,7 @@ so the expected values stay reproducible after that lab is gone.
 | `fixtures/cycle/` | the synthetic two-work-item corpus whose dependency edges form a real 2-cycle |
 | `tools/run.mjs` | the bed: runs every layer, prints a table, exits by contract |
 | `report-*.md` | the lane reports: the corpus oracle, the design audit, and the bed implementation |
+| `expectation-vs-defects.md` | **the comparison**: what the plugin promised before any test existed, set against what the test measured — which defects contradict a written rule, which are the expectation's own fault, and which are the plan's |
 | `acceptance.md` | **the verdict**, the defect register, and the boundary of what the bed does not verify |
 
 The result in one line: the bed runs, the expected values were derived
