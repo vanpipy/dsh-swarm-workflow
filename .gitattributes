@@ -25,3 +25,14 @@ skills/swarm-engineering/languages/java.md       -text
 skills/swarm-engineering/languages/go.md         -text
 skills/swarm-engineering/languages/typescript.md -text
 skills/swarm-engineering/languages/rust.md       -text
+
+# The graph-lab fixture is a hash-pinned corpus.
+#
+# fixture-manifest.json pins the sha256 of every frozen file, so a CRLF
+# conversion on checkout breaks the manifest and the bed's own H-02 check in
+# a fresh clone: the fixture's bytes ARE the corpus, and the corpus is what the
+# expected values were derived from.
+docs/validation/graph-lab/fixture/**              -text
+docs/validation/graph-lab/fixtures/cycle/**       -text
+docs/validation/graph-lab/fixture-manifest.json   -text
+docs/validation/graph-lab/expected.json           -text
