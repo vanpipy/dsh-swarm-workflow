@@ -1,0 +1,407 @@
+# Global design: six layers, one instrument each
+
+Status: design of record, 2026-12-08. Decides the shape of the whole plugin — the six layers, the craft's two
+layers, the delivery mechanism, the capability's structure, and the gate — and the order the changes land in.
+Requirement of record: `.swarm/requirements/global-design.md`.
+Decision of record: `.swarm/decisions/2026-12-08-the-global-design-of-the-plugin.md`.
+Instrument: the plugin's own Code Health and Change Risk policy, `prompt-overlay.md` §7.0 and
+`skills/swarm-engineering/swarm-engineering.md` §2.7.
+
+---
+
+## 0. Why this document exists
+
+The user asked for the global design to be redone against the plugin's own Code Health strategy. That is the
+right instrument, because the plugin already ships the policy that tells a lane how to judge a change — and
+ships no instrument that judges the plugin. The two are the same question at two scales: what is the health of
+this code, how risky is the change, what evidence settles it.
+
+So this design does three things: it states the measured baseline (§1), it assesses that baseline with the
+shipped policy (§2), and it names the target architecture and the ordered change plan with a risk rating, an
+acceptance check and a post-change comparison for each round (§3–§6).
+
+Every number below was measured in this repository on 2026-12-08. Nothing here is estimated.
+
+## 1. The baseline
+
+### 1.1 Size and shape
+
+| Shipped module | Lines | Longest declaration |
+| --- | --- | --- |
+| `index.js` | 2234 | `buildSwarmToolDefinitions` 676 @1286 |
+| `tools/task-graph/derive.mjs` | 1481 | `deriveGraph` 1143 @339 |
+| `tools/task-graph/ops.mjs` | 1286 | `createOps` 961 @230 |
+| `craft/inject.mjs` | 368 | `selectCards` 125 @141 |
+| `client.js` | 148 | — |
+| `tools/task-graph/build.mjs` | 122 | `printSummary` 33 @64 |
+| `tools/task-graph/cli.mjs` | 105 | `main` 49 @57 |
+| `tools/task-graph/index.mjs` | 61 | `hasSwarm` 18 @27 |
+
+Shipped JavaScript: **5805 lines**. Test JavaScript: **6391 lines** (`test/` is 6391 lines including three
+helpers under `test/lib/`). The gate is larger than the code it gates.
+
+Three functions hold **2780 lines — 48% of the shipped JavaScript**. `deriveGraph` is 77% of its module and
+`createOps` is 75% of its.
+
+### 1.2 The dependency graph
+
+There are **no external dependencies** — the bundle imports nothing outside itself, and `package.json` declares
+`dependencies: {}` and `devDependencies: {}`. The internal graph is acyclic and one-way:
+
+```
+index.js ──► craft/inject.mjs
+index.js ──► tools/task-graph/index.mjs ──► derive.mjs
+                                            └─► ops.mjs ──► derive.mjs
+tools/task-graph/cli.mjs ──► {index, derive, ops, build}.mjs
+```
+
+`derive.mjs` is the leaf. There are no cycles and no shared mutable module state; the one module-level cache
+in `index.js` (`fileCache`, `capabilityCache`, lines 307/310) is deliberately time-boxed
+(`CAPABILITY_TTL_MS = 5000`).
+
+### 1.3 What the gate covers
+
+Eleven suites, 807 checks, `node test/run.mjs`. By textual reference:
+
+- `index.js` ← 11 test files; `prompt-overlay.md` ← 6; `swarm-prompt.md` ← 6; `swarm-engineering.md` ← 5;
+  `shared.md` ← 5; each role file and each language file ← 4; `README.md` ← 3; `craft/craft-notice.md` ← 3;
+  `craft/craft-map.json` ← 2; `craft/inject.mjs` ← 2; `tools/task-graph/index.mjs` ← 1;
+  `tools/task-graph/derive.mjs` ← 1 (`method.test.mjs` only); `client.js` ← 1; `GRAPH-CAPABILITY.md` ← 1;
+  `locale/zh.json` ← 1.
+
+### 1.4 What the gate cannot see
+
+- **`tools/task-graph/ops.mjs`, `build.mjs` and `cli.mjs` are named by no test file.** `ops.mjs` is exercised
+  transitively through the barrel, but nothing names it; `build.mjs` and `cli.mjs` are not exercised at all.
+  The consequence is not theoretical: `node tools/task-graph/cli.mjs --board <file> coverage` exits 1 with
+  `unknown op: …/.swarm/graph/board-snapshot.json (known ops: coverage, conflicts, critical_path, frontier,
+  expansion)` — `parseArgs` (`cli.mjs:28-42`) reads every `--flag` without `=` as a boolean and pushes the next
+  token into the positional list, so the file becomes the operation. The documented form `--board=<file>`
+  (`cli.mjs:44-47`) works.
+- **No check asks whether a rule is true.** The suite checks that each craft file *has* its sections, that the
+  titles match the table, that the text is host-neutral, that the inventory is stated correctly. Nothing checks
+  the content. Six wrong rules ship today (§1.5).
+- **No static analysis, no formatter, no type check, no CI.** `package.json` declares one script, `test`.
+  There is no `.github/workflows/`, no eslint/biome/prettier config, no tsconfig, no `.editorconfig`.
+- **Two wordings of one policy.** `prompt-overlay.md` §7.0 (61 long lines) and `swarm-engineering.md` §2.7
+  (35 long lines) share **zero** identical long lines. Nothing checks that they agree.
+- **A design of record that no longer matches the artifact** — see T6.
+
+### 1.5 The craft's content coverage
+
+Measured across all nine craft files, case-insensitively, over 24 cross-language topics:
+
+- **23 of 24 have no rule anywhere.** 16 have zero hits in all nine files (mutation testing, load/stress
+  testing, SBOM, CVE scanning, semver, deprecation policy, API versioning, retry/backoff/jitter, rate
+  limiting/quotas, circuit breaker/bulkhead, failure envelope, unicode normalisation, ReDoS/backtracking,
+  feature flags, structured concurrency, batching). 7 appear only as an instance or a false positive and never
+  as a rule (timeout/deadline — `go.md:109` is an instance, `typescript.md:202` is a trap; symlink — `rust.md:99`;
+  TLS — `go.md:202`; pagination — the word "cursors" in `python.md:91`; property-based testing — the word
+  "hypothesis" in `reviewer.md:43`; metrics/observability — `rust.md:195,197` and "observable" in `tester.md`;
+  graceful shutdown — the phrase "Drain the output stream" in `java.md:109`).
+- The single substantive coverage is **integer overflow**, in Rust only (`rust.md:122,163,209-210`); it is
+  absent from the other four language files.
+- Six rules are **wrong**, each verified by re-reading the file: `rust.md:38` ("`?` needs `E: Debug`", which
+  contradicts `rust.md:78` — it needs `From`), `rust.md:211` (a canonicalize-and-prefix path check offered as
+  safe, false on Windows, which is the host's platform), `go.md:86` (a close-error snippet that needs a named
+  result), `go.md:65` ("sort the keys", unimplementable under the Go 1.23 floor `go.md:56` itself states),
+  `java.md:106` (`exitValue()` throws when the child has not exited), `java.md:37` ("no nullness in the type
+  system" — a Kotlin rule filed under Java, and in tension with `shared.md:272`).
+- The five language files carry between 89 and 140 bullets; the thinnest sections in every file are
+  §16 (dependencies), §10 (time) and §7 (resources); §19 (traps) is the largest everywhere. Per-file body
+  sizes are 8852–11013 characters — no whole file fits one injection turn (the budget is 6000), but the five
+  largest sections of any file (2719–3670 characters) do.
+- The delivery table's vocabulary is **1:1 with the section shape**: twenty topics, each pointing at section
+  numbers, twenty titles named per language. A rule added inside an existing section is reachable with no table
+  change; a **new topic has no section number, so it has no addressable card** — the table cannot deliver what
+  the sections do not have.
+
+### 1.6 The pins that make a shape change expensive
+
+A new craft file, a new section, or a new document family touches a fixed set of places:
+
+| Pin | Location | What it fixes |
+| --- | --- | --- |
+| craft list | `index.js:82-92` `CRAFT_FILES` | the nine craft files and their skill names |
+| skill names | `index.js:206-210` `fallbackSkillName` | `swarm-craft-<base>` per file |
+| craft list + "nine" | `test/method.test.mjs` (CRAFT list, :10) | the file set and the count |
+| section titles | `test/method.test.mjs:343-347` | each language file's 19 titles, in order |
+| shared structure | `test/method.test.mjs` (:350-395) | shared.md §1-§5, three checks, twelve pieces |
+| §0 contract | `test/method.test.mjs:480-494` | each craft file's §0 names `../shared.md` and a `§N` |
+| neutrality | `test/method.test.mjs:505-570` | no host tokens, no absolute paths, no unshipped names |
+| inventory | `test/method.test.mjs:583-599` | no stale counts in README or the craft files |
+| README index | `test/method.test.mjs:746-761` | a README row per craft file naming every section |
+| registration counts | `test/skill-stamp.test.mjs:158,197,210,223` | 10 / 20 / 30 / 40 re-registration counts |
+| table shape | `test/craft-inject.test.mjs:95-164` | 5 languages, 19 numbered sections each, titles, budget |
+
+Adding bullets **inside** an existing section costs nothing. Adding a file, a section, or a document family
+costs the whole row above.
+
+## 2. Code Health assessment (§7.1–7.3)
+
+Code Health and Change Risk are kept apart: health is a property of the code as it is; risk is a property of a
+proposed change.
+
+### 2.1 Code Health — measured
+
+| Dimension | Measurement | Reading |
+| --- | --- | --- |
+| Dependency structure | 0 external deps; internal graph acyclic and one-way; one time-boxed cache | **healthy** — the best dimension of this codebase |
+| Test coverage of behaviour | 11 suites, 807 checks, 6391 test lines vs 5805 shipped lines; three shipped modules named by no test | **mixed** — the gate is large and mostly blind |
+| Concentration | 3 functions hold 48% of shipped JS; `deriveGraph` 77% of its module, `createOps` 75% | **weak** — one function per module is the shape |
+| Static analysis | none (no lint, format, type check, CI) | **weak** — the plugin has no instrument but the policy |
+| Truth of the shipped prose | 6 wrong rules ship; the gate cannot see content | **weak** — and this is what the user hit |
+| Duplication | `shared.md` §4 restates each language file's own rules (2716 chars) | **mixed** — a second place to go stale |
+| Record fidelity | one design of record describes a table shape the code does not have | **weak** |
+| Change surface | the capability module is imported once per host process (`index.js:1337`); the carrier and the craft are re-read per use | **mixed** — code changes need a host restart, content changes do not |
+
+### 2.2 Change Risk — per area (§7.4)
+
+| Area | Risk | Why |
+| --- | --- | --- |
+| Correcting a rule inside an existing section | **Low** | content only; no shape, no title, no test, no README change |
+| Adding a section to a language file | **Medium** | breaks the title pin, the table's titles, the README index row, the inventory count |
+| Adding a craft file / document family | **Medium** | the eleven pins of §1.6, plus the skill catalog count, plus the delivery logic |
+| Splitting a mega-function | **Medium–High** | 1143 and 961 line functions; behaviour is the five answers, and the proof is a byte-identical comparison on a frozen corpus |
+| Changing the CLI's argument parsing | **Low** | small, and a new test makes it falsifiable |
+| Correcting the design-of-record drift | **Low** | documentation only |
+
+Per §7.5, Low risk is done as focused work; Medium risk gets explicit interfaces, explicit file ownership and a
+targeted regression check; Medium–High gets a behavioural baseline first, smaller sequential steps and a
+human decision at the boundary. Nothing in this plan is High risk: no change touches the graph's semantics,
+the host contract, or the corpus.
+
+### 2.3 What is not measured
+
+Reported as unknown, per §7.3: no cyclomatic complexity, no coverage percentage, no lint or type-check result,
+no performance baseline, no mutation score, no bundle-size figure. This design does not invent them.
+
+## 3. The target architecture
+
+### 3.1 Six layers, one instrument each
+
+| Layer | Files | What it does | Its instrument | Today |
+| --- | --- | --- | --- | --- |
+| Host adapter | `index.js`, `client.js`, `cordis.patch.yml`, `locale/` | knows the host; registers skills, tools, prompt | `skill-stamp`, `client-registration`, `capability-probe` | covered |
+| Carrier | `prompt-overlay.md`, `swarm-prompt.md`, `swarm-engineering.md` | what the host is told | `render-prompt`, `gating`, `verbatim` | covered — but two wordings of one policy |
+| Craft | the nine craft files | what a lane knows | `method` (shape, neutrality, inventory) | shape covered, **truth not covered** |
+| Delivery | `craft/craft-map.json`, `craft/inject.mjs` | which craft reaches which lane, when | `craft-inject` | covered for the five language files only |
+| Capability | `tools/task-graph/**` | the graph capability | `swarm-graph`, `swarm-tools` | two modules named by no test |
+| Gate | `test/**` | what must be true before shipping | itself | no instrument for the plugin |
+
+The target: every layer keeps or gains exactly one instrument, and each instrument can fail. Three gaps close
+(T1, T3, T4), two layers gain a second document family (T2), the carrier's policy gets one source (T5), the
+records get true (T6), and the plugin gains a health instrument that reports counts (T7).
+
+### 3.2 The craft's two layers
+
+The user's own proposal — language specification and official guidelines on one side, engineering best
+practices on the other — is the right shape, and the measurements say exactly where the seam falls.
+
+**Layer 1 — the language's own reading.** The five language files, unchanged shape: nineteen numbered
+sections per file, one topic each. They keep what they are good at: the idioms, the version floors, the traps.
+The depth they lack is added **inside the existing sections**, which costs no pin (§1.6).
+
+**Layer 2 — the engineering practices that hold in every language.** A new document,
+`skills/swarm-engineering/practices.md`, whose level-2 sections are the addressable practice topics. Thirteen
+sections cover the twenty-three absent topics:
+
+| § | Topic | Closes |
+| --- | --- | --- |
+| 1 | Deadlines and cancellation | timeout/deadline, graceful shutdown, cancellation safety |
+| 2 | Retries, backoff and idempotence | retry/backoff/jitter |
+| 3 | Rate limits, quotas, circuit breakers | rate limiting, bulkhead/circuit breaker |
+| 4 | The shape of a failure | failure envelope |
+| 5 | Structured concurrency | scoped lifetimes of concurrent work |
+| 6 | Load, stress and soak | load/stress testing |
+| 7 | Property-based and mutation testing | property-based testing, mutation testing |
+| 8 | The supply chain | SBOM, CVE scanning, semver, deprecation policy |
+| 9 | API evolution | API versioning, pagination, batching |
+| 10 | Feature flags | feature flags |
+| 11 | Observability | metrics and traces that answer a question |
+| 12 | Input hardening | unicode normalisation, ReDoS, integer overflow |
+| 13 | Transport and file safety | TLS verification, symlink/TOCTOU |
+
+Each section carries the language-neutral rule, the check that proves it (the craft's own §2.1), and nothing
+else. The per-language instantiation stays in the language file's matching section, so there is exactly one
+place that says "in Python, this is `asyncio.timeout`".
+
+**`shared.md` keeps its job** — the three checks (§2), the twelve pieces (§3), the other stacks (§4) — but §4
+stops restating the language files. It becomes a pointer table: each paragraph names the language file and the
+section. That removes a duplication class and a second place for a rule to go stale.
+
+### 3.3 The delivery mechanism
+
+The table gains a second document family so one topic can resolve to both the shared rule and the language's
+idiom:
+
+```
+craft/craft-map.json
+  languages: { python, java, go, typescript, rust }     (as today)
+  practices: { file, core:[…], keywords:[…], titles:[…] } (new)
+  topics:   { …, each topic may name a practice section … }
+```
+
+Selection order (as today, extended): an explicitly asked address wins, then a topic's practice section plus
+the language's own section, then the language's core sections. The section budget becomes global across the
+documents, and the char budget is spent in the same order. The drift guard is extended to the new document:
+if a practice section is renamed, the card is refused and the drift is reported, exactly as a language section
+is today.
+
+`craft/inject.mjs` stays a pure module: the same exported functions, with one document family added and the
+budget made global.
+
+### 3.4 The capability layer
+
+- **`cli.mjs`** — the parser accepts `--flag value` as well as `--flag=value` for value-taking flags, and
+  fails loudly rather than treating a path as an operation. Its own suite.
+- **`build.mjs`** — its own suite: what it writes, how it labels the cache, how it names the command that
+  regenerates it.
+- **`ops.mjs`** — `createOps` is split into one module per operation behind the unchanged `createOps` entry
+  point, so the five answers' behaviour is unchanged by construction.
+- **`derive.mjs`** — `deriveGraph` is split into rule modules behind the unchanged entry point.
+- **`index.js`** — `buildSwarmToolDefinitions` is split into one module per tool, behind the unchanged
+  `buildSwarmToolDefinitions`; `apply` is split into registration and wiring.
+- The residual `"live team board (${board.capturedBy})"` provenance strings (`derive.mjs:605`, `:966`, and the
+  wording at `:35, :183, :194, :225, :246, :253, :1450`) are corrected to name the board read that actually
+  happened.
+
+Each split is proved by a **byte-identical comparison of the five answers' JSON** on a frozen corpus before
+and after. That is the same proof the graph's own design uses, and it is the only acceptance that fits a
+1143-line function.
+
+### 3.5 The gate
+
+| New check | Fails when |
+| --- | --- |
+| `craft-truth` | a known-wrong rule reappears; a practice topic has no rule; a version floor is stated without a source |
+| `craft-duplication` | `shared.md` §4 restates a language file's rule instead of pointing at it |
+| `carrier-policy` | the overlay's and the skill's seven policy sub-steps disagree |
+| `module-coverage` | a shipped module loses its test reference; a module exceeds its recorded line span or its longest function exceeds its recorded span |
+| `task-graph-cli` | the documented flag form mis-parses; the space-separated form mis-parses |
+| `task-graph-build` | the cache writer writes an unlabelled cache |
+
+The health instrument (`tools/health.mjs`) is the report behind those checks: it prints module lines, longest
+function spans, dependency edges, shipped modules without a test reference, craft topics without an addressable
+rule, known-wrong rules still shipped, and a "not measured" line. **Counts, not scores** (§7.3).
+
+## 4. The change plan
+
+Six rounds, ordered by what each one unblocks. Each names its risk (§7.4), the files it owns (§7.5), and the
+check that accepts it.
+
+### G1 — The craft text becomes true *(Low risk, content only)*
+
+Owns: the five language files. Fixes the six wrong rules; deepens the thinnest sections (§16, §10, §7) with
+the language-specific instantiation of the practice topics that belong there; adds the integer-overflow rule to
+the four language files that lack it.
+
+Accepts: the suite is green **with the same check count** (no structural claim changed); the new `craft-truth`
+suite is green against the fixed text and **red against the pre-fix text** — both runs recorded, because a
+check that cannot fail is theatre.
+
+### G2 — The practices document and the second document family *(Medium risk)*
+
+Owns: `skills/swarm-engineering/practices.md` (new), `craft/craft-map.json`, `craft/inject.mjs`, `index.js`
+(`CRAFT_FILES`), `test/craft-inject.test.mjs`, `test/skill-stamp.test.mjs`, `test/method.test.mjs`, `README.md`.
+
+The eleven pins of §1.6 are updated **in lockstep**, and the four registration literals move with the
+registration count (10/20/30/40 → 11/21/31/41). The README's craft index gains a row for the new file naming
+every one of its sections; the inventory count moves from nine to ten wherever it is stated.
+
+Accepts: the suite is green with a higher check count; every topic in the table resolves in every document
+(`craft-inject.test.mjs`'s "every section the topics point at exists" check, extended); a card's rendered size
+stays inside the budget for every language; the delivery of a topic reaches both the practice section and the
+language's section.
+
+### G3 — One policy, one source *(Medium risk)*
+
+Owns: `prompt-overlay.md` §7.0, `skills/swarm-engineering/swarm-engineering.md` §2.7, `shared.md` §4.
+
+The overlay keeps the full text (the coordinator and the worker both read it). The skill's §2.7 becomes a
+summary that names the same seven sub-steps and points at the overlay's §7.0; its tier depth (`### 2.7`,
+`#### 2.7.1`) is preserved because the gate pins it. `shared.md` §4's paragraphs become pointers.
+
+Accepts: the new `carrier-policy` check fails when the two texts' sub-step names diverge; `craft-duplication`
+fails when §4 grows a paragraph that restates a language rule.
+
+### G4 — The plugin measures itself *(Medium risk)*
+
+Owns: `tools/health.mjs` (new), `test/module-coverage.test.mjs` (new), `package.json` (one script).
+
+The recorded baselines are the current measurements: module lines, longest function spans, the dependency edge
+list, the shipped-module-to-test-reference map, the craft topic coverage, the known-wrong-rule list. The
+thresholds are **recorded numbers, not invented scores** — the check fails when a number moves from its
+recorded value, and the design says so in the tool's output.
+
+Accepts: the instrument runs and prints counts plus a "not measured" line; the check fails when a module loses
+its test reference (proved by removing one and re-running).
+
+### G5 — The capability's structure *(Medium–High risk)*
+
+Owns: `tools/task-graph/**`, `index.js`'s tool-definition region, `test/swarm-graph.test.mjs`,
+`test/task-graph-cli.test.mjs` (new), `test/task-graph-build.test.mjs` (new).
+
+Ordered: first the CLI parser and its test, and `build.mjs` and its test (both Low, both close a gap the gate
+cannot see today); then the three splits, each behind an unchanged entry point, each proved by a byte-identical
+comparison of the five answers on the frozen corpus; then the residual provenance strings.
+
+Accepts: the five answers' JSON is byte-identical before and after each split; the new suites are green; the
+module-coverage check shows no shipped module without a test reference.
+
+### G6 — The records tell the truth *(Low risk)*
+
+Owns: `.swarm/designs/runtime-craft-injection.md` (§4.1, §4.5, §5), `README.md`'s numbers, `.swarm/ledger.md`,
+this document and the decision record.
+
+Accepts: the design's stated table shape and the shipped table agree field for field; the "until the Java rules
+exist" sentence is gone; the ledger carries a row for every round with its evidence.
+
+### 4.1 Order and parallelism
+
+G1 → G2 → G3 are sequential: the new document's content follows the corrected rules, and the table's shape
+follows the document. G4 follows G2 and G3, because the instrument's baselines are the shape those rounds
+settle. G5 is independent of G1–G4 in its files (`tools/task-graph/**` and `index.js`'s tool region touch
+nothing in `skills/**`, `craft/**` or the carrier) and can run in parallel with G2–G4 — but not with any other
+change to `derive.mjs`, which nothing else in the plan touches. G6 is last, because it records what the others
+did.
+
+## 5. Post-change comparison (§7.6)
+
+The comparison is defined **before** the change, so that "health improved" is a claim about numbers and not a
+feeling. Each number is re-measured after each round and recorded in the ledger row.
+
+| Number | Baseline (2026-12-08) | Direction |
+| --- | --- | --- |
+| Shipped JavaScript lines | 5805 | may rise (new modules, new document) — not a defect |
+| Longest function (lines) | 1143 (`deriveGraph`) | down |
+| Functions holding >25% of a module | 3 | down |
+| Shipped modules named by no test | 3 (`ops`, `build`, `cli`) | 0 |
+| Longest identical-line-free policy copies | 2 | 1 |
+| Craft topics with no addressable rule | 23 of 24 | 0 |
+| Known-wrong rules still shipped | 6 | 0 |
+| Craft documents addressable at runtime | 5 | 6 |
+| Duplicated rule paragraphs in `shared.md` §4 | 6 language paragraphs | 0 |
+| Design-of-record drift vs shipped shape | 1 | 0 |
+| Suite size | 11 suites / 807 checks | up, and every new check has a red proof |
+
+Not measured, and not to be claimed: complexity, coverage percentage, performance, bundle size.
+
+## 6. Acceptance (§7.7)
+
+The design is accepted when: the six rounds are done and each round's acceptance check passed; the comparison
+table above has been re-measured and its numbers moved as stated; no known-wrong rule ships; no shipped module
+is outside the gate; and the reports name what was not measured. The Code Health policy informs that judgement
+— it does not replace it, and no round exists to make a metric look better.
+
+## 7. Not in this design
+
+- **The canonical repository** (`D:\project\lazible-jcode\config`) is Stage 2 and out of scope. The plugin's
+  craft copies are the working copies; the byte-identity clause of
+  `.swarm/decisions/2026-11-26-dsh-policy-adaptation.md` is already superseded by
+  `.swarm/decisions/2026-12-08-the-craft-is-injected-at-runtime.md`.
+- **The graph capability's semantics.** The five answers, the corpus, the board edges and the derivation
+  rules are not touched except by the three splits, which preserve behaviour byte for byte.
+- **The pinned plugin defects KD-01…KD-06** and the W4 proof-bed re-baseline — the user's call on timing.
+- **A host restart.** Any change to shipped code needs the GUI restarted before the served plugin reflects it;
+  content changes do not (the craft files are read per use). The design does not change that.

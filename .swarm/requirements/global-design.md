@@ -1,0 +1,123 @@
+# Requirement set — the global design of the plugin
+
+Work item: `global-design`
+Direction (user, 2026-12-08): "结束后 结合已有的 code health 策略，重新进行全局设计" — once the craft-gap
+investigation is finished, redo the global design of this plugin, using the plugin's own shipped Code Health
+and Change Risk policy as the instrument. This file is the requirement of record for that work item; the board
+tasks carry the same requirements, and where they disagree this file wins and the disagreement is reported.
+
+The instrument is the plugin's own: `prompt-overlay.md` §7.0 and `skills/swarm-engineering/swarm-engineering.md`
+§2.7 ship one policy in two wordings. Every requirement below is therefore stated as a condition that can be
+measured, and each one names a check that could falsify it — the craft's own rule §2.1, "make the check
+falsifiable", applied to the plugin itself.
+
+---
+
+## T1 — Every layer of the plugin has one instrument, and every instrument can fail
+
+requirement: The plugin is six layers — host adapter, carrier, craft, delivery, capability, gate — and each
+layer has exactly one instrument that measures it. An instrument is a check that can fail; a report that cannot
+fail is not an instrument. The plugin ships a Code Health policy and no instrument to measure its own health,
+so the policy governs lanes without governing the plugin.
+
+check: A mapping exists from every shipped file to the check that covers it, and every check named in the
+mapping fails when the thing it covers breaks (a mutation proof per check, recorded in the lane report).
+Today: `tools/task-graph/ops.mjs`, `build.mjs` and `cli.mjs` are named by no test file, and `node
+tools/task-graph/cli.mjs --board <file> coverage` exits 1 with `unknown op: ...board-snapshot.json` — a defect
+the gate cannot see because the file is not in it.
+
+source: `prompt-overlay.md:294-377` (§7.0, the policy this set is written against); measured coverage matrix in
+`.swarm/designs/plugin-global-design.md` §1.3; the CLI defect reproduced in the coordinator's own tree on
+2026-12-08 (`tools/task-graph/cli.mjs:28-42`, `parseArgs`).
+
+## T2 — The cross-language engineering practices have a home, and a delivery path to the lane
+
+requirement: The practices that hold in every language — deadlines and cancellation, retries and backoff, rate
+limits and circuit breakers, failure envelopes, structured concurrency, load and stress, property and mutation
+testing, supply chain (SBOM, CVE, semver, deprecation), API evolution (versioning, pagination, batching),
+feature flags, observability, input hardening (unicode normalisation, ReDoS, integer overflow), transport and
+file safety (TLS, TOCTOU) — live in one document whose sections are addressable by the delivery table, and the
+language files carry their own instantiation of each. The shared layer is not merely described: it is
+deliverable at runtime, the way the language sections are.
+
+check: `craft/craft-map.json` names the practices document as a second document family; every practice topic
+resolves to a section in it; a request for a topic delivers both the shared rule and the language's section;
+and the shared layer is reachable without a lane opening the skill by hand.
+
+source: measured coverage sweep (23 of 24 cross-language topics have no rule in any of the nine craft files; the
+only substantive one is integer overflow, in `rust.md:122,163,209-210`); `craft/craft-map.json` (`languages` =
+the five language files only — the shared craft has no runtime path today); `craft/inject.mjs:141-265`
+(`selectCards` addresses one document family).
+
+## T3 — The craft text is true, and its truth is checked by a check that can fail
+
+requirement: No craft file ships a rule that is wrong, and "wrong" is decided against a stated authority rather
+than against taste. The known-wrong rules are corrected, and a craft-truth suite asserts the corrections, so a
+regression to the wrong text fails the gate.
+
+check: A craft-truth suite carries one negative assertion per corrected rule (for example: no craft file may
+claim the `?` operator needs `E: Debug`; no craft file may offer a canonicalize-and-prefix path check as
+Windows-safe). Each assertion fails against the pre-fix text and passes against the fixed text (both runs
+recorded). The suite is green in the shipped tree.
+
+source: the six verified wrong rules (`.swarm/reports/craft-gap-summary.md` and the coordinator's re-measurement):
+`rust.md:38` (contradicts `rust.md:78`), `rust.md:211` (false on Windows, the host's platform),
+`go.md:86` (needs a named result), `go.md:65` (unimplementable under the Go 1.23 floor that `go.md:56` states),
+`java.md:106` (`exitValue()` throws before the child exits), `java.md:37` (a Kotlin rule filed under Java,
+conflicting with `shared.md:272`).
+
+## T4 — Every shipped module is named by a test, and the capability's three untested modules get behavioural tests
+
+requirement: No shipped module is outside the gate. The three modules the gate cannot name — `ops.mjs`,
+`build.mjs`, `cli.mjs` — carry behavioural tests, and the argument parser that mis-reads `--board <file>` stops
+doing so.
+
+check: A structural check fails if a shipped module loses its test reference; a CLI suite exercises the
+documented and the space-separated flag forms and asserts the documented form's behaviour; the build suite
+asserts what the cache writer writes and how it labels itself.
+
+source: measured reference matrix (`tools/task-graph/{ops,build,cli}.mjs` ← no test file); live defect
+`unknown op: D:/project/dsh-plugins/dsh-swarm-workflow/.swarm/graph/board-snapshot.json (known ops: coverage,
+conflicts, critical_path, frontier, expansion)`; `tools/task-graph/cli.mjs:28-47`.
+
+## T5 — The carrier carries one policy, from one source, and the two wordings are provably in step
+
+requirement: The plugin ships its Code Health and Change Risk policy twice — in the coordinator/worker overlay
+(`prompt-overlay.md` §7.0) and in the worker skill (`swarm-engineering.md` §2.7). The two copies have no
+identical long line, so they can drift silently. One source carries the full text; the other carries a summary
+whose named sub-steps are checked against the source's, so a drift fails the gate.
+
+check: A check extracts the seven named sub-steps from both texts and fails when they disagree; the summary
+does not restate the prose. The skill's tier depth (`### 2.7` and `#### 2.7.1`) is preserved, because the
+gate pins it.
+
+source: `prompt-overlay.md:294-377` (61 long lines) against `skills/swarm-engineering/swarm-engineering.md:195-258`
+(35 long lines), zero identical long lines; `test/gating.test.mjs:587-595` pins the skill's tier depth.
+
+## T6 — The design of record matches the shipped artifact
+
+requirement: The design documents under `.swarm/designs/` describe what the code does. Where they describe a
+shape the code does not have, the document is corrected — a design of record that no longer matches the
+artifact is a false record.
+
+check: The craft table's documented shape and the shipped `craft/craft-map.json` agree field for field, and
+the injection design's stated section and dedupe behaviour agrees with `craft/inject.mjs`.
+
+source: `.swarm/designs/runtime-craft-injection.md` §4.1 specifies `{limits{maxSections:6,maxBullets:40},
+signals, rules[].expect}` and a session-projection dedupe; the shipped table is
+`{limits{maxSections:5,maxChars:6000}, languages{5}, topics{20}}` with a per-agent ledger
+(`craft/inject.mjs:324-369`) and no session projection; the same document says "until the Java rules exist"
+while the table carries all five languages.
+
+## T7 — The plugin reports its own health in counts, and names what it did not measure
+
+requirement: The health instrument reports what it measured and marks the rest unknown. It does not invent a
+score, and it does not claim health improved unless the evidence moved.
+
+check: The instrument's output carries counts (module lines, longest function spans, dependency edges, shipped
+modules without a test reference, craft topics with no addressable rule, known-wrong rules still shipped) and
+an explicit "not measured" line; no number in it is a composite score.
+
+source: `prompt-overlay.md:334-346` (§7.3 — distinguish observed, measured, inferred and unknown; report
+unavailable metrics as unknown; do not invent scores) and `:369-377` (§7.6 — do not claim improvement without
+evidence).
