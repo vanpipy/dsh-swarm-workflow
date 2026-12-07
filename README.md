@@ -254,7 +254,7 @@ decides which file the text is cut from. Three rules decide what a turn gets:
 
 The budget for one turn is finite and what it withholds is reported: the
 delivered message names the sections that were not delivered and how to ask for
-one. A section is delivered once per session, so a lane that keeps asking for
+one. A section is delivered once per agent, so a lane that keeps asking for
 the same rule is not handed it again.
 
 The delivery rides the host's pre-step hook, so it happens while the turn is

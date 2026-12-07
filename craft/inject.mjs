@@ -259,7 +259,7 @@ export function renderCards(cards, details = {}) {
   }
   if ((details.already ?? []).length > 0) {
     lines.push('')
-    lines.push(`Already delivered in this session, and not repeated: ${details.already.join(', ')}. Ask for one of them by its address if you need it again.`)
+    lines.push(`Already delivered to this agent, and not repeated: ${details.already.join(', ')}. Ask for one of them by its address if you need it again.`)
   }
   lines.push(FRAME_CLOSE)
   return lines.join('\n')
