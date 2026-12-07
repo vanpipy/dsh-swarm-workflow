@@ -154,9 +154,23 @@ export function selectCards({ map, sources, text, delivered = new Set() }) {
   const missing = []
   const withheld = []
   const already = []
+  const drifted = []
 
   for (const language of touched) {
     const byNumber = new Map((sources?.[language] ?? []).map((section) => [section.number, section]))
+    // The table says what each number MEANS. When the shipped file renames a
+    // section, the number may point at something else, so the section is not
+    // delivered and the disagreement is reported.
+    const expectedTitles = Array.isArray(map.languages?.[language]?.titles)
+      ? map.languages[language].titles
+      : null
+    const usable = (section) => {
+      if (expectedTitles === null) return true
+      const expected = expectedTitles[section.number]
+      if (typeof expected !== 'string' || expected === section.title) return true
+      drifted.push({ address: `${language}#${section.number}`, expected, actual: section.title })
+      return false
+    }
     const wanted = new Map()
     /**
      * Ask for one section, keeping the strongest reason.
@@ -176,18 +190,21 @@ export function selectCards({ map, sources, text, delivered = new Set() }) {
         missing.push(`${language}#${address.number}`)
         continue
       }
+      if (!usable(section)) continue
       want(section, 0, 'asked for')
     }
     for (const topic of topics) {
       for (const number of map.topics[topic]?.sections ?? []) {
         const section = byNumber.get(number)
         if (section === undefined) continue
+        if (!usable(section)) continue
         want(section, 1, topic)
       }
     }
     for (const number of map.languages?.[language]?.core ?? []) {
       const section = byNumber.get(number)
       if (section === undefined) continue
+      if (!usable(section)) continue
       want(section, 2, 'core')
     }
 
@@ -225,7 +242,16 @@ export function selectCards({ map, sources, text, delivered = new Set() }) {
     withinBudget.push(card)
   }
 
-  return { cards: withinBudget, asked, missing, withheld: [...new Set(withheld)], already: [...new Set(already)], languages, topics }
+  return {
+    cards: withinBudget,
+    asked,
+    missing,
+    withheld: [...new Set(withheld)],
+    already: [...new Set(already)],
+    drifted,
+    languages,
+    topics,
+  }
 }
 
 /**
@@ -256,6 +282,13 @@ export function renderCards(cards, details = {}) {
   if ((details.withheld ?? []).length > 0) {
     lines.push('')
     lines.push(`Not delivered, because the budget for one turn is finite: ${details.withheld.join(', ')}. Ask for one of them by its address.`)
+  }
+  if ((details.drifted ?? []).length > 0) {
+    lines.push('')
+    lines.push('The table and the shipped file disagree, so these sections were not delivered:')
+    for (const drift of details.drifted) {
+      lines.push(`- ${drift.address} — the file says "${drift.actual}", the table expected "${drift.expected}".`)
+    }
   }
   if ((details.already ?? []).length > 0) {
     lines.push('')

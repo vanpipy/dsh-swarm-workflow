@@ -113,6 +113,32 @@ check('table: every craft file carries the same nineteen numbered sections', () 
   return true
 })
 
+check('table: the table names the title of every section, and it is the title the file carries', () => {
+  for (const [language, entry] of Object.entries(map.languages)) {
+    const expected = entry.titles ?? []
+    if (!Array.isArray(expected)) throw new Error(`${language} names no titles`)
+    for (const section of sources[language]) {
+      if (expected[section.number] !== section.title) {
+        throw new Error(`${language}#${section.number} is titled "${section.title}", the table says "${expected[section.number]}"`)
+      }
+    }
+  }
+  return true
+})
+
+check('table: a renamed section is not delivered, and the disagreement is reported', () => {
+  const language = 'python'
+  const entry = map.languages[language]
+  const titles = entry.titles.map((title, number) => (number === 11 ? 'A renamed section' : title))
+  const drifted = { ...map, languages: { ...map.languages, [language]: { ...entry, titles } } }
+  const selection = selectCards({ map: drifted, sources, text: 'the python asyncio task is cancelled', delivered: new Set() })
+  if (selection.cards.some((card) => card.address === 'python#11')) throw new Error('a renamed section was delivered')
+  if (!selection.drifted.some((drift) => drift.address === 'python#11')) throw new Error('the rename was not reported')
+  const rendered = renderCards(selection.cards, selection)
+  if (!rendered.includes('python#11')) throw new Error('the message does not say which section drifted')
+  return true
+})
+
 check('table: every section the topics point at exists in every language file', () => {
   for (const [topic, entry] of Object.entries(map.topics ?? {})) {
     for (const number of entry.sections ?? []) {

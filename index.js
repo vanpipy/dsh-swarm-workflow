@@ -421,6 +421,11 @@ function craftMessageFor(ledger, payload) {
     text,
     delivered: new Set(ledger.addresses(agentId)),
   })
+  if (selection.drifted.length > 0) {
+    reportFailedCraftInjection(new Error(
+      `the table and the shipped file disagree about ${selection.drifted.map((drift) => drift.address).join(', ')}`,
+    ))
+  }
   if (selection.cards.length === 0) return undefined
   for (const card of selection.cards) ledger.add(agentId, card.address)
   return craftMessage(selection.cards, selection)

@@ -257,6 +257,10 @@ delivered message names the sections that were not delivered and how to ask for
 one. A section is delivered once per agent, so a lane that keeps asking for
 the same rule is not handed it again.
 
+The table also names the title of every section, so a section that was renamed
+is refused rather than delivered under a number that no longer means what the
+table says: the disagreement is named in the message and reported to the host.
+
 The delivery rides the host's pre-step hook, so it happens while the turn is
 still a list of messages and the choice is made from the request itself. A host
 that has no such hook keeps the prompt passage and the skills: the delivery is

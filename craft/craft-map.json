@@ -8,7 +8,10 @@
   "languages": {
     "python": {
       "file": "./skills/swarm-engineering/languages/python.md",
-      "core": [1, 19],
+      "core": [
+        1,
+        19
+      ],
       "keywords": [
         "python",
         "python3",
@@ -26,11 +29,36 @@
         "ruff",
         "virtualenv",
         "__init__.py"
+      ],
+      "titles": [
+        "How to use this file",
+        "The surface: layout, packaging, the version floor",
+        "Typing",
+        "Data modelling",
+        "Collections and the standard library",
+        "Iteration and laziness",
+        "Errors",
+        "Resources",
+        "Files and paths",
+        "The shell and the outside world",
+        "Time and clocks",
+        "Concurrency",
+        "Testing",
+        "The command line",
+        "Performance",
+        "Style, naming and docstrings",
+        "Dependencies and environments",
+        "Logging and diagnostics",
+        "Security",
+        "The common traps"
       ]
     },
     "java": {
       "file": "./skills/swarm-engineering/languages/java.md",
-      "core": [1, 19],
+      "core": [
+        1,
+        19
+      ],
       "keywords": [
         "java",
         "jdk",
@@ -42,11 +70,36 @@
         "spring",
         "junit",
         "openjdk"
+      ],
+      "titles": [
+        "How to use this file",
+        "The surface: layout, packaging, the version floor",
+        "Typing",
+        "Data modelling",
+        "Collections and the standard library",
+        "Iteration and laziness",
+        "Errors",
+        "Resources",
+        "Files and paths",
+        "The shell and the outside world",
+        "Time and clocks",
+        "Concurrency",
+        "Testing",
+        "The command line",
+        "Performance",
+        "Style, naming and documentation comments",
+        "Dependencies and environments",
+        "Logging and diagnostics",
+        "Security",
+        "The common traps"
       ]
     },
     "go": {
       "file": "./skills/swarm-engineering/languages/go.md",
-      "core": [1, 19],
+      "core": [
+        1,
+        19
+      ],
       "keywords": [
         "golang",
         "go.mod",
@@ -60,11 +113,36 @@
         "go build",
         "re:\\.go\\b",
         "re:\\bgo\\b(?=\\s+(code|file|files|module|project|package|test|build|vet|fmt|mod|sum|service|api))\\b"
+      ],
+      "titles": [
+        "How to use this file",
+        "The surface: layout, packaging, the version floor",
+        "Typing",
+        "Data modelling",
+        "Collections and the standard library",
+        "Iteration and the loop variable",
+        "Errors",
+        "Resources",
+        "Files and paths",
+        "The shell and the outside world",
+        "Time and clocks",
+        "Concurrency",
+        "Testing",
+        "The command line",
+        "Performance",
+        "Style, naming and docstrings",
+        "Dependencies and environments",
+        "Logging and diagnostics",
+        "Security",
+        "The common traps"
       ]
     },
     "typescript": {
       "file": "./skills/swarm-engineering/languages/typescript.md",
-      "core": [1, 19],
+      "core": [
+        1,
+        19
+      ],
       "keywords": [
         "typescript",
         "tsconfig",
@@ -77,11 +155,36 @@
         "bun",
         "eslint",
         "prettier"
+      ],
+      "titles": [
+        "How to use this file",
+        "The surface: layout, packaging, the version floor",
+        "Typing and the compiler options",
+        "Data modelling",
+        "Collections and the standard library",
+        "Iteration and laziness",
+        "Errors",
+        "Resources",
+        "Files and paths",
+        "The shell and the outside world",
+        "Time and clocks",
+        "Concurrency",
+        "Testing",
+        "The command line",
+        "Performance",
+        "Style, naming and docstrings",
+        "Dependencies and environments",
+        "Logging and diagnostics",
+        "Security",
+        "The common traps"
       ]
     },
     "rust": {
       "file": "./skills/swarm-engineering/languages/rust.md",
-      "core": [1, 19],
+      "core": [
+        1,
+        19
+      ],
       "keywords": [
         "rust",
         "cargo",
@@ -95,89 +198,343 @@
         "thiserror",
         "crates.io",
         "rust-analyzer"
+      ],
+      "titles": [
+        "How to use this file",
+        "The surface: layout, packaging, the version floor",
+        "Typing",
+        "Data modelling",
+        "Collections and the standard library",
+        "Iteration and laziness",
+        "Errors and the Result type",
+        "Resources",
+        "Files and paths",
+        "The shell and the outside world",
+        "Time and clocks",
+        "Concurrency",
+        "Testing",
+        "The command line",
+        "Performance",
+        "Style, naming and docstrings",
+        "Dependencies and environments",
+        "Logging and diagnostics",
+        "Security",
+        "The common traps"
       ]
     }
   },
   "topics": {
     "surface": {
-      "sections": [1],
-      "keywords": ["version floor", "minimum version", "supported version", "project layout", "package layout", "pyproject", "go.mod", "cargo.toml", "package.json", "build file"]
+      "sections": [
+        1
+      ],
+      "keywords": [
+        "version floor",
+        "minimum version",
+        "supported version",
+        "project layout",
+        "package layout",
+        "pyproject",
+        "go.mod",
+        "cargo.toml",
+        "package.json",
+        "build file"
+      ]
     },
     "typing": {
-      "sections": [2],
-      "keywords": ["type hint", "type annotation", "typing", "generic", "type alias", "nullability", "union type", "type error", "type check", "mypy", "tsc", "compiler option"]
+      "sections": [
+        2
+      ],
+      "keywords": [
+        "type hint",
+        "type annotation",
+        "typing",
+        "generic",
+        "type alias",
+        "nullability",
+        "union type",
+        "type error",
+        "type check",
+        "mypy",
+        "tsc",
+        "compiler option"
+      ]
     },
     "data": {
-      "sections": [3],
-      "keywords": ["data model", "dataclass", "value object", "immutable", "frozen", "default value", "copy on write"]
+      "sections": [
+        3
+      ],
+      "keywords": [
+        "data model",
+        "dataclass",
+        "value object",
+        "immutable",
+        "frozen",
+        "default value",
+        "copy on write"
+      ]
     },
     "collections": {
-      "sections": [4],
-      "keywords": ["collection", "slice", "array", "hash map", "dictionary", "queue", "stack"]
+      "sections": [
+        4
+      ],
+      "keywords": [
+        "collection",
+        "slice",
+        "array",
+        "hash map",
+        "dictionary",
+        "queue",
+        "stack"
+      ]
     },
     "iteration": {
-      "sections": [5],
-      "keywords": ["iterator", "generator", "lazy", "comprehension", "for each", "while loop", "loop variable"]
+      "sections": [
+        5
+      ],
+      "keywords": [
+        "iterator",
+        "generator",
+        "lazy",
+        "comprehension",
+        "for each",
+        "while loop",
+        "loop variable"
+      ]
     },
     "errors": {
-      "sections": [6],
-      "keywords": ["error handling", "exception", "panic", "error message", "stack trace", "propagat", "wrap the error", "error type"]
+      "sections": [
+        6
+      ],
+      "keywords": [
+        "error handling",
+        "exception",
+        "panic",
+        "error message",
+        "stack trace",
+        "propagat",
+        "wrap the error",
+        "error type"
+      ]
     },
     "resources": {
-      "sections": [7],
-      "keywords": ["resource", "file handle", "leak", "context manager", "with statement", "defer", "close the file"]
+      "sections": [
+        7
+      ],
+      "keywords": [
+        "resource",
+        "file handle",
+        "leak",
+        "context manager",
+        "with statement",
+        "defer",
+        "close the file"
+      ]
     },
     "paths": {
-      "sections": [8],
-      "keywords": ["file path", "filepath", "path", "directory", "symlink", "path traversal", "working directory", "canonical"]
+      "sections": [
+        8
+      ],
+      "keywords": [
+        "file path",
+        "filepath",
+        "path",
+        "directory",
+        "symlink",
+        "path traversal",
+        "working directory",
+        "canonical"
+      ]
     },
     "process": {
-      "sections": [9],
-      "keywords": ["subprocess", "child process", "shell command", "exec", "spawn", "environment variable", "stdin", "stdout", "pipe"]
+      "sections": [
+        9
+      ],
+      "keywords": [
+        "subprocess",
+        "child process",
+        "shell command",
+        "exec",
+        "spawn",
+        "environment variable",
+        "stdin",
+        "stdout",
+        "pipe"
+      ]
     },
     "time": {
-      "sections": [10],
-      "keywords": ["timeout", "deadline", "clock", "monotonic", "utc", "timezone", "sleep", "duration", "timestamp", "wall time"]
+      "sections": [
+        10
+      ],
+      "keywords": [
+        "timeout",
+        "deadline",
+        "clock",
+        "monotonic",
+        "utc",
+        "timezone",
+        "sleep",
+        "duration",
+        "timestamp",
+        "wall time"
+      ]
     },
     "concurrency": {
-      "sections": [11],
-      "keywords": ["concurren", "thread", "goroutine", "async", "asyncio", "await", "task group", "mutex", "race condition", "deadlock", "parallel", "promise", "lock"]
+      "sections": [
+        11
+      ],
+      "keywords": [
+        "concurren",
+        "thread",
+        "goroutine",
+        "async",
+        "asyncio",
+        "await",
+        "task group",
+        "mutex",
+        "race condition",
+        "deadlock",
+        "parallel",
+        "promise",
+        "lock"
+      ]
     },
     "testing": {
-      "sections": [12],
-      "keywords": ["test", "mock", "fixture", "assertion", "coverage", "flaky", "deterministic", "unit test", "integration test"]
+      "sections": [
+        12
+      ],
+      "keywords": [
+        "test",
+        "mock",
+        "fixture",
+        "assertion",
+        "coverage",
+        "flaky",
+        "deterministic",
+        "unit test",
+        "integration test"
+      ]
     },
     "cli": {
-      "sections": [13],
-      "keywords": ["command line", "argument", "flag", "exit code", "stdout", "stderr", "argparse", "parseargs", "cli"]
+      "sections": [
+        13
+      ],
+      "keywords": [
+        "command line",
+        "argument",
+        "flag",
+        "exit code",
+        "stdout",
+        "stderr",
+        "argparse",
+        "parseargs",
+        "cli"
+      ]
     },
     "performance": {
-      "sections": [14],
-      "keywords": ["performance", "benchmark", "latency", "throughput", "profil", "allocat", "hot loop", "memory usage"]
+      "sections": [
+        14
+      ],
+      "keywords": [
+        "performance",
+        "benchmark",
+        "latency",
+        "throughput",
+        "profil",
+        "allocat",
+        "hot loop",
+        "memory usage"
+      ]
     },
     "style": {
-      "sections": [15],
-      "keywords": ["style", "naming", "docstring", "doc comment", "comment", "formatting", "lint", "convention"]
+      "sections": [
+        15
+      ],
+      "keywords": [
+        "style",
+        "naming",
+        "docstring",
+        "doc comment",
+        "comment",
+        "formatting",
+        "lint",
+        "convention"
+      ]
     },
     "dependencies": {
-      "sections": [16],
-      "keywords": ["dependenc", "lock file", "lockfile", "version pin", "semver", "breaking change", "upgrade", "transitive"]
+      "sections": [
+        16
+      ],
+      "keywords": [
+        "dependenc",
+        "lock file",
+        "lockfile",
+        "version pin",
+        "semver",
+        "breaking change",
+        "upgrade",
+        "transitive"
+      ]
     },
     "logging": {
-      "sections": [17],
-      "keywords": ["log", "logger", "logging", "metric", "tracing", "telemetry", "observab", "diagnostic"]
+      "sections": [
+        17
+      ],
+      "keywords": [
+        "log",
+        "logger",
+        "logging",
+        "metric",
+        "tracing",
+        "telemetry",
+        "observab",
+        "diagnostic"
+      ]
     },
     "security": {
-      "sections": [18],
-      "keywords": ["security", "secret", "credential", "injection", "sanitiz", "escap", "tls", "certificate", "token"]
+      "sections": [
+        18
+      ],
+      "keywords": [
+        "security",
+        "secret",
+        "credential",
+        "injection",
+        "sanitiz",
+        "escap",
+        "tls",
+        "certificate",
+        "token"
+      ]
     },
     "traps": {
-      "sections": [19],
-      "keywords": ["trap", "gotcha", "footgun", "beware", "common mistake", "surprise", "pitfall"]
+      "sections": [
+        19
+      ],
+      "keywords": [
+        "trap",
+        "gotcha",
+        "footgun",
+        "beware",
+        "common mistake",
+        "surprise",
+        "pitfall"
+      ]
     },
     "numbers": {
-      "sections": [3, 19],
-      "keywords": ["money", "currency", "decimal", "float", "integer overflow", "rounding", "precision"]
+      "sections": [
+        3,
+        19
+      ],
+      "keywords": [
+        "money",
+        "currency",
+        "decimal",
+        "float",
+        "integer overflow",
+        "rounding",
+        "precision"
+      ]
     }
   }
 }
