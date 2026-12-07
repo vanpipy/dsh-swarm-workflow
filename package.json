@@ -13,7 +13,7 @@
     "./swarm-prompt.md": "./swarm-prompt.md",
     "./skills/*": "./skills/*"
   },
-  "files": ["index.js", "client.js", "cordis.patch.yml", "locale/*.json", "icon.svg", "prompt-overlay.md", "swarm-prompt.md", "skills/", "test/", "tools/", "GRAPH-CAPABILITY.md"],
+  "files": ["index.js", "client.js", "cordis.patch.yml", "locale/*.json", "icon.svg", "prompt-overlay.md", "swarm-prompt.md", "skills/", "craft/", "test/", "tools/", "GRAPH-CAPABILITY.md"],
   "scripts": {
     "test": "node test/run.mjs"
   },

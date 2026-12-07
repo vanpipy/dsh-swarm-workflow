@@ -30,6 +30,9 @@ export class ModelContext {
     this.fibers = state.fibers ?? []
     this.injectList = state.inject ?? []
     this.disposers = []
+    // The event listeners, shared with every fiber of the same host: the host
+    // dispatches one event to the listeners of the whole tree.
+    this.listeners = state.listeners ?? new Map()
   }
 
   /**
@@ -89,7 +92,7 @@ export class ModelContext {
    * @returns {object} the fiber.
    */
   plugin({ inject = [], apply }) {
-    const ctx = new ModelContext({ providers: this.providers, fibers: this.fibers, inject })
+    const ctx = new ModelContext({ providers: this.providers, fibers: this.fibers, inject, listeners: this.listeners })
     const fiber = { inject: [...inject], apply, ctx, started: false }
     this.fibers.push(fiber)
     if (inject.every((service) => this.get(service) !== undefined)) this.startFiber(fiber)
@@ -127,6 +130,45 @@ export class ModelContext {
     return () => {
       if (typeof disposer === 'function') disposer()
     }
+  }
+
+  /**
+   * Register a listener for a host event.
+   *
+   * The host dispatches an event to the listeners of the whole tree, so the
+   * listener list is shared with every fiber of the same host.
+   * @param {string} name - the event name.
+   * @param {Function} listener - the listener.
+   * @returns {Function} the disposer.
+   */
+  on(name, listener) {
+    if (!this.listeners.has(name)) this.listeners.set(name, [])
+    const listeners = this.listeners.get(name)
+    listeners.push(listener)
+    return () => {
+      const index = listeners.indexOf(listener)
+      if (index !== -1) listeners.splice(index, 1)
+    }
+  }
+
+  /**
+   * Dispatch a waterfall event.
+   *
+   * Every listener receives the payload and a `next` that runs the rest of the
+   * chain; the chain ends in the fallback, which is what a listener that
+   * calls `next` receives as the decision it amends.
+   * @param {string} name - the event name.
+   * @param {object} payload - the payload.
+   * @param {Function} fallback - what the chain returns when no listener answers.
+   * @returns {Promise<any>} the decision.
+   */
+  async waterfall(name, payload, fallback) {
+    const listeners = this.listeners.get(name) ?? []
+    const run = async (index, current) => {
+      if (index >= listeners.length) return fallback(current)
+      return await listeners[index](current, async () => run(index + 1, current))
+    }
+    return await run(0, payload)
   }
 
   /** @returns {unknown} the tool registry, ambient on the host. */

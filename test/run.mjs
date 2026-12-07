@@ -35,6 +35,7 @@ const suites = [
   'encoding.test.mjs',
   'capability-probe.test.mjs',
   'client-registration.test.mjs',
+  'craft-inject.test.mjs',
 ]
 
 /** The prefix a suite prints the checks it executed behind. */

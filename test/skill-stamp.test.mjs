@@ -16,7 +16,7 @@
 // a sandbox directory and the COPY is exercised there: the copy of index.js
 // resolves its markdown relative to itself, so it reads the sandbox's files.
 // The last checks prove the edit landed in the sandbox and not in the bundle.
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -115,6 +115,7 @@ try {
   copyFileSync(join(root, 'index.js'), join(sandbox, 'swarm-bundle.mjs'))
   copyFileSync(join(root, 'prompt-overlay.md'), join(sandbox, 'prompt-overlay.md'))
   copyFileSync(join(root, 'swarm-prompt.md'), join(sandbox, 'swarm-prompt.md'))
+  cpSync(join(root, 'craft'), join(sandbox, 'craft'), { recursive: true })
   mkdirSync(join(sandbox, 'skills', 'swarm-engineering'), { recursive: true })
   copyFileSync(join(root, 'skills', 'swarm-engineering', 'swarm-engineering.md'), join(sandbox, 'skills', 'swarm-engineering', 'swarm-engineering.md'))
   for (const craft of CRAFT) {

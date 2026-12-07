@@ -26,6 +26,7 @@
  */
 import { readFileSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { craftMessage, createLedger, parseSections, selectCards } from './craft/inject.mjs'
 
 /**
  * Services this plugin needs: prompt assembly, the live agent registry, and the
@@ -89,6 +90,18 @@ const CRAFT_FILES = {
   typescript: './skills/swarm-engineering/languages/typescript.md',
   rust: './skills/swarm-engineering/languages/rust.md',
 }
+
+/**
+ * The mapping table of the runtime craft injection, and the notice that tells
+ * a lane the craft guidance arrives with the request.
+ *
+ * The table is the routing: a request names a language and a topic, and the
+ * table says which section of which craft file answers it. The notice is one
+ * paragraph, and it carries no heading — it is composed into the prompt next
+ * to the text it is about.
+ */
+const CRAFT_MAP = './craft/craft-map.json'
+const CRAFT_NOTICE = './craft/craft-notice.md'
 
 /**
  * The heading that ends the worker's share of the global execution policy.
@@ -323,6 +336,123 @@ function readText(relativePath) {
   }
   fileCache.set(relativePath, { stamp, text })
   return text
+}
+
+/**
+ * Read the mapping table of the runtime craft injection.
+ *
+ * The table is a JSON file beside this module, and it is re-read whenever it
+ * changes on disk, so a routing rule can be corrected without a host restart.
+ * A table that cannot be read is no table: the injection stays off rather than
+ * routing to the wrong section.
+ * @returns {object | null} the table, or null when it cannot be read.
+ */
+function readCraftMap() {
+  try {
+    return JSON.parse(readText(CRAFT_MAP))
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The parsed craft sections of every language the mapping table names.
+ *
+ * The sections are cut from the shipped files, so a card is the file's own
+ * text: the routing decides what is delivered, not what is said.
+ * @param {object} map - the mapping table.
+ * @returns {object} the sections, keyed by language.
+ */
+function craftSources(map) {
+  const sources = {}
+  for (const [language, entry] of Object.entries(map?.languages ?? {})) {
+    if (typeof entry.file !== 'string') continue
+    sources[language] = parseSections(readText(entry.file))
+  }
+  return sources
+}
+
+/**
+ * The text of the messages a turn is about to open with.
+ *
+ * The claimed messages are the request itself: the words that name the
+ * language and the topic are in them.
+ * @param {object[]} messages - the claimed messages.
+ * @returns {string} the text.
+ */
+function claimedText(messages) {
+  if (!Array.isArray(messages)) return ''
+  const parts = []
+  for (const message of messages) {
+    const content = message?.content
+    if (typeof content === 'string') {
+      parts.push(content)
+      continue
+    }
+    if (!Array.isArray(content)) continue
+    for (const item of content) {
+      if (typeof item?.text === 'string') parts.push(item.text)
+    }
+  }
+  return parts.join('\n')
+}
+
+/**
+ * The craft message a turn earns, when it earns one.
+ *
+ * The request is read for a language and a topic, the mapping table routes
+ * that to the sections of the shipped craft files, and the sections that were
+ * not delivered before are cut out and sent with the turn. A turn that names
+ * neither a language nor a section earns no message: the guidance is
+ * delivered when it is about to be used.
+ * @param {object} ledger - the ledger of what was delivered.
+ * @param {object} payload - the pre-step payload.
+ * @returns {object | undefined} the message, or undefined when the turn earns none.
+ */
+function craftMessageFor(ledger, payload) {
+  const map = readCraftMap()
+  if (map === null) return undefined
+  const text = claimedText(payload?.messages)
+  if (text.trim().length === 0) return undefined
+  const agentId = payload?.agent?.id ?? 'session'
+  const selection = selectCards({
+    map,
+    sources: craftSources(map),
+    text,
+    delivered: new Set(ledger.addresses(agentId)),
+  })
+  if (selection.cards.length === 0) return undefined
+  for (const card of selection.cards) ledger.add(agentId, card.address)
+  return craftMessage(selection.cards, selection)
+}
+
+/**
+ * The pre-step listener that delivers the craft guidance with the turn.
+ *
+ * The host runs this hook while the turn is still a list of messages, so the
+ * guidance is chosen from the request and appended to the turn. A turn that
+ * earns no guidance gets no message, and a rejected turn is left alone.
+ * @param {object} ledger - the ledger of what was delivered.
+ * @returns {Function} the listener.
+ */
+function craftPreStepListener(ledger) {
+  return async (payload, next) => {
+    const decision = await next()
+    if (decision === undefined || decision === null) return decision
+    if (decision.kind === 'reject') return decision
+    let message
+    try {
+      message = craftMessageFor(ledger, payload)
+    } catch (error) {
+      // A guidance that cannot be cut must not break the turn: the turn goes
+      // on, and the failure is reported.
+      reportFailedCraftInjection(error)
+      return decision
+    }
+    if (message === undefined) return decision
+    const messages = Array.isArray(decision.messages) ? decision.messages : []
+    return { ...decision, messages: [...messages, message] }
+  }
 }
 
 /**
@@ -582,13 +712,14 @@ function missingSectionNotice(file, title) {
  * The Coordinator gets the whole global execution policy and the whole
  * delegation briefing: it is the session's main agent, so nothing in the
  * bundle is withheld from it.
- * @param {{ overlay: string, brief: string, names?: string[], options?: object }} input - the bundle texts and the rendering options.
+ * @param {{ overlay: string, brief: string, notice?: string, names?: string[], options?: object }} input - the bundle texts and the rendering options.
  * @returns {string} the Coordinator prompt.
  */
 export function composeCoordinatorPrompt(input) {
   const parts = [
     input?.overlay ?? '',
     input?.brief ?? '',
+    input?.notice ?? '',
   ].filter((part) => part.length > 0)
   return renderPrompt(parts.join('\n\n'), input?.names, input?.options ?? {})
 }
@@ -600,7 +731,7 @@ export function composeCoordinatorPrompt(input) {
  * work, and the skill sections a lane cannot infer from its assignment. The
  * Coordinator's operating manual and the delegation briefing stay with the
  * Coordinator.
- * @param {{ overlay: string, skill: string, names?: string[], options?: object }} input - the bundle texts and the rendering options.
+ * @param {{ overlay: string, skill: string, notice?: string, names?: string[], options?: object }} input - the bundle texts and the rendering options.
  * @returns {string} the worker prompt.
  */
 export function composeWorkerPrompt(input) {
@@ -620,6 +751,7 @@ export function composeWorkerPrompt(input) {
     policy ?? missingSectionNotice(bundleName(PROMPT_OVERLAY), WORKER_OVERLAY_CUT),
     skillNumberingNote(policy),
     ...sections,
+    input?.notice ?? '',
   ].filter((part) => part.length > 0)
   return renderPrompt(parts.join('\n\n'), input?.names, input?.options ?? {})
 }
@@ -1042,6 +1174,19 @@ function reportRefusedCommand(name, error) {
 function reportFailedSkillSync(error) {
   const reason = error instanceof Error ? error.message : String(error)
   console.warn(`swarm: the skills could not be synchronized: ${reason}`)
+}
+
+/**
+ * Report a craft injection that could not be delivered.
+ *
+ * The turn goes on without the guidance, so the failure has to be visible: a
+ * guidance nobody hears about is a guidance nobody gets.
+ * @param {any} error - what failed.
+ * @returns {void}
+ */
+function reportFailedCraftInjection(error) {
+  const reason = error instanceof Error ? error.message : String(error)
+  console.warn(`swarm: the craft guidance could not be delivered: ${reason}`)
 }
 
 /**
@@ -1983,6 +2128,20 @@ export function apply(ctx) {
     })
   }
 
+  // The craft guidance, delivered with the request instead of loaded by name.
+  //
+  // A lane that needs the craft for the language it is working in should not
+  // have to know which file carries it, and a lane that already has it should
+  // not be handed it again. The host's pre-step hook runs while the turn is
+  // still a list of messages, so the sections are chosen there and appended to
+  // the turn as one message. A host that has no pre-step hook keeps the
+  // prompt passage and the skills: the delivery is an addition, not a
+  // replacement.
+  const craftLedger = createLedger()
+  if (typeof ctx.on === 'function') {
+    ctx.on('agent/pre-step', craftPreStepListener(craftLedger))
+  }
+
   ctx.effect(() => ctx.systemPrompt.section({
     name: 'swarm-workflow:swarm',
     order: SECTION_ORDER,
@@ -2005,6 +2164,7 @@ export function apply(ctx) {
         return composeCoordinatorPrompt({
           overlay: readText(PROMPT_OVERLAY),
           brief: readText(SWARM_BRIEF),
+          notice: readText(CRAFT_NOTICE),
           names,
           options,
         })
@@ -2012,6 +2172,7 @@ export function apply(ctx) {
       return composeWorkerPrompt({
         overlay: readText(PROMPT_OVERLAY),
         skill: readText(SKILL_FILE),
+        notice: readText(CRAFT_NOTICE),
         names,
         options,
       })

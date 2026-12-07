@@ -305,19 +305,25 @@ the injection work does not shrink the content work.
 
 ---
 
-## 7. The open decisions
+## 7. The decisions
 
-1. **Channel scope.** Pre-step injection only (the payload arrives when it is
-   needed), or pre-step *plus* a short prompt section that advertises the map
-   (so the lane knows the cards exist and can ask for one by address)?
-2. **Where the mapping table lives.** A plugin-only artifact (`craft-map.json`)
-   or a canonical one, shared with the canonical craft repository — which would
-   also settle the route question (enrich the canonical and re-port, or fork).
-3. **Granularity.** Section-level cards (titles stay stable, byte-identity
-   preserved) or bullet-level cards (needs a marker in the file, breaks
-   byte-identity).
-4. **The payload's shape.** One user message per injection (the host's own
-   pattern) or a tool-result context (only reachable after a tool call).
+The four questions below were put to the user and answered on 2026-12-08. The
+decision of record is `.swarm/decisions/2026-12-08-the-craft-is-injected-at-runtime.md`; this
+section records how each answer landed in the code.
+
+1. **Channel scope — answered: pre-step *plus* a short prompt passage.** The
+   listener lives at `agent/pre-step` and appends one user message; the passage
+   in `craft/craft-notice.md` is composed into both views and carries no
+   heading, so the view's pinned section set does not change.
+2. **Where the table lives — answered: this plugin.** `craft/craft-map.json`,
+   `craft/inject.mjs` and the notice ship with the bundle. The canonical
+   repository is upstream, not a mirror: the byte-identity clause of
+   `.swarm/decisions/2026-11-26-dsh-policy-adaptation.md` is superseded.
+3. **Granularity — answered: the section.** A card is `<language>#<number>`;
+   the craft files carry no marker and stay a copy.
+4. **The payload — answered: one user message per injection.** The plugin owns
+   the `<system-reminder>` frame and escapes a literal closing tag inside a
+   card.
 
 ---
 

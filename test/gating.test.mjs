@@ -333,6 +333,7 @@ async function scenarios(makeHost, label) {
       cpSync(join(root, 'prompt-overlay.md'), join(sandbox, 'prompt-overlay.md'))
       cpSync(join(root, 'swarm-prompt.md'), join(sandbox, 'swarm-prompt.md'))
       cpSync(join(root, 'skills'), join(sandbox, 'skills'), { recursive: true })
+      cpSync(join(root, 'craft'), join(sandbox, 'craft'), { recursive: true })
       const copy = await import(pathToFileURL(join(sandbox, 'swarm-bundle.mjs')).href)
       const sections = []
       const warnings = []

@@ -18,7 +18,7 @@
 //
 // The inputs are the real files on disk: a shipped file that changes under
 // this suite is a change the composition has to survive.
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -35,6 +35,7 @@ const read = (relative) => readFileSync(fileURLToPath(new URL(`../${relative}`, 
 const overlay = read('prompt-overlay.md')
 const brief = read('swarm-prompt.md')
 const skill = read('skills/swarm-engineering/swarm-engineering.md')
+const notice = read('craft/craft-notice.md')
 
 /**
  * Every surface this host offers, so the capability block lists them all.
@@ -93,7 +94,7 @@ const call = (name, ...args) => {
  * @returns {string} the composed prompt.
  */
 const coordinator = (names, options = {}) =>
-  call('composeCoordinatorPrompt', { overlay, brief, names, options })
+  call('composeCoordinatorPrompt', { overlay, brief, notice, names, options })
 
 /**
  * Compose the worker view.
@@ -102,10 +103,21 @@ const coordinator = (names, options = {}) =>
  * @returns {string} the composed prompt.
  */
 const worker = (names, options = {}) =>
-  call('composeWorkerPrompt', { overlay, skill, names, options })
+  call('composeWorkerPrompt', { overlay, skill, notice, names, options })
 
 const coord = coordinator(ALL)
 const work = worker(ALL)
+
+// The craft guidance arrives with the request, and the prompt says so: the
+// passage tells a lane that the guidance is coming and how to ask for a
+// section by its address. It carries no heading, so the view keeps the
+// sections it has.
+const noticeText = notice.trim()
+check('the coordinator view carries the craft notice', () => coord.includes(noticeText))
+check('the worker view carries the craft notice', () => work.includes(noticeText))
+check('the craft notice carries no heading', () => !/^#{1,6}\s+/m.test(notice))
+check('the craft notice comes before the capability block', () =>
+  coord.indexOf(noticeText) < coord.indexOf('Host capabilities'))
 
 // --- the host the bundle is applied to ---------------------------------------
 // The registered skill and the `/swarm` output are not composed by a helper
@@ -685,6 +697,9 @@ for (const craft of CRAFT) {
 // the `/swarm` output of that copy is what names them.
 const sandbox = mkdtempSync(join(tmpdir(), 'swarm-craft-missing-'))
 copyFileSync(fileURLToPath(new URL('../index.js', import.meta.url)), join(sandbox, 'swarm-bundle.mjs'))
+// The injection module travels with the bundle; the craft SKILLS do not, which
+// is what this sandbox is about.
+cpSync(fileURLToPath(new URL('../craft', import.meta.url)), join(sandbox, 'craft'), { recursive: true })
 const missingBundle = await import(pathToFileURL(join(sandbox, 'swarm-bundle.mjs')).href)
 const missingCommands = []
 const missingHost = new ModelContext()
@@ -724,7 +739,7 @@ const crlf = (text) => text.replace(/\r?\n/g, '\r\n')
 const crlfHeading = (title) => call('labelSkillSection', crlf(`## ${title}`))
 const crlfSkill = crlf(skill)
 const crlfOverlay = crlf(overlay)
-const crlfWorker = call('composeWorkerPrompt', { overlay: crlfOverlay, skill: crlfSkill, names: ALL, options: {} })
+const crlfWorker = call('composeWorkerPrompt', { overlay: crlfOverlay, skill: crlfSkill, notice: crlf(notice), names: ALL, options: {} })
 
 check('crlf: the worker view keeps the requirement handover section', () =>
   crlfWorker.includes(crlfHeading('13. Requirement Handover')))

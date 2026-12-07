@@ -220,14 +220,47 @@ fifteenth "Style, naming and documentation comments", and `rust.md` names its
 sixth "Errors and the Result type". A language that deserves its own file gets
 one beside it.
 
-The craft reaches the lanes by path and by name. The bundle names the files
-where the Coordinator writes a brief and where a lane reads them, and every
-file is registered as a skill, so a brief names the skill and the piece
-that applies to the lane's role — "load `swarm-craft-developer`, section 3,
-before you change a module boundary". A brief that gives a lane a role and no
-piece leaves the lane guessing what good looks like. The files are never
-composed into a prompt: a lane loads the skill, or opens the file, and reads
-the piece it needs.
+The craft reaches the lanes by path, by name, and with the request. The bundle
+names the files where the Coordinator writes a brief and where a lane reads
+them, and every file is registered as a skill, so a brief names the skill and
+the piece that applies to the lane's role — "load `swarm-craft-developer`,
+section 3, before you change a module boundary". A brief that gives a lane a
+role and no piece leaves the lane guessing what good looks like. On top of
+that, the sections a turn needs are delivered with the turn: the injection
+reads the request, routes it through the mapping table, and appends the
+sections it names as one message, so a lane does not have to know which file
+carries the rule it needs, and a rule that is not delivered can be asked for
+by its address.
+
+### The craft arrives with the request
+
+| Piece | What it is |
+| --- | --- |
+| `craft/craft-map.json` | the mapping table: a request names a language and a topic, and the table says which section answers it |
+| `craft/craft-notice.md` | the passage the prompt carries, so a lane knows the guidance is coming and how to ask for a section by its address |
+| `craft/inject.mjs` | the decision: read the request, choose the sections, cut them out of the shipped files, build the message |
+
+The address of a section is the language and the number — `python#11` is section
+11 of the Python file — and the same nineteen topics sit at the same number in
+every language file, so a topic maps to one number and the language only
+decides which file the text is cut from. Three rules decide what a turn gets:
+
+1. an address in the request wins: the lane asked for that section, so that
+   section is what it gets;
+2. a topic the request names comes next: the section that answers it is
+   delivered, in whichever language the request is about;
+3. the language's core sections come last: the surface and the version floor,
+   and the common traps.
+
+The budget for one turn is finite and what it withholds is reported: the
+delivered message names the sections that were not delivered and how to ask for
+one. A section is delivered once per session, so a lane that keeps asking for
+the same rule is not handed it again.
+
+The delivery rides the host's pre-step hook, so it happens while the turn is
+still a list of messages and the choice is made from the request itself. A host
+that has no such hook keeps the prompt passage and the skills: the delivery is
+an addition, not a replacement.
 
 ## The workflow
 
@@ -411,6 +444,7 @@ skills/swarm-engineering/developer.md  the developer's craft (the plugin's prose
 skills/swarm-engineering/tester.md   the tester's craft (the plugin's prose)
 skills/swarm-engineering/reviewer.md the reviewer's craft (the plugin's prose)
 skills/swarm-engineering/languages/  the language pieces, one file per language (python, java, go, typescript, rust)
+craft/                       the runtime craft injection: `craft-map.json` is the mapping table, `inject.mjs` decides what a turn earns, `craft-notice.md` is the passage the prompt carries
 cordis.patch.yml              the profile row (id: swarm-workflow)
 client.js, locale/, icon.svg  the Web-GUI side (the card renders the English literals today, so the locale files are carried for the face that is not wired up yet and no code path reads them)
 package.json                   the manifest: the name, the version, and the `files` allowlist that decides what ships
@@ -428,7 +462,7 @@ npm test
 
 The runner starts every suite in its own process and exits non-zero when one
 fails, and its last line names how many suites ran and how many checks they
-made (`ALL SUITES PASSED (10 suites, N checks)`). The suites under `test/` cover
+made (`ALL SUITES PASSED (11 suites, N checks)`). The suites under `test/` cover
 the prompt composition and gating (`render-prompt.test.mjs`), the primitives
 against stub host services (`swarm-tools.test.mjs`), the derived task graph and
 its own tool (`swarm-graph.test.mjs`), the parsing and
@@ -438,7 +472,10 @@ shipped text still carries the user's own anchors and none of the host's
 the skill file and every craft file (`skill-stamp.test.mjs`),
 the craft wiring — that the bundle names the craft files, that each path is
 resolved where the bundle lives, that each craft file is registered as a skill
-of its own, and that a CRLF checkout still composes (`method.test.mjs`), and
+of its own, and that a CRLF checkout still composes (`method.test.mjs`), the
+runtime craft injection — that the mapping table names only sections the
+shipped files have, that a request is turned into the sections that answer it,
+and that the sections are delivered with the turn, once (`craft-inject.test.mjs`), and
 the encoding of the shipped text — that every text file is valid UTF-8 and that
 no replacement character, byte order mark or mojibake signature survived in any
 file the scan reaches (`encoding.test.mjs`), the live capability block

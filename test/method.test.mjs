@@ -857,7 +857,13 @@ const PACKAGED_PATHS = [
   'prompt-overlay.md',
   'swarm-prompt.md',
   'skills/swarm-engineering/swarm-engineering.md',
+  'craft/craft-map.json',
+  'craft/craft-notice.md',
+  'craft/inject.mjs',
   'tools/task-graph/derive.mjs',
+  'craft/craft-map.json',
+  'craft/craft-notice.md',
+  'craft/inject.mjs',
 ]
 /**
  * Whether the manifest's files array ships a path.
