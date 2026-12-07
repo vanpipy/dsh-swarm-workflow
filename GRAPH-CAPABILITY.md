@@ -104,19 +104,22 @@ Declared as `OP_NAMES` at `tools/task-graph/ops.mjs:28`, answered by
 | `expansion` | which discoveries a lane reported and no task was ever made for | `ops.mjs:815` | `opExpansion`, `ops.mjs:736` |
 
 Each answer also carries the keys its own result holds — `coverage` returns
-`denominator, metric, idOrigins, perWorkItem, coverageCounts, uncovered,
-uncoveredByTaskAndReport, idCollisions, ambiguousIdCount, ambiguousIdOccurrences,
-coveredByTask, orphanTasks, ghostTasks`; `conflicts` returns `denominator,
+`denominator, metric, idOrigins, perWorkItem, coverageCounts, coverageHeadline,
+uncovered, uncoveredByTaskAndReport, idCollisions, ambiguousIdCount,
+ambiguousIdOccurrences, coveredByTask, orphanTasks, ghostTasks`; `conflicts` returns `denominator,
 scopeIntersections, scopeIntersectionCount, intraTaskPrefixScopes,
 undeclaredScopeWrites, twoLaneFileClaims, twoLaneFileClaimCount, multiWriterFiles,
 multiWriterFileCount, declaredScopes`; `critical_path` returns `source,
 sourceReason, denominator, boardChainLength, longestChain, gatingItem,
-allDependencyEdges, cycleDetected, note`; `frontier` returns `denominator,
+allDependencyEdges, cycleDetected, note, dependencySemantics, nodeStates,
+actionableOrder, firstActionable, firstActionableNote, openChain, openChainNote,
+corpusDependencyFinding, boardDependencyFinding`; `frontier` returns `denominator,
 readyTasks, blockedTasks, completedTasks, requirementsWithNoTask,
-requirementsWithATask, readyMeaning, note`; `expansion` returns `denominator,
+requirementsWithATask, readyMeaning, note, boardDependencyFinding`; `expansion` returns `denominator,
 promotionSignal, unpromotedDiscoveredWork, promotedDiscoveredWork,
-discoveryShape, ghostTasks, reportsWithoutWorkItem`. (The list is published in
-every answer as `resultKeys`, `ops.mjs:936`.)
+discoveryShape, discoveryPartition, actionableDiscoveredWork, headline,
+ghostTasks, reportsWithoutWorkItem, standingDecisions`. (The list is published in
+every answer as `resultKeys`, `ops.mjs:985`.)
 
 ## 5. The answer envelope
 
@@ -323,6 +326,29 @@ A fresh derivation after the bundle's deletions (2026-12-06,
 `node tools/task-graph/cli.mjs coverage`) reports **158** requirement blocks in
 **17** sets and **99** lane reports, and the live board now holds **16** tasks —
 the corpus the table below was taken from has since grown.
+A re-derivation after the graph-defect fixes (2026-12-07,
+`node tools/task-graph/build.mjs`, snapshot board) reports **177** requirement
+blocks in **20** sets, **101** ingested lane reports and **150** discovered-work
+nodes; the rebuilt cache holds **613** nodes / **2511** edges. A dangling
+`source:` pointer no longer counts as report evidence: **65** blocks are
+report-evidenced and **104** are covered by neither a task nor a report.
+A re-derivation after the utility fixes U1–U4 (2026-12-08,
+`node tools/task-graph/build.mjs`, snapshot board) reports **179** requirement
+blocks in **20** sets, **104** lane reports and **154** discovered-work nodes;
+the rebuilt cache holds **620** nodes / **2540** edges and **26** derivation
+rules (`R-DECISION-OPEN` added). `coverage` now publishes `coverageHeadline`:
+**8** task-covered + **65** report-evidenced + **106** genuinely uncovered =
+**179**. Measured against the code: `satisfies` edges only target board tasks
+and both consistency sets' `coveredByTaskIds` are `[]` — the historical-credit
+prose in `.swarm/decisions/2026-12-06-how-useful-is-the-graph.md:87-94` is not
+reproducible, and the arrays are labelled with the board-task notion.
+`findings.danglingPointers.namedPaths` flags **108** `source:` citations over
+**30** distinct unresolvable repo-root paths, including **22** under the deleted
+`docs/` and **16** naming the deleted `runtime-note.md`. `expansion` publishes
+`standingDecisions`: **18** decision records, **5** carrying open-decision
+lines (**19** lines total), so the standing facts (the unpushed branch, the
+pinned defects, the restart, the deleted proof bed) are reachable in an answer
+payload.
 
 ```
 node tools/task-graph/cli.mjs coverage --board=<the captured board file>
@@ -338,6 +364,15 @@ flag with a positional argument and fails with `ENOENT … open '…\true'`.)
 | `critical_path` | `{"boardTasks":12,"boardTasksWithBlockers":5,"boardDependencyEdges":6,"requirementFileDependencyEdges":5}` |
 | `frontier` | `{"boardTasks":12,"completedTasks":10,"readyTasks":1,"blockedTasks":1,"requirementBlocks":153,"requirementsWithNoTask":137}` |
 | `expansion` | `{"discoveredWorkNodes":122,"unpromoted":122,"promoted":0,"liveBoardTasks":12,"ghostTaskIds":63,"laneReports":92,"promotionsByToken":0,"promotionsByTextSignal":0,"promotionTokensRead":0,"promotionTokensUnresolved":0}` |
+
+The verbatim denominators above pre-date the graph-redesign round
+(`.swarm/requirements/graph-redesign-impl.md`, contract §7): the `expansion`
+denominator now also carries `actionableDiscoveredWork` /
+`boilerplateDiscoveredWork` and its headline counts the actionable structural
+class rather than the raw marker count; `critical_path` carries the
+gate-semantics fields and both path answers carry `boardDependencyFinding`.
+The measured partition for the current corpus lives in the lane report
+`.swarm/reports/graph-redesign-impl-developer.md`.
 
 The graph those answers were computed from, verbatim (`inputs.graph`, the same
 for all five):

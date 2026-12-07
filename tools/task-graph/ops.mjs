@@ -114,6 +114,10 @@ const PROTOTYPE_ONLY_EDGES = {
 const BOARD_PATH_RE = /(?:^|[\s`("'\[])([.A-Za-z0-9_\-/]+\.(?:md|mjs|js|json|yml|yaml|ps1|txt|svg|html|ts))\b/g;
 /** OP-BOARD-WRITE-CLAIM: a line that claims a write (the builder's write verbs + a scope statement). */
 const BOARD_WRITE_CLAIM_RE = /(?:write\s+scope|files?\s+(?:i|we)\s+(?:own|wrote|changed|edited)|owned\s+files?)/i;
+/** a scope-declaration label ("Write scope: …") enumerates the task's scope; the
+ *  paths it lists are the declaration itself, not undeclared writes (audit N2).
+ *  Same idea as the builder's SCOPE_LABEL_RE guard on the write-verb heuristic. */
+const BOARD_SCOPE_LABEL_RE = /^\s*[*_#`>-]*\s*(?:write\s+)?scopes?\b\s*[:：]/i;
 
 /** OP-SCOPE-OVERLAP: two scopes collide when one is the other, or a directory prefix of it. */
 function scopeOverlap(a, b) {
@@ -189,6 +193,32 @@ function discoveryShape(node) {
   return 'discovery';
 }
 
+/** OP-DISCOVERY-PARTITION: classifier v2, the exact 7-step definition of
+ *  `.swarm/designs/graph-l4-discovery-redesign.md` §4.1 (adopted U5-A). A pure
+ *  function of the node text and the existing discoveryShape signal — no file
+ *  reads, no derive change. The class is structural only: it is NOT a
+ *  live/handled verdict (the staleness axis the design names in §2.3). */
+const PARTITION_CLASSES = ['heading', 'bare-marker', 'table-row', 'meta-label', 'report-header', 'prose-mention', 'actionable'];
+const REPORT_HEADER_RE = /^(?:Lane|Round|Work item|Produced by|Date|Status)\b/i;
+const MARKER_AT_START_RE = /^(?:\*\*)?(?:follow-?up|next step|open item|not covered|recommend|待办|遗留|未覆盖|未解决|后续工作|下一步|建议)/i;
+function discoveryPartitionClass(node) {
+  const t = String(node.props.text ?? node.label ?? '').trim();
+  const signal = discoveryShape(node);
+  if (signal === 'heading') return 'heading';                 // step 1
+  if (signal === 'bare-marker') return 'bare-marker';         // step 2
+  if (t.startsWith('|')) return 'table-row';                  // step 3
+  /* step 4: strip leading bullet/quote/number decoration and emphasis */
+  const s = t
+    .replace(/^[\s>*\-•]+/, '')
+    .replace(/^\d+[.)]\s+/, '')
+    .replace(/\*\*|__|`/g, '')
+    .trim();
+  if (/[:：]$/.test(s)) return 'meta-label';                  // step 4
+  if (REPORT_HEADER_RE.test(s)) return 'report-header';       // step 5
+  if (!MARKER_AT_START_RE.test(s)) return 'prose-mention';    // step 6
+  return 'actionable';                                        // step 7
+}
+
 
 /* -------------------------------------------------------------------------- *
  * The five operations, bound to one graph.
@@ -207,6 +237,9 @@ function createOps(graph, board) {
 
   /** the design's `covers` edge (task→requirement) is the prototype's `satisfies` (requirement→task) */
   const coversEdges = edgesOfType('satisfies');
+  /* a dangling source: pointer (props.pointerExists === false) names a report
+   * that does not exist — it is flagged, never counted as evidence (audit M1) */
+  const evidenceEdges = edgesOfType('evidenced_by').filter((e) => e.props?.pointerExists !== false);
   const coversByRequirement = new Map();
   const coversByTask = new Map();
   for (const e of coversEdges) {
@@ -220,6 +253,100 @@ function createOps(graph, board) {
   const identities = requirementIdentities(requirementNodes);
   const reqId = (nodeId) => identities.get(nodeId)?.id ?? nodeId.slice(nodeId.lastIndexOf(':') + 1);
   const reqLocalId = (nodeId) => identities.get(nodeId)?.localId ?? nodeId;
+
+  /* -------------------------------------------------------------------------- *
+   * Shared finding helpers (redesign U6-B / U6-A). Computed from the answer's
+   * own board argument + the graph in memory; ops never reads files.
+   * ------------------------------------------------------------------------- */
+
+  /** U6-B: the board-dependency absence (or presence) as a first-class finding,
+   *  published in BOTH critical_path.result and frontier.result. The edge count
+   *  comes from the answer's own board argument, so the provenance is the
+   *  answer's own (design graph-l5-path-redesign.md §3 Option B). */
+  function boardDependencyFinding() {
+    const blockedByEdges = boardTasks.reduce((n, t) => n + (t.blockedBy ?? []).length, 0);
+    const present = blockedByEdges > 0;
+    return {
+      present,
+      boardTasks: boardTasks.length,
+      blockedByEdges,
+      boardSource: describeBoard(board),
+      consequence: present
+        ? 'the board DAG is the dependency graph: critical_path reads the board blocked_by edges and frontier blocks a task whose blocker is not completed'
+        : 'critical_path falls back to requirement-file edges; frontier cannot block anything — "ready" is only "not completed"',
+      remedy: 'swarm_task set_dependencies: blocked_by + expected_revision (CAS); the host refuses self-blocks, nonexistent blockers and cycles',
+    };
+  }
+
+  /** U6-A: the live task links of a work item — its requirement blocks'
+   *  satisfies edges walked to the board tasks they name (the U1 task-covered
+   *  notion; satisfies edges only ever target tasks on the board this answer
+   *  read). One entry per task, in first-seen order. */
+  const taskStatusById = new Map(boardTasks.map((t) => [t.id, t.status]));
+  function liveTaskLinksOf(wiId) {
+    const links = [];
+    const seen = new Set();
+    for (const e of coversEdges) {
+      if (!e.to.startsWith('task:')) continue;
+      const reqNode = nodesById.get(e.from);
+      if ((reqNode?.props?.workItem ?? null) !== wiId) continue;
+      const taskId = e.to.slice('task:'.length);
+      if (seen.has(taskId)) continue;
+      seen.add(taskId);
+      links.push({ task: taskId, status: taskStatusById.get(taskId) ?? nodesById.get(e.to)?.props?.status ?? null });
+    }
+    return links;
+  }
+
+  /** U6-A: the labelled three-state openness rule (design §3 Option A, with the
+   *  adopted defaults: closed requires ALL blocks evidenced; unknown is never
+   *  guessed into either bucket). */
+  function workItemState(wiId) {
+    const blocks = requirementNodes.filter((r) => r.props.workItem === wiId);
+    const evidencedBlocks = blocks.filter((r) => evidenceEdges.some((e) => e.from === r.id)).length;
+    const liveTaskLinks = liveTaskLinksOf(wiId);
+    const openLinks = liveTaskLinks.filter((l) => l.status !== 'completed');
+    let openness;
+    let notion;
+    if (openLinks.length > 0) {
+      openness = 'open';
+      notion = `open: ${openLinks.length} live task link(s) on ${describeBoard(board)} with status ≠ completed (the task-covered notion)`;
+    } else if (liveTaskLinks.length > 0) {
+      openness = 'closed';
+      notion = 'closed: every live task link is completed (the task-covered notion)';
+    } else if (blocks.length > 0 && evidencedBlocks === blocks.length) {
+      openness = 'closed';
+      notion = 'closed: no task links and every requirement block is report-evidenced by an existing report (the report-evidenced notion; evidence is not acceptance)';
+    } else {
+      openness = 'unknown';
+      notion = 'unknown: neither signal fires — the counts are published, never guessed';
+    }
+    return { node: wiId, requirementBlocks: blocks.length, evidencedBlocks, liveTaskLinks, openness, notion };
+  }
+
+  /** U6-A: reverse-topological order of a depends_on DAG (edges run
+   *  dependent → dependency, so dependencies come first). Deterministic: each
+   *  ready batch is emitted in sorted order. A cycle yields null — the DAG is
+   *  rejected, never sorted into a fake order. */
+  function dependencyFirstOrder(nodeIds, depEdges) {
+    const depsOf = new Map(nodeIds.map((id) => [id, []]));
+    for (const e of depEdges) {
+      if (depsOf.has(e.from) && depsOf.has(e.to)) depsOf.get(e.from).push(e.to);
+    }
+    const emitted = new Set();
+    const order = [];
+    let remaining = [...nodeIds];
+    while (remaining.length > 0) {
+      const ready = remaining.filter((id) => depsOf.get(id).every((d) => emitted.has(d))).sort();
+      if (ready.length === 0) return null;
+      for (const id of ready) {
+        emitted.add(id);
+        order.push(id);
+      }
+      remaining = remaining.filter((id) => !emitted.has(id));
+    }
+    return order;
+  }
 
   /* -------------------------------------------------------------------------- *
    * OP 1 — coverage (design §R3.1 D4)
@@ -241,15 +368,21 @@ function createOps(graph, board) {
         const id = reqId(r.id);
         if (coversByRequirement.has(r.id)) coveredIds.push(id);
         else uncoveredIds.push(id);
-        if (edgesOfType('evidenced_by').some((e) => e.from === r.id)) reportEvidenceIds.push(id);
+        if (evidenceEdges.some((e) => e.from === r.id)) reportEvidenceIds.push(id);
       }
       perWorkItem.push({
         workItem: wi,
         requirementFile: list[0]?.props.requirementFile ?? null,
         requirements: list.length,
         coveredByTaskIds: coveredIds,
+        /* the array's ACTUAL notion (utility fix U1): satisfies edges only ever
+         * target tasks on the board this answer read — a historical task id is
+         * never credited here. The label names the board by its own provenance,
+         * so a cache-backed board is never called a live board. */
+        coveredByTaskIdsNotion: `a task on ${describeBoard(board)} names the requirement id (satisfies edge); a historical task id never appears in this array`,
         uncoveredIds,
         evidencedByReportIds: reportEvidenceIds,
+        evidencedByReportIdsNotion: 'an existing report named in the requirement source: field (a dangling pointer is excluded)',
         covered: coveredIds.length,
         uncovered: uncoveredIds.length,
         coverage: `${coveredIds.length}/${list.length}`,
@@ -260,7 +393,7 @@ function createOps(graph, board) {
       .filter((r) => !coversByRequirement.has(r.id))
       .map((r) => {
         const id = identities.get(r.id);
-        const evidence = edgesOfType('evidenced_by')
+        const evidence = evidenceEdges
           .filter((e) => e.from === r.id)
           .map((e) => ({ report: e.to.replace(/^report:/, ''), source: e.derived.source, line: e.derived.line }));
         return {
@@ -282,7 +415,7 @@ function createOps(graph, board) {
     const uncoveredBothNodeIds = new Set(
       requirementNodes
         .filter((r) => !coversByRequirement.has(r.id)
-          && !edgesOfType('evidenced_by').some((e) => e.from === r.id))
+          && !evidenceEdges.some((e) => e.from === r.id))
         .map((r) => r.id),
     );
     for (const w of perWorkItem) {
@@ -365,6 +498,21 @@ function createOps(graph, board) {
         denominator: requirementNodes.length,
         definition: 'COVERED = a board task names the requirement id (design `covers`, task→requirement). `evidencedByReport` is reported separately and is never counted as coverage; every number here carries its denominator.',
       },
+      /* utility fix U1: the headline is three labelled numbers, not the
+       * strictest alone. reportEvidenced counts ONLY requirements with no task
+       * coverage, so the three numbers partition the denominator. */
+      coverageHeadline: {
+        taskCovered: coveredWithTask.length,
+        reportEvidenced: uncovered.length - uncoveredByTaskAndReport.length,
+        genuinelyUncovered: uncoveredByTaskAndReport.length,
+        denominator: requirementNodes.length,
+        notions: {
+          taskCovered: `a task on ${describeBoard(board)} names the requirement id (design covers / prototype satisfies); a historical task id is not counted`,
+          reportEvidenced: 'no board task covers the requirement, but an existing report named in its source: field evidences it (a dangling pointer is excluded)',
+          genuinelyUncovered: 'neither a board task nor an existing report evidences the requirement',
+        },
+        reconciliation: 'taskCovered + reportEvidenced + genuinelyUncovered = denominator; the three numbers partition the requirement blocks',
+      },
       uncovered,
       uncoveredByTaskAndReport,
       idCollisions,
@@ -414,7 +562,7 @@ function createOps(graph, board) {
           sharedScopes: shared,
           kinds: [...kinds],
           derived: `derived: board write_scopes of ${a.id} and ${b.id} intersect (${kinds.has('prefix') ? 'a directory prefix of the other' : 'the same scope'})`,
-          source: 'live board write_scopes (see inputs.board.source)',
+          source: `${describeBoard(board)} write_scopes (see inputs.board.source)`,
         });
       }
     }
@@ -444,7 +592,8 @@ function createOps(graph, board) {
       const lines = text.split(/\r?\n/);
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
-        const isWriteLine = WRITE_VERB_RE.test(line) || BOARD_WRITE_CLAIM_RE.test(line);
+        const isWriteLine = (WRITE_VERB_RE.test(line) || BOARD_WRITE_CLAIM_RE.test(line))
+          && !BOARD_SCOPE_LABEL_RE.test(line);
         if (!isWriteLine) continue;
         for (const m of line.matchAll(BOARD_PATH_RE)) {
           const p = m[1];
@@ -456,7 +605,7 @@ function createOps(graph, board) {
             declaredWriteScopes: declared,
             evidence: line.trim().slice(0, 200),
             derived: `derived: board task ${t.id} names ${p} in a write claim, but no write_scope of that task covers it`,
-            source: 'live board task text',
+            source: `${describeBoard(board)} task text`,
             line: i + 1,
           });
         }
@@ -612,6 +761,82 @@ function createOps(graph, board) {
       boardTasks.map((t) => `task:${t.id}`),
     ).length;
 
+    /* U6-A gate semantics (design graph-l5-path-redesign.md §3 Option A, the
+     * adopted conservative defaults). The wi-level fields describe the
+     * requirement-file DAG; when board blocked_by edges exist the board DAG is
+     * task-level and the wi DAG is empty — frontier states the board's own
+     * readiness rule there, so no work-item readiness is smuggled in. */
+    const dagWiNodes = [...new Set(deps.flatMap((e) => [e.from, e.to]))]
+      .filter((id) => id.startsWith('wi:')).sort();
+    const wiDagEdges = deps.filter((e) => e.from.startsWith('wi:') && e.to.startsWith('wi:'));
+    const nodeStates = dagWiNodes.map(workItemState);
+    const stateByNode = new Map(nodeStates.map((s) => [s.node, s]));
+    const order = dependencyFirstOrder(dagWiNodes, wiDagEdges);
+    const actionableOrder = order === null
+      ? null
+      : order.map((id) => ({ node: id, openness: stateByNode.get(id)?.openness ?? 'unknown' }));
+    const firstOpenId = order === null ? null : (order.find((id) => stateByNode.get(id)?.openness === 'open') ?? null);
+    const firstActionable = firstOpenId ? stateByNode.get(firstOpenId) : null;
+    const firstActionableNote = firstActionable
+      ? 'the first node in actionableOrder whose openness is open (conservative rule: unknown is NOT actionable)'
+      : order === null
+        ? 'the DAG is rejected rather than sorted: a dependency cycle was detected, so no actionable order or firstActionable is published'
+        : useBoard
+          ? 'the board DAG is task-level; work-item actionability is not computed from it — frontier states the board\'s own readiness rule'
+          : dagWiNodes.length === 0
+            ? 'the depends_on DAG carries no work-item node, so no work-item order exists'
+            : 'no node in the depends_on DAG is open (conservative rule: unknown is NOT actionable); see corpusDependencyFinding';
+
+    /* the longest chain restricted to non-closed nodes — the all-nodes view
+     * above stays; this one drops closed gates so a closed gate never headlines
+     * as something to wait for */
+    const nonClosedWi = dagWiNodes.filter((id) => stateByNode.get(id)?.openness !== 'closed');
+    const openAdj = new Map();
+    for (const e of wiDagEdges) {
+      if (!nonClosedWi.includes(e.from) || !nonClosedWi.includes(e.to)) continue;
+      if (!openAdj.has(e.from)) openAdj.set(e.from, []);
+      openAdj.get(e.from).push(e.to);
+    }
+    const openChainWalk = longestChain(openAdj, nonClosedWi);
+    const openChain = openChainWalk.path.length > 0
+      ? {
+          lengthInNodes: openChainWalk.path.length,
+          lengthInEdges: openChainWalk.path.length - 1,
+          path: openChainWalk.path,
+          notion: 'the longest chain restricted to non-closed nodes (open + unknown); a closed gate is excluded',
+        }
+      : null;
+    const openChainNote = openChain
+      ? null
+      : 'no chain of non-closed work items exists — every node in the depends_on DAG is closed, or the DAG is empty';
+
+    /* the disconnected-open-item finding: the DAG carries no open node, so the
+     * open work items with live task links are named here instead of being
+     * silently absent from the order */
+    let corpusDependencyFinding = null;
+    if (!useBoard && firstActionable === null) {
+      const dagNodeSet = new Set(dagWiNodes);
+      const allWiIds = [...new Set([
+        ...graph.nodes.filter((n) => n.type === 'work_item').map((n) => n.id),
+        ...requirementNodes.map((r) => r.props.workItem ?? 'wi:unknown'),
+      ])].sort();
+      corpusDependencyFinding = {
+        present: true,
+        disconnectedOpenWorkItems: allWiIds
+          .filter((id) => !dagNodeSet.has(id))
+          .map(workItemState)
+          .filter((s) => s.openness === 'open'),
+        consequence: 'the dependency graph connects only closed/unknown work items; the open work item(s) with live task links have no depends_on edge',
+        remedy: 'record the round plan as board blocked_by edges via swarm_task set_dependencies (blocked_by + expected_revision); the corpus fallback cannot manufacture a plan',
+        notion: 'corpus-derived openness (the nodeStates rule); the board is named by its own provenance',
+      };
+    }
+    const gatingOpenness = gatingId
+      ? (gatingId.startsWith('wi:')
+        ? (stateByNode.get(gatingId)?.openness ?? 'unknown')
+        : (taskStatusById.get(gatingId.slice('task:'.length)) === 'completed' ? 'closed' : 'open'))
+      : null;
+
     return {
       source,
       sourceReason: useBoard
@@ -624,6 +849,9 @@ function createOps(graph, board) {
         boardTasksWithBlockers: boardTasks.filter((t) => (t.blockedBy ?? []).length > 0).length,
         boardDependencyEdges: boardDeps.length,
         requirementFileDependencyEdges: workItemDeps.length,
+        openWorkItems: nodeStates.filter((s) => s.openness === 'open').length,
+        closedWorkItems: nodeStates.filter((s) => s.openness === 'closed').length,
+        unknownWorkItems: nodeStates.filter((s) => s.openness === 'unknown').length,
       },
       boardChainLength,
       longestChain: {
@@ -641,6 +869,7 @@ function createOps(graph, board) {
             type: nodesById.get(gatingId)?.type ?? null,
             gates: gatedCounts(gatingId),
             downstream: [...downstream],
+            openness: gatingOpenness,
             derived: 'derived: the last node of the longest depends_on chain is the item every other node in the chain waits for',
           }
         : null,
@@ -654,6 +883,16 @@ function createOps(graph, board) {
       note: cycles.length > 0
         ? `the DAG is rejected rather than sorted: a dependency cycle was detected among ${cycleMembers.join(', ')} — the chain above is the longest simple path through it, not a sorted one`
         : 'the DAG is rejected rather than sorted if a cycle appears; this corpus has none',
+      /* U6-A / U6-B redesign fields (graph-redesign-impl I3/I4) */
+      dependencySemantics: 'depends_on edges run dependent → dependency (B cites A ⇒ B depends on A). The gate is what the chain waits for; execution order is the reverse of the chain — the gate first when it is open. A closed gate\'s downstream is unblocked, not blocked.',
+      nodeStates,
+      actionableOrder,
+      firstActionable,
+      firstActionableNote,
+      openChain,
+      openChainNote,
+      corpusDependencyFinding,
+      boardDependencyFinding: boardDependencyFinding(),
     };
   }
 
@@ -676,7 +915,7 @@ function createOps(graph, board) {
         coversRequirementIds: (coversByTask.get(`task:${t.id}`) ?? []).map((r) => reqId(r)),
         coversNothing: !(coversByTask.get(`task:${t.id}`) ?? []).length,
         derived: 'derived: board status + board blocked_by',
-        source: 'live board',
+        source: describeBoard(board),
       };
       if (t.status === 'completed') done.push(entry);
       else if (unmet.length) blocked.push(entry);
@@ -727,6 +966,10 @@ function createOps(graph, board) {
       requirementsWithATask,
       readyMeaning: 'the board status is not completed and every blocker names a board task whose status is completed — the board\'s own rule, so the graph and the board never disagree about readiness. A blocker that names no task is not completed, so the task is not ready.',
       note: '"ready" = the rule in readyMeaning. A requirement with no task is not a ready task: it has no task at all.',
+      /* U6-B: the same absence finding critical_path publishes — the board's
+       * own dependency structure, never a work-item readiness rule (contract
+       * §3.4 / C9). */
+      boardDependencyFinding: boardDependencyFinding(),
     };
   }
 
@@ -740,6 +983,14 @@ function createOps(graph, board) {
     const promoted = [];
     const shapeCounts = { discovery: 0, heading: 0, 'bare-marker': 0 };
     const shapeExamples = { heading: [], 'bare-marker': [] };
+    /* U5-A partition (classifier v2): every node keeps its place; the headline
+     * counts only the content-bearing class, and every excluded class carries
+     * auditable examples. */
+    const partitionCounts = Object.fromEntries(PARTITION_CLASSES.map((cls) => [cls, 0]));
+    const partitionExamples = Object.fromEntries(
+      PARTITION_CLASSES.filter((cls) => cls !== 'actionable').map((cls) => [cls, []]),
+    );
+    const actionableEntries = [];
 
     /* Two promotion routes, never blurred:
      *   1. the board records it — a `discovers:` token in the promoting task's
@@ -766,6 +1017,11 @@ function createOps(graph, board) {
       if (shape !== 'discovery' && shapeExamples[shape].length < 6) {
         shapeExamples[shape].push({ report: d.props.report, line: d.props.line, text: d.label });
       }
+      const partitionClass = discoveryPartitionClass(d);
+      partitionCounts[partitionClass] += 1;
+      if (partitionClass !== 'actionable' && partitionExamples[partitionClass].length < 6) {
+        partitionExamples[partitionClass].push({ node: d.id, report: d.props.report, line: d.props.line, text: d.label });
+      }
       const entry = {
         node: d.id,
         text: d.label,
@@ -773,6 +1029,7 @@ function createOps(graph, board) {
         line: d.props.line,
         source: d.derived.source,
         signal: shape,
+        partitionClass,
         promotedTo,
         promotionRoute,
         promotionEvidence: tokenTask ? (tokenRoutes[0].token ?? null) : null,
@@ -782,6 +1039,14 @@ function createOps(graph, board) {
             : 'derived: the report line carries a follow-up marker (rule R-REPORT-FOLLOWUP); the discovery text names a live task id (OP-PROMOTION-SIGNAL)')
           : 'derived: the report line carries a follow-up marker (rule R-REPORT-FOLLOWUP); no board task names it',
       };
+      if (partitionClass === 'actionable') {
+        /* U5-C: the ready-to-paste promotion token — the node-id spelling
+         * parseDiscoveryToken already accepts (derive.mjs), built by pure
+         * string manipulation from the node's props; no file reads. */
+        const reportFile = String(d.props.report ?? '').replace(/^.*[\\/]/, '');
+        entry.promotionToken = `discovered:${reportFile}:${d.props.line}`;
+        actionableEntries.push(entry);
+      }
       if (promotedTo) promoted.push(entry);
       else unpromoted.push(entry);
     }
@@ -794,8 +1059,25 @@ function createOps(graph, board) {
         source: e.derived.source,
         line: e.derived.line,
         evidence: e.derived.evidence ?? null,
-        derived: 'derived: the report names a task id the live board does not contain (rule R-HIST-TASK-REF) — a ghost task',
+        /* the board is named by its own provenance (utility fix U4, the F8 gap):
+         * a cache-backed board is never called a live board in an answer string */
+        derived: `derived: the report names a task id absent from ${boardIsPresent(board) ? describeBoard(board) : 'the board (no board was read)'} (rule R-HIST-TASK-REF) — a ghost task`,
       }));
+
+    /* standing decisions (utility fix U3): every decision record, its
+     * open-decision lines (R-DECISION-OPEN) and what it informs — the open work
+     * the reports never carried. Read from the graph; no artefact is re-parsed. */
+    const informsEdges = edgesOfType('informs');
+    const decisionNodes = graph.nodes.filter((n) => n.type === 'decision');
+    const standingDecisions = decisionNodes.map((n) => ({
+      decision: n.id,
+      path: n.props.path ?? null,
+      title: n.props.title ?? n.label,
+      openDecisionLines: n.props.openDecisionLines ?? [],
+      informs: informsEdges.filter((e) => e.from === n.id).map((e) => e.to),
+      derived: 'derived: one node per decision record (R-DECISION-NODE); an open-decision line carries R-DECISION-OPEN',
+    }));
+    const openDecisionLineCount = standingDecisions.reduce((sum, d) => sum + d.openDecisionLines.length, 0);
 
     const reportsWithoutWorkItem = graph.nodes
       .filter((n) => n.type === 'report' && !n.props.workItem)
@@ -816,6 +1098,8 @@ function createOps(graph, board) {
         discoveredWorkNodes: discovered.length,
         unpromoted: unpromoted.length,
         promoted: promoted.length,
+        actionableDiscoveredWork: partitionCounts.actionable,
+        boilerplateDiscoveredWork: discovered.length - partitionCounts.actionable,
         liveBoardTasks: liveTaskIds.length,
         ghostTaskIds: new Set(danglingTaskReferences.map((d) => d.task)).size,
         laneReports: graph.nodes.filter((n) => n.type === 'report').length,
@@ -823,6 +1107,8 @@ function createOps(graph, board) {
         promotionsByTextSignal: byText,
         promotionTokensRead: tokensRead,
         promotionTokensUnresolved: tokensUnresolved,
+        decisionRecords: decisionNodes.length,
+        openDecisionLines: openDecisionLineCount,
       },
       promotionSignal: `a discovered_work node counts as promoted when a board task carries it. Route 1 (authoritative, the design §R2.2 promoted_to edge): the promoting task's description carries a \`discovers:\` token that names the discovery — ${tokensRead} token(s) were read from the board, ${byToken} discovery node(s) were promoted that way and ${tokensUnresolved} token(s) named no discovery. Route 2 (fallback, OP-PROMOTION-SIGNAL): the discovery's own text names a live task id — ${byText} node(s) were promoted that way. The two routes are counted separately so they are never blurred.`,
       unpromotedDiscoveredWork: unpromoted,
@@ -832,8 +1118,20 @@ function createOps(graph, board) {
         note: 'OP-DISCOVERY-SHAPE: a marker that carries no content beyond the marker word (a section heading or a bare label) is boilerplate, not a work item. The counts say how many of the current nodes would survive a fixed-shape parser (design §R3.2 step 1).',
         examples: shapeExamples,
       },
+      /* U5-A: the 7-class partition (classifier v2, design §4.1). The raw keys
+       * above stay unchanged; the headline names the actionable count with its
+       * notion — structural class only, never a live/handled verdict. */
+      discoveryPartition: {
+        counts: partitionCounts,
+        examples: partitionExamples,
+        reconciliation: 'actionable + excluded = discoveredWorkNodes',
+        notion: 'structural class of the marker line; NOT a live/handled verdict',
+      },
+      actionableDiscoveredWork: actionableEntries,
+      headline: `${partitionCounts.actionable} content-bearing follow-up lines of ${discovered.length} markers; structural class only — handled items are not detectable yet`,
       ghostTasks: danglingTaskReferences,
       reportsWithoutWorkItem,
+      standingDecisions,
     };
   }
   return {

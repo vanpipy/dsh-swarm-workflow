@@ -18,7 +18,8 @@ cannot depend on a directory the user can delete with one command, so the deriva
 (`tools/` is already in `package.json`'s `files` list) and `.swarm/` keeps only what it owns: the **output**
 cache (`.swarm/graph/corpus-graph.json`) and the **artefacts** the graph is derived from.
 
-**One copy of the parsing rules.** The builder's 23 derivation rules and the operations' `OP-*` rules move with
+**One copy of the parsing rules.** The builder's 26 derivation rules (25 through the defect-fix round; the
+utility-fix round added `R-DECISION-OPEN`) and the operations' `OP-*` rules move with
 it. The plugin tool never re-implements a rule; it calls `deriveGraph()` and `runOp()`.
 
 ---
@@ -209,4 +210,32 @@ orthogonality findings. The user chose to fix them all. What changed in this con
 Deliberately unchanged: C8 (the plugin's `delete` refusal stays a dead branch — the host's own tool is the one
 that deletes), C9 (`swarm_worktree` keeps its shape), O5 (one `depends_on` edge type with two kinds of dependency),
 O6 (the plugin cannot create a task; the host can).
+
+---
+
+## 6. The utility-fix round (2026-12-08, U1–U4 of `.swarm/requirements/graph-utility-fixes.md`)
+
+The envelope, the degradation table and §3.4 are unchanged. What changed is inside `result` payloads and the
+derive findings — `resultKeys` names the new keys without a contract edit per field:
+
+| Fix | Change |
+|---|---|
+| U1 | `coverage` result gains `coverageHeadline`: `{ taskCovered, reportEvidenced, genuinelyUncovered, denominator, notions, reconciliation }` — three labelled numbers that partition the requirement blocks, each notion naming the board by provenance (`describeBoard`), never a hardcoded "live board". `perWorkItem` entries gain `coveredByTaskIdsNotion` / `evidencedByReportIdsNotion`. Measured: the historical-credit prose in the decision record is not reproducible — `satisfies` edges only target board tasks and both consistency sets' `coveredByTaskIds` are `[]`; the arrays are labelled with that actual notion. |
+| U2 | `R-SOURCE-POINTER` widens: every repo-relative path a requirement block's `source:` field names is resolved against the repo root; non-report paths that do not exist are flagged in `findings.danglingPointers.namedPaths` (`{requirement, path, source, line, evidence}`), never as edges. Deleted `docs/` and `runtime-note.md` pointers are named there. Existing report pointers keep the F1 behaviour: flagged **and** excluded from evidence. |
+| U3 | new rule `R-DECISION-OPEN` (rules 25 → 26): decision-record lines carrying an open-decision marker (`unpushed`, `user's call`, `needs a restart`, `blocked on`, `proof bed went\|left with`) are recorded on the decision node as `props.openDecisionLines`, never as `discovered_work` (that bucket stays report-only). `expansion` result gains `standingDecisions` (one entry per decision record: id, path, title, `openDecisionLines`, `informs` targets); its `denominator` gains `decisionRecords` and `openDecisionLines`. |
+| U4 | F8 gap closed: the `expansion` ghost-task `derived` string was the last hardcoded "the live board does not contain"; it now uses `describeBoard(board)` (or "no board was read"), so a cache-input answer contains no unnegated "live board" claim. |
+
+## 7. The graph-redesign round (adopted 2026-12-07, I1–I5 of `.swarm/requirements/graph-redesign-impl.md`)
+
+Ops-only (U5 A+C, U6 B+A tool halves; the C coordinator conventions are process, recorded in
+`.swarm/decisions/2026-12-07-adopt-l4-l5-redesign.md`). derive, the rule count (26), the envelope and §3.4 are
+unchanged; no cache rebuild. Every new field is inside `result`; `resultKeys` names them.
+
+| Req | Change |
+|---|---|
+| I1 (U5-A) | `expansion` result gains `discoveryPartition` `{ counts (7 classes: heading, bare-marker, table-row, meta-label, report-header, prose-mention, actionable), examples (≤6 per excluded class), reconciliation, notion }` — classifier v2 exactly per `graph-l4-discovery-redesign.md` §4.1, a pure function of node text + the `discoveryShape` signal; `actionableDiscoveredWork` (the actionable subset, entries carry `promotionToken`); `headline` (the actionable count with its structural-class notion, never the raw count alone). `denominator` gains `actionableDiscoveredWork` / `boilerplateDiscoveredWork`; each `unpromotedDiscoveredWork` entry gains `partitionClass`. Existing keys (`discoveredWorkNodes`, `unpromoted`, `promoted`, `discoveryShape`) unchanged; actionable + excluded = discoveredWorkNodes. |
+| I2 (U5-C) | each actionable entry gains `promotionToken`: the ready-to-paste `discovered:<report-file>:<line>` node-id spelling `parseDiscoveryToken` already accepts, built by pure string manipulation from `props.report`/`props.line` (no file reads, no derive change). The existing token → `promoted_to` machinery does the rest. |
+| I3 (U6-B) | `boardDependencyFinding` `{ present, boardTasks, blockedByEdges, boardSource: describeBoard(board), consequence, remedy }` published in BOTH `critical_path.result` and `frontier.result`; counted from the answer's own board argument; the remedy names `swarm_task set_dependencies` with `blocked_by` + `expected_revision` and the host refusals. |
+| I4 (U6-A) | `critical_path` result gains `dependencySemantics` (dependent → dependency; execution order is the reverse; a closed gate's downstream is unblocked), `nodeStates` (per wi in the depends_on DAG: `{ node, requirementBlocks, evidencedBlocks, liveTaskLinks, openness, notion }`; open = ≥1 live task link ≠ completed; closed = all links completed OR zero links and ALL blocks report-evidenced; unknown otherwise, never guessed), `actionableOrder` (whole wi DAG, dependencies first; a cyclic DAG degrades to the rejection note, never a fake order), `firstActionable` (first `open` node, conservative; null + explicit note when none), `openChain` (longest chain restricted to non-closed nodes, or null + note), `corpusDependencyFinding` (when the DAG carries no open node: names the disconnected open work items with live task links). `gatingItem` gains `openness`; `denominator` gains `openWorkItems` / `closedWorkItems` / `unknownWorkItems`. The all-nodes `longestChain` / `gatingItem` view stays. When board blocked_by edges exist the wi-level fields describe an empty wi DAG (the board DAG is task-level; frontier states the board's own rule). |
+| I5 | `frontier` stays board-only (§3.4 / C9): it gains only `boardDependencyFinding`, no work-item readiness. derive.mjs unchanged, rules stay 26, no cache rebuild. |
 

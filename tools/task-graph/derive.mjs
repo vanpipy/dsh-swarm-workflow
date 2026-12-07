@@ -40,11 +40,12 @@ const RULES = {
   'R-WRITE-SCOPE': 'task --writes--> file: a board write scope that is a path.',
   'R-PRODUCES': 'task --produces--> report: a board write scope that names a .swarm/reports/*.md artefact.',
   'R-PROMOTED-TO': 'discovered work --promoted_to--> task: a board task description carries a `discovers:` token that names the discovered-work node (the design §R3.2 promotion path).',
-  'R-SOURCE-POINTER': 'requirement --evidenced_by--> report: the requirement block\'s source: field names a .swarm/reports/*.md artefact (existence is checked; a missing target is flagged dangling).',
+  'R-SOURCE-POINTER': 'requirement --evidenced_by--> report: the requirement block\'s source: field names a .swarm/reports/*.md artefact (existence is checked; a missing target is flagged dangling). Widened (utility fix U2): EVERY repo-relative path the source: field names is resolved against the repo root, and a path that does not exist is flagged in findings.danglingPointers.namedPaths — no edge is made for a non-report path, because a named path that is not a report is not evidence.',
   'R-REPORT-REQ-ID': 'report --covers--> requirement: the report body names a requirement id that is unique across the whole corpus.',
   'R-REPORT-TASK-REF': 'report --produced_by--> task: the report body names a board task id (task-NN).',
   'R-HIST-TASK-REF': 'report --produced_by--> historical task: the report body names a task-NN id that the live board does not contain (the board was reset between campaigns).',
   'R-REPORT-FILE-MENTION': 'report --writes--> file: the report names a repository path that exists on disk; the edge is a write only when the same line carries an edit verb, otherwise a reference.',
+  'R-REPORT-OWNS': 'report --owns--> file: the report states an explicit ownership claim ("files I own", "files owned") over a repository path that exists on disk — stronger than the edit-verb heuristic.',
   'R-DECISION-INFORMS': 'decision --informs--> work item / report / task: the decision record names the artefact (report file name, requirement set stem, or task id).',
   'R-REPORT-FOLLOWUP': 'report --discovers--> discovered work: a report line carries a follow-up marker (follow-up / 未覆盖 / 建议 / recommend / open item …).',
   'R-DANGLING': 'A pointer to an artefact that does not exist on disk.',
@@ -53,6 +54,7 @@ const RULES = {
   'R-REPORT-OWNERSHIP': 'Work-item ownership of a report, decided by the report itself: its header names the work item ("Work item: <stem>") or the first work-item stem in the header belongs to it.',
   'R-REPORT-NODE': 'Report node: one file in .swarm/reports/.',
   'R-DECISION-NODE': 'Decision node: one file in .swarm/decisions/.',
+  'R-DECISION-OPEN': 'Decision open line: a decision-record line carrying an open-decision marker (unpushed / user\'s call / needs a restart / blocked on / proof bed went|left with) — recorded on the decision node as openDecisionLines, never as a discovered_work node (the discovery bucket stays report-only).',
 };
 
 /* ------------------------------------------------------------------ *
@@ -87,6 +89,13 @@ const DISCOVERS_TOKEN_RE =
   /\bdiscover(?:s|ed)\s*[:：]\s*`?((?:discovered|disc)?[:：]?(?:[A-Za-z0-9._-]+[\\/])*[A-Za-z0-9._-]+\.md[#:：]\d{1,4})`?/gi;
 const FOLLOWUP_RE =
   /(follow-?up|followup|未覆盖|未解决|建议\s*(新建|Lead|补|后续)|遗留|待办|open item|not covered|recommend|下一步|next step|后续工作)/i;
+/* the open-decision markers of a decision record (utility fix U3): the phrasing
+ * the standing decisions actually use — "stays unpushed", "the user's call on
+ * timing", "needs a restart", "blocked on" — plus the proof-bed deletion line
+ * ("proof bed went/left with"). Kept apart from FOLLOWUP_RE so the report-only
+ * discovered_work bucket is unchanged: a decision marker is an open-decision
+ * line on its decision node, never a discovery node. */
+const DECISION_OPEN_RE = /(unpushed|user's call|needs a restart|blocked on|proof bed (?:went|left) with)/i;
 export const WRITE_VERB_RE =
   /(修改|新增|删除|重写|修复|编辑|替换|添加|新建|补上|改写|改为|修正|updated|rewrote|replaced|edited|changed|fixed|added|created|removed|wrote|written|patched)/i;
 /** a label line that merely enumerates files is not a write by itself */
@@ -340,6 +349,8 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
    * ------------------------------------------------------------------ */
   const nodes = new Map();
   const edges = [];
+  /* dedup by edge id in O(1): the array scan made addEdge O(E) per insert (audit N5) */
+  const edgesById = new Map();
 
   function addNode(id, type, label, props, derived) {
     if (!id) return null;
@@ -357,8 +368,9 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
   function addEdge(type, from, to, props, derived) {
     if (!from || !to || from === to) return null;
     const id = `e:${type}:${from}->${to}`;
-    if (edges.some((e) => e.id === id)) return null;
+    if (edgesById.has(id)) return null;
     const edge = { id, type, from, to, props: props ?? {}, derived };
+    edgesById.set(id, edge);
     edges.push(edge);
     return edge;
   }
@@ -552,7 +564,7 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
         title: b.title,
         fieldsPresent: b.fieldsPresent,
       }, {
-        rule: b.id.startsWith('#') ? 'R-REQ-BLOCK' : 'R-REQ-BLOCK',
+        rule: 'R-REQ-BLOCK',
         source: `.swarm/requirements/${file}`,
         line: b.line,
         endLine: b.endLine,
@@ -597,8 +609,16 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
       promotionTokens.push({ taskId: t.id, token: m[1] });
     }
     for (const scope of t.writeScopes ?? []) {
-      /* the path style is the board's, not the graph's: one file node per path */
+      /* the path style is the board's, not the graph's: one file node per path.
+       * The node is created here so every writes edge targets an existing node
+       * (audit M2): report mentions skip `.swarm/` paths, so nothing else would
+       * create the file node for a board scope. */
       const scopePath = String(scope).replace(/\\/g, '/');
+      addNode(`file:${scopePath}`, 'file', scopePath, { path: scopePath, fromBoardScope: true }, {
+        rule: 'R-WRITE-SCOPE',
+        source: `board task ${t.id} write_scopes`,
+        line: null,
+      });
       addEdge('writes', `task:${t.id}`, `file:${scopePath}`, { scopeKind: 'board write scope', scopePath: scope }, {
         rule: 'R-WRITE-SCOPE',
         source: `board task ${t.id} write_scopes`,
@@ -984,6 +1004,32 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
     }
   }
 
+  /* R-SOURCE-POINTER widened (utility fix U2): every repo-relative path the
+   * source: field names is resolved against the repo root — not only the
+   * .swarm/reports/ pointers above. A path that does not exist is recorded in
+   * findings.danglingPointers.namedPaths; no edge is made, so coverage evidence
+   * is unchanged (a named path that is not a report is not evidence). */
+  const danglingNamedPaths = [];
+  for (const r of requirementNodes) {
+    const seen = new Set();
+    /* the host writes POSIX or Windows separators; the separator must not
+     * decide whether the rule fires */
+    const sourceText = r.block.source.replace(/\\/g, '/');
+    for (const m of sourceText.matchAll(REPO_FILE_RE)) {
+      const p = m[1];
+      if (seen.has(p)) continue;
+      seen.add(p);
+      if (fs.existsSync(path.join(REPO, p))) continue;
+      danglingNamedPaths.push({
+        requirement: r.nodeId,
+        path: p,
+        source: `.swarm/requirements/${r.file}`,
+        line: r.block.line,
+        evidence: excerpt(r.block.source),
+      });
+    }
+  }
+
   /* decisions */
   for (const file of decisionFiles) {
     const abs = path.join(decisionDir, file);
@@ -991,7 +1037,7 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
     const text = readText(abs);
     const lines = text.split(/\r?\n/);
     const did = `decision:${file.replace(/\.md$/, '')}`;
-    addNode(did, 'decision', file.replace(/^\d{4}-\d{2}-\d{2}-/, ''), {
+    const decisionNode = addNode(did, 'decision', file.replace(/^\d{4}-\d{2}-\d{2}-/, ''), {
       path: relPath,
       title: clean((lines.find((l) => /^#\s/.test(l)) || '').replace(/^#\s*/, '')),
       lines: lines.length,
@@ -1001,13 +1047,22 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
       line: 1,
     });
     const mentioned = new Set();
+    /* the open-decision lines (utility fix U3, rule R-DECISION-OPEN): the
+     * standing facts the answers must surface, read with the decision markers */
+    const openLines = [];
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
+      if (DECISION_OPEN_RE.test(line) && clean(line).length > 12) {
+        openLines.push({ line: i + 1, text: excerpt(clean(line), 200), rule: 'R-DECISION-OPEN' });
+      }
       for (const m of line.matchAll(/([A-Za-z0-9._-]+\.md)/g)) {
         const name = m[1];
         if (name === file) continue;
         if (mentioned.has(name)) continue;
-        if (listMd(reportDir).includes(name)) {
+        /* the SELF_REPORTS-filtered set, read once above — not a per-mention
+         * directory re-read, and not the unfiltered list (audit N5): an informs
+         * edge must not target a report the graph deliberately does not ingest */
+        if (reportFileSet.has(name)) {
           mentioned.add(name);
           addEdge('informs', did, reportNodeId(name), {}, {
             rule: 'R-DECISION-INFORMS',
@@ -1042,6 +1097,7 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
         });
       }
     }
+    decisionNode.props.openDecisionLines = openLines;
   }
 
   /* work item --depends_on--> work item: a requirement set cites another item's report or requirement set */
@@ -1088,7 +1144,11 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
 
   // -- coverage --------------------------------------------------------
   const satisfiedReqs = new Set(outEdges('satisfies').map((e) => e.from));
-  const evidencedReqs = new Set(outEdges('evidenced_by').map((e) => e.from));
+  /* a dangling pointer (pointerExists:false) is not evidence — it is flagged
+     in findings.danglingPointers instead (audit M1) */
+  const evidencedReqs = new Set(
+    outEdges('evidenced_by').filter((e) => e.props?.pointerExists !== false).map((e) => e.from),
+  );
   const coverage = requirementNodes.map((r) => ({
     requirement: r.nodeId,
     id: r.id,
@@ -1152,6 +1212,8 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
   findings.danglingPointers = {
     reportPointers: danglingReportPointers,
     taskReferences: danglingTaskReferences,
+    namedPaths: danglingNamedPaths,
+    namedPathsNote: 'every repo-relative path named in a requirement source: field, resolved against the repo root (R-SOURCE-POINTER widened); a path that does not exist is listed here. A dangling report pointer is also listed in reportPointers and excluded from coverage evidence.',
   };
 
   // -- write-scope conflicts ------------------------------------------

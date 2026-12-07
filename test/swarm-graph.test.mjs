@@ -20,7 +20,7 @@
  *   & "D:\software\dsh\DeepSeek Harness.exe" test/swarm-graph.test.mjs
  * or with any Node: npm test
  */
-import { mkdtempSync, mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs'
+import fs, { mkdtempSync, mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -374,6 +374,709 @@ if (taskGraph !== null) {
 }
 
 // ---------------------------------------------------------------------------
+// Regression fixture — the audited defects (graph-defect-fixes F1, F2, F4..F8).
+// A SECOND workspace, so the fixture above and every count it pins stay
+// untouched. Each check below names the defect it fails on when the fix is
+// reverted (the mutation proofs are recorded in the lane report).
+// ---------------------------------------------------------------------------
+
+if (taskGraph !== null) {
+  const regWorkspace = mkdtempSync(join(tmpdir(), 'swarm-graph-regressions-'))
+  const regSwarm = join(regWorkspace, '.swarm')
+  mkdirSync(join(regSwarm, 'requirements'), { recursive: true })
+  mkdirSync(join(regSwarm, 'reports'), { recursive: true })
+  mkdirSync(join(regSwarm, 'decisions'), { recursive: true })
+  mkdirSync(join(regWorkspace, 'src'), { recursive: true })
+  writeFileSync(join(regWorkspace, 'src', 'owned.mjs'), 'export const owned = true\n', 'utf8')
+
+  writeFileSync(
+    join(regSwarm, 'requirements', 'regression.md'),
+    [
+      '# Requirement set — regression',
+      '',
+      '## F1 — Dangling evidence is not evidence',
+      '',
+      'A dangling source pointer must not count as report evidence.',
+      '',
+      'check: F1 is absent from evidencedByReportIds.',
+      'source: .swarm/reports/regression-missing.md:1',
+      '',
+      '## F2 — Real evidence still counts',
+      '',
+      'An existing report pointer still counts as report evidence.',
+      '',
+      'check: F2 is present in evidencedByReportIds.',
+      'source: .swarm/reports/regression-lane.md:1',
+      '',
+    ].join('\n'),
+    'utf8',
+  )
+  // no headed id line: the chunked fallback gives this block a positional id
+  writeFileSync(
+    join(regSwarm, 'requirements', 'positional.md'),
+    [
+      'A requirement with no written id.',
+      '',
+      'check: the block gets a positional id.',
+      'source: regression-lane.md:1',
+      '',
+    ].join('\n'),
+    'utf8',
+  )
+  writeFileSync(
+    join(regSwarm, 'reports', 'regression-lane.md'),
+    [
+      '# Lane report — regression lane',
+      '',
+      'Work item: `regression`',
+      '',
+      'Files I own: src/owned.mjs',
+      '',
+      '## Not covered',
+      '',
+      '- follow-up: the positional block still needs a written id',
+      '',
+    ].join('\n'),
+    'utf8',
+  )
+  // a SELF_REPORTS name: the graph must not ingest it, and a decision that
+  // names it must not grow an informs edge into the void
+  writeFileSync(
+    join(regSwarm, 'reports', 'corpus-graph-findings.md'),
+    '# Findings\n\nThis report is excluded from ingestion.\n',
+    'utf8',
+  )
+  writeFileSync(
+    join(regSwarm, 'decisions', '2026-12-07-regression.md'),
+    [
+      '# Decision — regression',
+      '',
+      'This decision names regression-lane.md and the regression set.',
+      'It also names corpus-graph-findings.md, which the graph does not ingest.',
+      '',
+    ].join('\n'),
+    'utf8',
+  )
+
+  const regBoard = {
+    capturedAt: '2026-12-07T00:00:00.000Z',
+    capturedBy: 'board snapshot cache (not a live board): .swarm/graph/board-snapshot.json — captured 2026-12-07T00:00:00.000Z',
+    tasks: [
+      {
+        id: 'task-1',
+        subject: 'Own the regression lane',
+        text: 'Write scope: docs/banner.md (the banner target).\nLater I edited lib/real.mjs without declaring it.',
+        status: 'in_progress',
+        blockedBy: [],
+        writeScopes: ['src/', '.swarm/reports/regression-lane.md'],
+      },
+      {
+        id: 'task-2',
+        subject: 'Share the scope',
+        text: 'This task names no requirement.',
+        status: 'pending',
+        blockedBy: [],
+        writeScopes: ['src/'],
+      },
+    ],
+  }
+
+  const regGraph = taskGraph.deriveGraph({ root: regWorkspace, board: regBoard })
+  const regNodeIds = new Set(regGraph.nodes.map((node) => node.id))
+  const regContext = { board: regBoard, root: regWorkspace }
+
+  // F1 — a dangling evidence pointer must not count as report evidence
+  const regCoverage = taskGraph.runOp('coverage', regGraph, regContext)
+  const regWi = regCoverage?.result?.perWorkItem?.find((entry) => entry.workItem === 'wi:regression')
+  check(
+    'F1: a dangling evidence pointer is not report evidence',
+    JSON.stringify(regWi?.evidencedByReportIds) === JSON.stringify(['F2'])
+      && JSON.stringify(regWi?.uncoveredByTaskAndReportIds) === JSON.stringify(['F1']),
+    `expected evidencedByReportIds ['F2'] and uncoveredByTaskAndReportIds ['F1'], got ${JSON.stringify(regWi)}`,
+  )
+  const f1Uncovered = regCoverage?.result?.uncovered?.find((entry) => entry.corpusId === 'req:regression:F1')
+  check(
+    'F1: the uncovered entry carries no phantom evidence',
+    f1Uncovered?.evidencedByReport === false && JSON.stringify(f1Uncovered?.evidence) === JSON.stringify([]),
+    JSON.stringify(f1Uncovered),
+  )
+  check(
+    'F1: the derivation coverage agrees — the dangling pointer leaves F1 uncovered',
+    regGraph.findings?.coverage?.evidencedByAReport === 2
+      && (regGraph.findings?.coverage?.uncovered ?? []).some((entry) => entry.requirement === 'req:regression:F1'),
+    JSON.stringify(regGraph.findings?.coverage?.perWorkItem),
+  )
+
+  // F2 — every board write scope edge targets an existing file node
+  const regWrites = regGraph.edges.filter((edge) => edge.type === 'writes')
+  const regMissingTargets = regWrites.filter((edge) => !regNodeIds.has(edge.to))
+  check(
+    'F2: every board write scope edge targets an existing file node',
+    regWrites.length >= 3 && regMissingTargets.length === 0,
+    `missing targets: ${regMissingTargets.map((edge) => edge.id).join(', ') || 'none'}`,
+  )
+  check(
+    'F2: the scope file nodes exist (directory scope and report scope alike)',
+    regNodeIds.has('file:src/') && regNodeIds.has('file:.swarm/reports/regression-lane.md'),
+    [...regNodeIds].filter((id) => id.startsWith('file:')).join(', '),
+  )
+
+  // F4 — the scope-declaration label line is not an undeclared write
+  const regConflicts = taskGraph.runOp('conflicts', regGraph, regContext)
+  const regUndeclaredPaths = (regConflicts?.result?.undeclaredScopeWrites ?? []).map((entry) => entry.path)
+  check(
+    'F4: the scope-declaration label is not an undeclared write, a real one still is',
+    !regUndeclaredPaths.includes('docs/banner.md') && regUndeclaredPaths.includes('lib/real.mjs'),
+    `undeclared paths: ${regUndeclaredPaths.join(', ') || 'none'}`,
+  )
+
+  // F5 — every rule the graph uses is declared in the schema
+  const regDeclaredRules = new Set(regGraph.schema.rules.map((rule) => rule.id))
+  const regUsedRules = new Set(
+    [...regGraph.nodes.map((node) => node.derived?.rule), ...regGraph.edges.map((edge) => edge.derived?.rule)].filter(Boolean),
+  )
+  const regUndeclaredRules = [...regUsedRules].filter((rule) => !regDeclaredRules.has(rule))
+  check(
+    'F5: every rule the graph uses is declared (R-REPORT-OWNS included)',
+    regUsedRules.has('R-REPORT-OWNS') && regUndeclaredRules.length === 0,
+    `used but not declared: ${regUndeclaredRules.join(', ') || 'none'}; R-REPORT-OWNS used: ${regUsedRules.has('R-REPORT-OWNS')}`,
+  )
+
+  // F6 — a positional-id block carries the same named provenance, no dead ternary
+  const regPositional = regGraph.nodes.find((node) => node.id === 'req:positional:#1')
+  check(
+    'F6: a positional-id block carries the R-REQ-BLOCK provenance',
+    regPositional?.derived?.rule === 'R-REQ-BLOCK',
+    JSON.stringify(regPositional?.derived),
+  )
+
+  // F7 — the decision pass uses the filtered report set and reads the directory once
+  check(
+    'F7: no informs edge targets a report the graph does not ingest',
+    !regGraph.edges.some((edge) => edge.type === 'informs' && edge.to === 'report:corpus-graph-findings'),
+    regGraph.edges.filter((edge) => edge.type === 'informs').map((edge) => edge.id).join(', '),
+  )
+  const regReportsDir = resolve(join(regSwarm, 'reports'))
+  let regReportDirReads = 0
+  const originalReaddirSync = fs.readdirSync
+  fs.readdirSync = (...args) => {
+    if (resolve(String(args[0])) === regReportsDir) regReportDirReads += 1
+    return originalReaddirSync(...args)
+  }
+  try {
+    taskGraph.deriveGraph({ root: regWorkspace, board: regBoard })
+  } finally {
+    fs.readdirSync = originalReaddirSync
+  }
+  check('F7: the derivation reads the report directory once', regReportDirReads === 1, `reads: ${regReportDirReads}`)
+
+  // F8 — a cache-backed board is never called a live board in an answer string
+  check(
+    'F8: conflicts names the cache, not a live board',
+    (regConflicts?.result?.scopeIntersections ?? []).length > 0
+      && regConflicts.result.scopeIntersections.every((entry) => /cache/.test(entry.source) && !/live board/.test(entry.source))
+      && (regConflicts?.result?.undeclaredScopeWrites ?? []).every((entry) => /cache/.test(entry.source) && !/live board/.test(entry.source)),
+    JSON.stringify((regConflicts?.result?.scopeIntersections ?? []).map((entry) => entry.source)),
+  )
+  const regFrontier = taskGraph.runOp('frontier', regGraph, regContext)
+  const regFrontierEntries = [
+    ...(regFrontier?.result?.readyTasks ?? []),
+    ...(regFrontier?.result?.blockedTasks ?? []),
+    ...(regFrontier?.result?.completedTasks ?? []),
+  ]
+  check(
+    'F8: frontier names the cache, not a live board',
+    regFrontierEntries.length > 0
+      && regFrontierEntries.every((entry) => /cache/.test(entry.source) && !/live board/.test(entry.source)),
+    JSON.stringify(regFrontierEntries.map((entry) => entry.source)),
+  )
+
+  rmSync(regWorkspace, { recursive: true, force: true })
+}
+
+// ---------------------------------------------------------------------------
+// Utility regressions — graph-utility-fixes U1, U2, U3, and the U4 wording gap.
+// A THIRD workspace, so the fixtures above and every count they pin stay
+// untouched. Each check names the behaviour it fails on when the fix is absent
+// (the red run is recorded in the lane report).
+// ---------------------------------------------------------------------------
+
+if (taskGraph !== null) {
+  const utilWorkspace = mkdtempSync(join(tmpdir(), 'swarm-graph-utility-'))
+  const utilSwarm = join(utilWorkspace, '.swarm')
+  mkdirSync(join(utilSwarm, 'requirements'), { recursive: true })
+  mkdirSync(join(utilSwarm, 'reports'), { recursive: true })
+  mkdirSync(join(utilSwarm, 'decisions'), { recursive: true })
+
+  writeFileSync(
+    join(utilSwarm, 'requirements', 'utility.md'),
+    [
+      '# Requirement set — utility',
+      '',
+      '## C1 — Covered by a board task',
+      '',
+      'A board task names this id.',
+      '',
+      'check: C1 is task-covered.',
+      'source: the assignment',
+      '',
+      '## C2 — Evidenced by an existing report only',
+      '',
+      'No task names this id; an existing report is its evidence.',
+      '',
+      'check: C2 is report-evidenced.',
+      'source: .swarm/reports/utility-lane.md:1',
+      '',
+      '## C3 — Covered by neither',
+      '',
+      'No task and no report evidence.',
+      '',
+      'check: C3 is genuinely uncovered.',
+      'source: the assignment',
+      '',
+      '## C4 — Named paths that no longer exist',
+      '',
+      'The source field names deleted paths.',
+      '',
+      'check: the deleted paths are flagged dangling.',
+      'source: docs/host-adaptation.md:1, runtime-note.md:2 and .swarm/reports/utility-missing.md:1',
+      '',
+    ].join('\n'),
+    'utf8',
+  )
+  writeFileSync(
+    join(utilSwarm, 'reports', 'utility-lane.md'),
+    [
+      '# Lane report — utility lane',
+      '',
+      'Work item: `utility`',
+      '',
+      'Produced by task-99, which the board does not contain.',
+      '',
+      '- follow-up: the utility bed still needs a written id',
+      '',
+    ].join('\n'),
+    'utf8',
+  )
+  writeFileSync(
+    join(utilSwarm, 'decisions', '2026-12-08-utility.md'),
+    [
+      '# Decision — utility',
+      '',
+      'Work item: `utility`',
+      '',
+      'This decision names utility-lane.md.',
+      '',
+      '- The branch `004-graph-task-capability` stays unpushed until the user says otherwise.',
+      "- Fixing the pinned defects (KD-01…KD-06) remains the user's call on timing.",
+      '- The running host serves the old code, and it needs a restart to load the new one.',
+      '- The graph-lab proof bed went with `docs/`.',
+      '',
+    ].join('\n'),
+    'utf8',
+  )
+
+  const utilBoard = {
+    capturedAt: '2026-12-08T00:00:00.000Z',
+    capturedBy: 'board snapshot cache (not a live board): .swarm/graph/board-snapshot.json — captured 2026-12-08T00:00:00.000Z',
+    tasks: [
+      {
+        id: 'task-1',
+        subject: 'Cover C1',
+        text: 'Full requirement set: .swarm/requirements/utility.md (C1).',
+        status: 'in_progress',
+        blockedBy: [],
+        writeScopes: ['src/'],
+      },
+    ],
+  }
+
+  const utilGraph = taskGraph.deriveGraph({ root: utilWorkspace, board: utilBoard })
+  const utilContext = { board: utilBoard, root: utilWorkspace }
+  const utilCoverage = taskGraph.runOp('coverage', utilGraph, utilContext)
+  const utilWi = utilCoverage?.result?.perWorkItem?.find((entry) => entry.workItem === 'wi:utility')
+
+  // U1 — three labelled numbers that reconcile with the denominator
+  const headline = utilCoverage?.result?.coverageHeadline
+  check(
+    'U1: the coverage answer surfaces three labelled numbers reconciling with the denominator',
+    headline?.taskCovered === 1
+      && headline?.reportEvidenced === 1
+      && headline?.genuinelyUncovered === 2
+      && headline?.denominator === 4
+      && headline.taskCovered + headline.reportEvidenced + headline.genuinelyUncovered === headline.denominator
+      && typeof headline?.notions?.taskCovered === 'string' && headline.notions.taskCovered.length > 0
+      && typeof headline?.notions?.reportEvidenced === 'string' && headline.notions.reportEvidenced.length > 0
+      && typeof headline?.notions?.genuinelyUncovered === 'string' && headline.notions.genuinelyUncovered.length > 0,
+    `expected {taskCovered 1, reportEvidenced 1, genuinelyUncovered 2, denominator 4} with three notion labels, got ${JSON.stringify(headline)}`,
+  )
+  // U1 — the covered array's notion is the board's own tasks, never historical credit
+  check(
+    'U1: the per-work-item covered array states its notion — board tasks only, never historical',
+    JSON.stringify(utilWi?.coveredByTaskIds) === JSON.stringify(['C1'])
+      && typeof utilWi?.coveredByTaskIdsNotion === 'string'
+      && /historical/i.test(utilWi.coveredByTaskIdsNotion)
+      && !/live board/i.test(utilWi.coveredByTaskIdsNotion)
+      && utilGraph.nodes.some((node) => node.type === 'historical_task' && node.props.boardId === 'task-99')
+      && utilGraph.edges.filter((edge) => edge.type === 'satisfies')
+        .every((edge) => utilGraph.nodes.find((node) => node.id === edge.to)?.type === 'task'),
+    `expected coveredByTaskIds ['C1'] with a notion label excluding historical credit, got ${JSON.stringify(utilWi)}`,
+  )
+
+  // U2 — every named source path is resolved against the repo root
+  const namedPaths = utilGraph.findings?.danglingPointers?.namedPaths ?? []
+  const namedPathStrings = namedPaths.map((entry) => entry.path)
+  check(
+    'U2: deleted docs/ and runtime-note.md paths named in a source: field are flagged dangling',
+    namedPathStrings.includes('docs/host-adaptation.md')
+      && namedPathStrings.includes('runtime-note.md')
+      && namedPaths.every((entry) => entry.requirement && entry.source && entry.line),
+    `expected docs/host-adaptation.md and runtime-note.md among namedPaths, got ${JSON.stringify(namedPaths)}`,
+  )
+  check(
+    'U2: an existing named path is not flagged',
+    !namedPathStrings.includes('.swarm/reports/utility-lane.md'),
+    namedPathStrings.join(', '),
+  )
+  check(
+    'U2 x F1: a dangling report pointer is flagged AND excluded from report evidence',
+    (utilGraph.findings?.danglingPointers?.reportPointers ?? []).some((entry) => entry.pointer === 'report:utility-missing')
+      && JSON.stringify(utilWi?.uncoveredByTaskAndReportIds) === JSON.stringify(['C3', 'C4']),
+    `expected utility-missing flagged and uncoveredByTaskAndReportIds ['C3','C4'], got ${JSON.stringify(utilWi?.uncoveredByTaskAndReportIds)}`,
+  )
+
+  // U3 — the standing decision and its open lines are published in an answer
+  const utilExpansion = taskGraph.runOp('expansion', utilGraph, utilContext)
+  const standing = utilExpansion?.result?.standingDecisions ?? []
+  const utilDecision = standing.find((entry) => entry.path === '.swarm/decisions/2026-12-08-utility.md')
+  const openTexts = (utilDecision?.openDecisionLines ?? []).map((entry) => entry.text).join('\n')
+  check(
+    'U3: the expansion answer publishes the standing decision and its open-decision lines',
+    standing.length === 1
+      && /stays unpushed/.test(openTexts)
+      && /user's call/.test(openTexts)
+      && /needs a restart/.test(openTexts)
+      && /proof bed went with/.test(openTexts),
+    `expected one standing decision with the four open phrasings, got ${JSON.stringify(standing)}`,
+  )
+  const utilSerialized = JSON.stringify(utilExpansion)
+  check(
+    'U3: the four standing facts are reachable in the serialized answer',
+    /004-graph-task-capability/.test(utilSerialized)
+      && /unpushed/.test(utilSerialized)
+      && /KD-01/.test(utilSerialized)
+      && /KD-06/.test(utilSerialized)
+      && /needs a restart/.test(utilSerialized)
+      && /graph-lab proof bed went with/.test(utilSerialized),
+    'a standing fact is missing from the serialized expansion answer',
+  )
+  check(
+    'U3: decision markers do not inflate the report-only discovery bucket',
+    utilExpansion?.result?.denominator?.discoveredWorkNodes === 1,
+    `expected 1 discovered work node (the report follow-up only), got ${utilExpansion?.result?.denominator?.discoveredWorkNodes}`,
+  )
+
+  // U4 — no answer string calls the cache-backed board a live board (the F8 gap)
+  const utilAnswers = taskGraph.OP_NAMES.map((op) => JSON.stringify(taskGraph.runOp(op, utilGraph, utilContext)))
+  const liveBoardHits = utilAnswers.flatMap((text) => [...text.replaceAll('not a live board', '').matchAll(/live board/g)])
+  check(
+    'U4: no answer string calls the cache-backed board a live board, ghost wording included',
+    liveBoardHits.length === 0
+      && (utilExpansion?.result?.ghostTasks ?? []).length > 0
+      && /cache/.test(utilExpansion.result.ghostTasks[0].derived),
+    `expected zero 'live board' hits outside the negated cache marker and a cache-named ghost wording, got ${liveBoardHits.length} hits, ghost derived: ${JSON.stringify(utilExpansion?.result?.ghostTasks?.[0]?.derived)}`,
+  )
+
+  rmSync(utilWorkspace, { recursive: true, force: true })
+}
+
+// ---------------------------------------------------------------------------
+// Redesign regressions — graph-redesign-impl I1–I4 (the adopted U5 A+C / U6 B+A
+// packages). FOURTH and FIFTH workspaces, so every fixture above and every count
+// it pins stays untouched. Each check names the behaviour it fails on when the
+// implementation is absent (the red run is recorded in the lane report).
+// ---------------------------------------------------------------------------
+
+if (taskGraph !== null) {
+  // -- I1/I2/I3 discovery fixture: one node per partition class --------------
+  const rdWorkspace = mkdtempSync(join(tmpdir(), 'swarm-graph-redesign-'))
+  const rdSwarm = join(rdWorkspace, '.swarm')
+  mkdirSync(join(rdSwarm, 'requirements'), { recursive: true })
+  mkdirSync(join(rdSwarm, 'reports'), { recursive: true })
+  writeFileSync(
+    join(rdSwarm, 'requirements', 'redesign.md'),
+    [
+      '# Requirement set — redesign',
+      '',
+      '## R1 — A requirement with no evidence',
+      '',
+      'The block exists so the work item has one requirement.',
+      '',
+      'check: the block is counted.',
+      'source: the assignment',
+      '',
+    ].join('\n'),
+    'utf8',
+  )
+  // line numbers matter: the actionable list item is line 17, and the I2
+  // round-trip token must name exactly that line.
+  writeFileSync(
+    join(rdSwarm, 'reports', 'redesign-lane.md'),
+    [
+      '# Lane report — redesign lane',
+      '',
+      'Work item: `redesign`',
+      '',
+      '## Not covered',
+      '',
+      '**follow-up**',
+      '',
+      '| R-C3 — craft cross-references resolve | met | recommend a re-check |',
+      '',
+      '**Named sub-items NOT covered (each with its reason):**',
+      '',
+      'Lane: skill-lane — Round: E2 follow-up on finding',
+      '',
+      'The behaviours the plugin ships still hold; no follow-up is needed here.',
+      '',
+      '- follow-up: the redesign bed still needs a written id',
+      '',
+    ].join('\n'),
+    'utf8',
+  )
+  const rdBoard0 = boardOf([])
+  const rdGraph = taskGraph.deriveGraph({ root: rdWorkspace, board: rdBoard0 })
+  const rdContext0 = { board: rdBoard0, root: rdWorkspace }
+  const rdExpansion = taskGraph.runOp('expansion', rdGraph, rdContext0)
+  const rdPartition = rdExpansion?.result?.discoveryPartition
+  const rdClasses = ['heading', 'bare-marker', 'table-row', 'meta-label', 'report-header', 'prose-mention', 'actionable']
+  check(
+    'I1: the discovery partition reconciles with the raw denominator on a mixed fixture',
+    rdClasses.every((cls) => rdPartition?.counts?.[cls] === 1)
+      && rdExpansion?.result?.denominator?.discoveredWorkNodes === 7
+      && rdExpansion?.result?.denominator?.actionableDiscoveredWork === 1
+      && rdExpansion?.result?.denominator?.boilerplateDiscoveredWork === 6
+      && rdClasses.reduce((sum, cls) => sum + (rdPartition?.counts?.[cls] ?? 0), 0) === 7
+      && rdPartition?.reconciliation === 'actionable + excluded = discoveredWorkNodes'
+      && typeof rdPartition?.notion === 'string' && /structural/i.test(rdPartition.notion)
+      && rdClasses.filter((cls) => cls !== 'actionable')
+        .every((cls) => Array.isArray(rdPartition?.examples?.[cls]) && rdPartition.examples[cls].length === 1)
+      && (rdExpansion?.result?.unpromotedDiscoveredWork ?? []).length === 7
+      && rdExpansion.result.unpromotedDiscoveredWork.every((entry) => rdClasses.includes(entry.partitionClass)),
+    `expected one node per class reconciling to 7, got ${JSON.stringify(rdPartition?.counts)} / ${JSON.stringify(rdExpansion?.result?.denominator)}`,
+  )
+  check(
+    'I1: the headline counts the actionable line, not the raw markers',
+    rdExpansion?.result?.actionableDiscoveredWork?.length === 1
+      && rdExpansion.result.actionableDiscoveredWork[0]?.node === 'discovered:redesign-lane.md:17'
+      && /1 content-bearing follow-up lines of 7 markers/.test(String(rdExpansion?.result?.headline ?? ''))
+      && /structural class only/.test(String(rdExpansion?.result?.headline ?? '')),
+    `expected the headline to count the line-17 list item, got headline=${JSON.stringify(rdExpansion?.result?.headline)} actionable=${JSON.stringify(rdExpansion?.result?.actionableDiscoveredWork)}`,
+  )
+
+  // -- I2: the emitted token round-trips through a board task ----------------
+  const rdToken = rdExpansion?.result?.actionableDiscoveredWork?.[0]?.promotionToken
+  const rdPromoBoard = boardOf([
+    {
+      id: 'task-9',
+      subject: 'Promote the discovery',
+      text: `Promotes the follow-up. discovers: ${rdToken}`,
+      status: 'pending',
+      blockedBy: [],
+      writeScopes: [],
+    },
+  ])
+  const rdPromoGraph = taskGraph.deriveGraph({ root: rdWorkspace, board: rdPromoBoard })
+  const rdPromoExpansion = taskGraph.runOp('expansion', rdPromoGraph, { board: rdPromoBoard, root: rdWorkspace })
+  check(
+    'I2: the emitted promotionToken round-trips through a board task to a promoted_to edge',
+    rdToken === 'discovered:redesign-lane.md:17'
+      && rdPromoExpansion?.result?.denominator?.promoted === 1
+      && rdPromoExpansion?.result?.denominator?.promotionsByToken === 1
+      && rdPromoExpansion?.result?.promotedDiscoveredWork?.[0]?.promotionRoute === 'discovers-token'
+      && rdPromoExpansion?.result?.promotedDiscoveredWork?.[0]?.node === 'discovered:redesign-lane.md:17'
+      && rdPromoGraph.edges.some((edge) => edge.type === 'promoted_to'
+        && edge.from === 'discovered:redesign-lane.md:17' && edge.to === 'task:task-9'),
+    `expected token discovered:redesign-lane.md:17 to promote via discovers-token, got token=${JSON.stringify(rdToken)} denominator=${JSON.stringify(rdPromoExpansion?.result?.denominator)}`,
+  )
+
+  // -- I3: the board-dependency absence finding in BOTH answers --------------
+  const rdCritical0 = taskGraph.runOp('critical_path', rdGraph, rdContext0)
+  const rdFrontier0 = taskGraph.runOp('frontier', rdGraph, rdContext0)
+  const rdFindingCp = rdCritical0?.result?.boardDependencyFinding
+  const rdFindingFr = rdFrontier0?.result?.boardDependencyFinding
+  const rdRemedyOk = (finding) => /set_dependencies/.test(String(finding?.remedy ?? ''))
+    && /blocked_by/.test(String(finding?.remedy ?? ''))
+    && /expected_revision/.test(String(finding?.remedy ?? ''))
+    && /self-blocks/.test(String(finding?.remedy ?? ''))
+    && /nonexistent blockers/.test(String(finding?.remedy ?? ''))
+    && /cycles/.test(String(finding?.remedy ?? ''))
+  check(
+    'I3: a 0-edge board publishes the absence finding in both answers with the remedy named',
+    rdFindingCp?.present === false && rdFindingFr?.present === false
+      && rdFindingCp?.blockedByEdges === 0 && rdFindingFr?.blockedByEdges === 0
+      && rdFindingCp?.boardTasks === 0 && rdFindingFr?.boardTasks === 0
+      && typeof rdFindingCp?.boardSource === 'string' && !/live board/.test(rdFindingCp.boardSource)
+      && typeof rdFindingFr?.boardSource === 'string' && !/live board/.test(rdFindingFr.boardSource)
+      && typeof rdFindingCp?.consequence === 'string' && rdFindingCp.consequence.length > 0
+      && rdRemedyOk(rdFindingCp) && rdRemedyOk(rdFindingFr),
+    `expected present:false with the set_dependencies remedy in both answers, got cp=${JSON.stringify(rdFindingCp)} frontier=${JSON.stringify(rdFindingFr)}`,
+  )
+  const rdEdgeBoard = boardOf([
+    { id: 'task-1', subject: 'The blocker', text: 'This task names no requirement.', status: 'completed', blockedBy: [], writeScopes: [] },
+    { id: 'task-2', subject: 'The blocked', text: 'This task names no requirement.', status: 'pending', blockedBy: ['task-1'], writeScopes: [] },
+  ])
+  const rdEdgeGraph = taskGraph.deriveGraph({ root: rdWorkspace, board: rdEdgeBoard })
+  const rdEdgeContext = { board: rdEdgeBoard, root: rdWorkspace }
+  const rdEdgeCp = taskGraph.runOp('critical_path', rdEdgeGraph, rdEdgeContext)
+  const rdEdgeFr = taskGraph.runOp('frontier', rdEdgeGraph, rdEdgeContext)
+  check(
+    'I3: a board with one blocked_by edge publishes present:true in both answers',
+    rdEdgeCp?.result?.boardDependencyFinding?.present === true
+      && rdEdgeCp?.result?.boardDependencyFinding?.blockedByEdges === 1
+      && rdEdgeFr?.result?.boardDependencyFinding?.present === true
+      && rdEdgeFr?.result?.boardDependencyFinding?.blockedByEdges === 1
+      && rdEdgeCp?.result?.source === 'board blocked_by',
+    `expected present:true with 1 edge in both answers, got cp=${JSON.stringify(rdEdgeCp?.result?.boardDependencyFinding)} frontier=${JSON.stringify(rdEdgeFr?.result?.boardDependencyFinding)}`,
+  )
+
+  // -- I4 boundary: an empty wi DAG keeps the pins and adds honest fields ----
+  check(
+    'I4: an empty wi DAG publishes empty states, a null firstActionable and the finding',
+    Array.isArray(rdCritical0?.result?.nodeStates) && rdCritical0.result.nodeStates.length === 0
+      && Array.isArray(rdCritical0?.result?.actionableOrder) && rdCritical0.result.actionableOrder.length === 0
+      && rdCritical0?.result?.firstActionable === null
+      && typeof rdCritical0?.result?.firstActionableNote === 'string'
+      && rdCritical0?.result?.openChain === null
+      && rdCritical0?.result?.corpusDependencyFinding !== null
+      && typeof rdCritical0?.result?.dependencySemantics === 'string'
+      && /dependent/.test(rdCritical0.result.dependencySemantics)
+      && /reverse/.test(rdCritical0.result.dependencySemantics),
+    `expected honest empty-DAG fields, got ${JSON.stringify({ nodeStates: rdCritical0?.result?.nodeStates, firstActionable: rdCritical0?.result?.firstActionable, openChain: rdCritical0?.result?.openChain })}`,
+  )
+  rmSync(rdWorkspace, { recursive: true, force: true })
+
+  // -- I4 gate semantics: a wi DAG fixture with a closed gate ----------------
+  const pathWorkspace = mkdtempSync(join(tmpdir(), 'swarm-graph-redesign-path-'))
+  const pathSwarm = join(pathWorkspace, '.swarm')
+  mkdirSync(join(pathSwarm, 'requirements'), { recursive: true })
+  mkdirSync(join(pathSwarm, 'reports'), { recursive: true })
+  const pathReq = (name, blocks) => writeFileSync(
+    join(pathSwarm, 'requirements', name),
+    [`# Requirement set — ${name.replace(/\.md$/, '')}`, '', ...blocks, ''].join('\n'),
+    'utf8',
+  )
+  const pathBlock = (id, source) => [
+    `## ${id} — a block`,
+    '',
+    'The block body.',
+    '',
+    `check: ${id} is counted.`,
+    `source: ${source}`,
+    '',
+  ]
+  pathReq('gate.md', [...pathBlock('G1', '.swarm/reports/gate-lane.md:1'), ...pathBlock('G2', '.swarm/reports/gate-lane.md:1')])
+  pathReq('dependent.md', pathBlock('D1', '.swarm/requirements/gate.md:1'))
+  pathReq('unknown-a.md', pathBlock('U1', 'the assignment'))
+  pathReq('unknown-b.md', pathBlock('U2', '.swarm/requirements/unknown-a.md:1'))
+  pathReq('disconnected.md', pathBlock('K1', 'the assignment'))
+  writeFileSync(
+    join(pathSwarm, 'reports', 'gate-lane.md'),
+    '# Lane report — gate lane\n\nWork item: `gate`\n\nEvidence for the gate blocks.\n',
+    'utf8',
+  )
+  const pathTask = (id, set, reqId) => ({
+    id,
+    subject: `Cover ${reqId}`,
+    text: `Full requirement set: .swarm/requirements/${set} (${reqId}).`,
+    status: 'pending',
+    blockedBy: [],
+    writeScopes: [],
+  })
+  const pathBoardDep = boardOf([pathTask('task-dep', 'dependent.md', 'D1'), pathTask('task-disc', 'disconnected.md', 'K1')])
+  const pathBoardGate = boardOf([pathTask('task-gate', 'gate.md', 'G1'), pathTask('task-dep', 'dependent.md', 'D1'), pathTask('task-disc', 'disconnected.md', 'K1')])
+  const pathBoardNone = boardOf([pathTask('task-disc', 'disconnected.md', 'K1')])
+  const pathCritical = (board) => {
+    const graph = taskGraph.deriveGraph({ root: pathWorkspace, board })
+    return taskGraph.runOp('critical_path', graph, { board, root: pathWorkspace })
+  }
+  const cpDep = pathCritical(pathBoardDep)
+  const gateState = (cpDep?.result?.nodeStates ?? []).find((entry) => entry.node === 'wi:gate')
+  const depState = (cpDep?.result?.nodeStates ?? []).find((entry) => entry.node === 'wi:dependent')
+  check(
+    'I4: a closed gate with an open dependent makes the dependent firstActionable, not the gate',
+    cpDep?.result?.gatingItem?.node === 'wi:gate'
+      && cpDep?.result?.gatingItem?.openness === 'closed'
+      && gateState?.requirementBlocks === 2 && gateState?.evidencedBlocks === 2
+      && JSON.stringify(gateState?.liveTaskLinks) === JSON.stringify([])
+      && gateState?.openness === 'closed' && typeof gateState?.notion === 'string'
+      && depState?.openness === 'open'
+      && JSON.stringify(depState?.liveTaskLinks) === JSON.stringify([{ task: 'task-dep', status: 'pending' }])
+      && cpDep?.result?.firstActionable?.node === 'wi:dependent'
+      && cpDep.result.firstActionable.node !== cpDep.result.gatingItem.node
+      && JSON.stringify((cpDep?.result?.actionableOrder ?? []).map((entry) => entry.node)) === JSON.stringify(['wi:gate', 'wi:unknown-a', 'wi:dependent', 'wi:unknown-b']),
+    `expected closed gate wi:gate and firstActionable wi:dependent, got gate=${JSON.stringify(gateState)} first=${JSON.stringify(cpDep?.result?.firstActionable)} order=${JSON.stringify(cpDep?.result?.actionableOrder)}`,
+  )
+  const cpGate = pathCritical(pathBoardGate)
+  check(
+    'I4: an open gate is itself the firstActionable',
+    cpGate?.result?.gatingItem?.node === 'wi:gate'
+      && cpGate?.result?.gatingItem?.openness === 'open'
+      && cpGate?.result?.firstActionable?.node === 'wi:gate'
+      && cpGate?.result?.firstActionable?.node === cpGate?.result?.gatingItem?.node,
+    `expected firstActionable === gatingItem === wi:gate, got gate=${JSON.stringify(cpGate?.result?.gatingItem)} first=${JSON.stringify(cpGate?.result?.firstActionable)}`,
+  )
+  const cpNone = pathCritical(pathBoardNone)
+  const cpNoneStates = cpNone?.result?.nodeStates ?? []
+  const cpNoneFinding = cpNone?.result?.corpusDependencyFinding
+  const disconnectedEntry = (cpNoneFinding?.disconnectedOpenWorkItems ?? []).find((entry) => entry.node === 'wi:disconnected')
+  check(
+    'I4: an all-closed/unknown DAG gives null firstActionable and names the disconnected open item',
+    cpNone?.result?.firstActionable === null
+      && /conservative|unknown is NOT actionable/i.test(String(cpNone?.result?.firstActionableNote ?? ''))
+      && cpNoneStates.find((entry) => entry.node === 'wi:gate')?.openness === 'closed'
+      && cpNoneStates.find((entry) => entry.node === 'wi:dependent')?.openness === 'unknown'
+      && cpNoneStates.find((entry) => entry.node === 'wi:unknown-a')?.openness === 'unknown'
+      && cpNoneStates.find((entry) => entry.node === 'wi:unknown-b')?.openness === 'unknown'
+      && cpNoneFinding != null
+      && disconnectedEntry?.openness === 'open'
+      && JSON.stringify(disconnectedEntry?.liveTaskLinks) === JSON.stringify([{ task: 'task-disc', status: 'pending' }])
+      && cpNone?.result?.openChain != null
+      && !(cpNone.result.openChain.path ?? []).includes('wi:gate'),
+    `expected null firstActionable with the finding naming wi:disconnected and an openChain without the closed gate, got first=${JSON.stringify(cpNone?.result?.firstActionable)} finding=${JSON.stringify(cpNoneFinding)} openChain=${JSON.stringify(cpNone?.result?.openChain)}`,
+  )
+  rmSync(pathWorkspace, { recursive: true, force: true })
+
+  // -- I4 cycle: a cyclic DAG degrades to the rejection note, never an order -
+  const cycleWorkspace = mkdtempSync(join(tmpdir(), 'swarm-graph-redesign-cycle-'))
+  const cycleSwarm = join(cycleWorkspace, '.swarm')
+  mkdirSync(join(cycleSwarm, 'requirements'), { recursive: true })
+  writeFileSync(
+    join(cycleSwarm, 'requirements', 'cycle-a.md'),
+    ['# Requirement set — cycle-a', '', ...pathBlock('A1', '.swarm/requirements/cycle-b.md:1'), ''].join('\n'),
+    'utf8',
+  )
+  writeFileSync(
+    join(cycleSwarm, 'requirements', 'cycle-b.md'),
+    ['# Requirement set — cycle-b', '', ...pathBlock('B1', '.swarm/requirements/cycle-a.md:1'), ''].join('\n'),
+    'utf8',
+  )
+  const cycleBoard = boardOf([])
+  const cycleGraph = taskGraph.deriveGraph({ root: cycleWorkspace, board: cycleBoard })
+  const cpCycle = taskGraph.runOp('critical_path', cycleGraph, { board: cycleBoard, root: cycleWorkspace })
+  check(
+    'I4: a cyclic wi DAG keeps the rejection note and publishes no fake actionable order',
+    cpCycle?.result?.cycleDetected === true
+      && cpCycle?.result?.actionableOrder === null
+      && cpCycle?.result?.firstActionable === null
+      && /rejected rather than sorted/.test(String(cpCycle?.result?.note ?? ''))
+      && /cycle|rejected/i.test(String(cpCycle?.result?.firstActionableNote ?? '')),
+    `expected cycleDetected with a null order and the rejection note, got ${JSON.stringify({ cycleDetected: cpCycle?.result?.cycleDetected, actionableOrder: cpCycle?.result?.actionableOrder, note: cpCycle?.result?.note })}`,
+  )
+  rmSync(cycleWorkspace, { recursive: true, force: true })
+}
+
+// ---------------------------------------------------------------------------
 // The tool.
 // ---------------------------------------------------------------------------
 
@@ -461,6 +1164,14 @@ if (taskGraph !== null) {
   check('the graph tool degrades when the workspace is missing', missingRoot.degraded === true && missingRoot.degradedReason.includes('no workspace artefacts'), missingRoot.degradedReason)
   check('the graph tool still answers when the workspace is missing', typeof missingRoot.result === 'object')
   check('the graph tool lists what it could not check', Array.isArray(missingRoot.degradationChecks) && missingRoot.degradationChecks.length > 0)
+  // F3 — the plugin merges its degradation checks by name instead of appending
+  // duplicates of the checks the envelope already carries (audit N1).
+  const missingRootNames = missingRoot.degradationChecks.map((entry) => entry.check)
+  check(
+    'F3: a missing workspace lists each degradation check once',
+    new Set(missingRootNames).size === missingRootNames.length,
+    missingRootNames.join(','),
+  )
 
   // The graph derives itself from the workspace's own artefacts, so it is
   // registered on the tool registry alone. A host without the teams service
@@ -476,6 +1187,26 @@ if (taskGraph !== null) {
   check('the graph answers on a host without the board service', typeof noBoardAnswer?.result === 'object')
   check('the graph says the board is unavailable on such a host', noBoardAnswer?.degraded === true && String(noBoardAnswer?.degradedReason).includes('board unavailable'), noBoardAnswer?.degradedReason)
   check('the graph names no authority when there is no board to read under', noBoardAnswer?.authority === '', noBoardAnswer?.authority)
+
+  // F3 — both facts failing at once: each check name once, each fact stated once
+  const bothMissing = noTeamsHasGraph
+    ? await tool(noTeams, 'swarm_graph').execute({ op: 'coverage', root: join(workspace, 'no-such-place') }, { agent, signal })
+    : null
+  const bothNames = (bothMissing?.degradationChecks ?? []).map((entry) => entry.check)
+  check(
+    'F3: with no workspace and no board each check name appears once',
+    bothMissing?.degraded === true && bothNames.length === 2 && new Set(bothNames).size === bothNames.length,
+    bothNames.join(','),
+  )
+  const bothReason = String(bothMissing?.degradedReason ?? '')
+  const bothClauses = bothReason.split('; ')
+  check(
+    'F3: the degraded reason states each fact once',
+    new Set(bothClauses).size === bothClauses.length
+      && (bothReason.match(/no workspace artefacts/g) ?? []).length === 1
+      && (bothReason.match(/board unavailable/g) ?? []).length === 1,
+    bothReason,
+  )
 
   const withoutBoard = buildSwarmTools(hostCtx({ agentTeams: { ...teams, listTasks: () => { throw new Error('the board is unavailable') } } }))
   const boardDown = await tool(withoutBoard, 'swarm_graph').execute({ op: 'coverage', root: workspace }, { agent, signal })

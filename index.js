@@ -1644,22 +1644,31 @@ export function buildSwarmToolDefinitions(ctx) {
           : []
         const graphDegraded = typeof graph?.meta?.degraded === 'string' ? graph.meta.degraded : null
         const noArtefacts = resolved.root === null || graphDegraded === 'no workspace artefacts'
+        // Merge by check name: the envelope already carries these two checks,
+        // so a plugin-side failure updates the existing entry instead of
+        // appending a duplicate (audit N1). The plugin's detail is the more
+        // specific one — it names the root or the board reason.
+        const upsertCheck = (entry) => {
+          const at = degradationChecks.findIndex((existing) => existing.check === entry.check)
+          if (at >= 0) degradationChecks[at] = entry
+          else degradationChecks.push(entry)
+        }
         if (noArtefacts) {
-          degradationChecks.push({
+          upsertCheck({
             check: 'workspace artefacts present',
             ok: false,
             detail: `no .swarm/ artefacts under ${resolved.root ?? 'the workspace root'}`,
           })
         }
         if (board === null) {
-          degradationChecks.push({ check: 'board available', ok: false, detail: boardReason ?? 'board unavailable' })
+          upsertCheck({ check: 'board available', ok: false, detail: boardReason ?? 'board unavailable' })
         }
+        // One clause per fact: the artefacts state and the board state. The
+        // module answer's own degradedReason restates these same two checks,
+        // so it is not appended again (audit N1: the reason repeated each fact).
         const reasons = []
         if (graphDegraded !== null) reasons.push(graphDegraded)
-        if (typeof answer?.degradedReason === 'string' && answer.degradedReason.length > 0 && answer.degradedReason !== graphDegraded) {
-          reasons.push(answer.degradedReason)
-        }
-        if (noArtefacts && graphDegraded === null) reasons.push('no workspace artefacts')
+        else if (noArtefacts) reasons.push('no workspace artefacts')
         if (board === null) reasons.push(boardReason ?? 'board unavailable')
         return {
           op,

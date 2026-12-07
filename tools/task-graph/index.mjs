@@ -4,7 +4,7 @@
  *   import { deriveGraph, runOp, OP_NAMES, resolveRoot } from 'tools/task-graph/index.mjs';
  *
  * Every rule lives in exactly one file:
- *   derive.mjs  - the 23 corpus derivation rules (pure: reads, never writes, never prints)
+ *   derive.mjs  - the 26 corpus derivation rules (pure: reads, never writes, never prints)
  *   ops.mjs     - the five operations over a derived graph (pure: never prints, never reads a file)
  *   build.mjs   - the writer: writes the cache, prints the count line
  *   cli.mjs     - the printer: prints one op as one JSON document
