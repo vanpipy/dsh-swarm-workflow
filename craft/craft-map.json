@@ -5,6 +5,258 @@
     "maxSections": 5,
     "maxChars": 6000
   },
+  "examples": {
+    "python": [
+      {
+        "file": "skills/swarm-engineering/languages/python.md",
+        "section": 6,
+        "rule": "python#6#1",
+        "language": "python",
+        "floor": "3.11",
+        "source": "https://docs.python.org/3/tutorial/errors.html"
+      },
+      {
+        "file": "skills/swarm-engineering/languages/python.md",
+        "section": 7,
+        "rule": "python#7#3",
+        "language": "python",
+        "floor": "3.5",
+        "source": "https://docs.python.org/3/library/tempfile.html#tempfile.TemporaryDirectory"
+      },
+      {
+        "file": "skills/swarm-engineering/languages/python.md",
+        "section": 11,
+        "rule": "python#11#5",
+        "language": "python",
+        "floor": "3.9",
+        "source": "https://docs.python.org/3/library/asyncio-task.html#asyncio.to_thread"
+      },
+      {
+        "file": "skills/swarm-engineering/languages/python.md",
+        "section": 12,
+        "rule": "python#12#2",
+        "language": "python",
+        "floor": "3.5",
+        "source": "https://docs.pytest.org/en/stable/how-to/tmp_path.html"
+      },
+      {
+        "file": "skills/swarm-engineering/languages/python.md",
+        "section": 15,
+        "rule": "python#15#3",
+        "language": "python",
+        "floor": "3.6",
+        "source": "https://peps.python.org/pep-0257/"
+      },
+      {
+        "file": "skills/swarm-engineering/languages/python.md",
+        "section": 18,
+        "rule": "python#18#2",
+        "language": "python",
+        "floor": "3.6",
+        "source": "https://docs.python.org/3/library/secrets.html#secrets.compare_digest"
+      }
+    ],
+    "java": [
+      {
+        "file": "skills/swarm-engineering/languages/java.md",
+        "section": 6,
+        "rule": "java#6#1",
+        "language": "java",
+        "floor": "8",
+        "source": "https://docs.oracle.com/javase/tutorial/essential/exceptions/catchOrDeclare.html"
+      },
+      {
+        "file": "skills/swarm-engineering/languages/java.md",
+        "section": 7,
+        "rule": "java#7#1",
+        "language": "java",
+        "floor": "7",
+        "source": "https://docs.oracle.com/javase/8/docs/technotes/guides/language/try-with-resources.html"
+      },
+      {
+        "file": "skills/swarm-engineering/languages/java.md",
+        "section": 11,
+        "rule": "java#11#6",
+        "language": "java",
+        "floor": "21",
+        "source": "https://dev.java/learn/api/virtual-threads/"
+      },
+      {
+        "file": "skills/swarm-engineering/languages/java.md",
+        "section": 12,
+        "rule": "java#12#1",
+        "language": "java",
+        "floor": "9",
+        "source": "https://docs.junit.org/current/writing-tests/assertions.html"
+      },
+      {
+        "file": "skills/swarm-engineering/languages/java.md",
+        "section": 15,
+        "rule": "java#15#2",
+        "language": "java",
+        "floor": "8",
+        "source": "https://google.github.io/styleguide/javaguide.html"
+      },
+      {
+        "file": "skills/swarm-engineering/languages/java.md",
+        "section": 18,
+        "rule": "java#18#3",
+        "language": "java",
+        "floor": "8",
+        "source": "https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/security/MessageDigest.html"
+      }
+    ],
+    "go": [
+      {
+        "file": "skills/swarm-engineering/languages/go.md",
+        "section": 6,
+        "rule": "go#6#2",
+        "language": "go",
+        "floor": "1.13",
+        "source": "https://raw.githubusercontent.com/uber-go/guide/master/style.md"
+      },
+      {
+        "file": "skills/swarm-engineering/languages/go.md",
+        "section": 7,
+        "rule": "go#7#1",
+        "language": "go",
+        "floor": "1.0",
+        "source": "https://go.dev/doc/effective_go#Defer"
+      },
+      {
+        "file": "skills/swarm-engineering/languages/go.md",
+        "section": 11,
+        "rule": "go#11#7",
+        "language": "go",
+        "floor": "1.0",
+        "source": "https://pkg.go.dev/sync#WaitGroup"
+      },
+      {
+        "file": "skills/swarm-engineering/languages/go.md",
+        "section": 12,
+        "rule": "go#12#4",
+        "language": "go",
+        "floor": "1.15",
+        "source": "https://pkg.go.dev/testing#TempDir"
+      },
+      {
+        "file": "skills/swarm-engineering/languages/go.md",
+        "section": 15,
+        "rule": "go#15#3",
+        "language": "go",
+        "floor": "1.0",
+        "source": "https://go.dev/wiki/CodeReviewComments#Comment-Sentences"
+      },
+      {
+        "file": "skills/swarm-engineering/languages/go.md",
+        "section": 18,
+        "rule": "go#18#1",
+        "language": "go",
+        "floor": "1.24",
+        "source": "https://pkg.go.dev/crypto/rand#Text"
+      }
+    ],
+    "typescript": [
+      {
+        "file": "skills/swarm-engineering/languages/typescript.md",
+        "section": 6,
+        "rule": "typescript#6#2",
+        "language": "typescript",
+        "floor": "4.0",
+        "source": "https://www.typescriptlang.org/tsconfig/"
+      },
+      {
+        "file": "skills/swarm-engineering/languages/typescript.md",
+        "section": 7,
+        "rule": "typescript#7#1",
+        "language": "typescript",
+        "floor": "5.2",
+        "source": "https://www.typescriptlang.org/docs/handbook/release-notes/typescript-5-2.html"
+      },
+      {
+        "file": "skills/swarm-engineering/languages/typescript.md",
+        "section": 11,
+        "rule": "typescript#11#3",
+        "language": "typescript",
+        "floor": "3.0",
+        "source": "https://typescript-eslint.io/rules/no-floating-promises/"
+      },
+      {
+        "file": "skills/swarm-engineering/languages/typescript.md",
+        "section": 12,
+        "rule": "typescript#12#2",
+        "language": "typescript",
+        "floor": "18.13",
+        "source": "https://nodejs.org/api/test.html"
+      },
+      {
+        "file": "skills/swarm-engineering/languages/typescript.md",
+        "section": 15,
+        "rule": "typescript#15#1",
+        "language": "typescript",
+        "floor": "1.8",
+        "source": "https://google.github.io/styleguide/tsguide.html"
+      },
+      {
+        "file": "skills/swarm-engineering/languages/typescript.md",
+        "section": 18,
+        "rule": "typescript#18#3",
+        "language": "typescript",
+        "floor": "14.18",
+        "source": "https://nodejs.org/api/crypto.html"
+      }
+    ],
+    "rust": [
+      {
+        "file": "skills/swarm-engineering/languages/rust.md",
+        "section": 6,
+        "rule": "rust#6#2",
+        "language": "rust",
+        "floor": "1.26",
+        "source": "https://doc.rust-lang.org/book/ch09-02-recoverable-errors-with-result.html"
+      },
+      {
+        "file": "skills/swarm-engineering/languages/rust.md",
+        "section": 7,
+        "rule": "rust#7#1",
+        "language": "rust",
+        "floor": "1.0",
+        "source": "https://doc.rust-lang.org/book/ch21-03-graceful-shutdown-and-cleanup.html"
+      },
+      {
+        "file": "skills/swarm-engineering/languages/rust.md",
+        "section": 11,
+        "rule": "rust#11#2",
+        "language": "rust",
+        "floor": "1.6",
+        "source": "https://doc.rust-lang.org/std/sync/struct.Mutex.html"
+      },
+      {
+        "file": "skills/swarm-engineering/languages/rust.md",
+        "section": 12,
+        "rule": "rust#12#2",
+        "language": "rust",
+        "floor": "1.0",
+        "source": "https://doc.rust-lang.org/book/ch11-01-writing-tests.html"
+      },
+      {
+        "file": "skills/swarm-engineering/languages/rust.md",
+        "section": 15,
+        "rule": "rust#15#3",
+        "language": "rust",
+        "floor": "1.0",
+        "source": "https://doc.rust-lang.org/style-guide/"
+      },
+      {
+        "file": "skills/swarm-engineering/languages/rust.md",
+        "section": 18,
+        "rule": "rust#18#3",
+        "language": "rust",
+        "floor": "1.34",
+        "source": "https://doc.rust-lang.org/book/ch03-02-data-types.html"
+      }
+    ]
+  },
   "languages": {
     "python": {
       "file": "./skills/swarm-engineering/languages/python.md",

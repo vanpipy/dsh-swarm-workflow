@@ -17,6 +17,9 @@ brief names the piece: "read §6 of the Python craft before you touch the error
 handling". Everything here is checkable — if a rule cannot be checked, treat it
 as advice rather than guidance.
 
+A worked example, where a section carries one, is asked for with a caret:
+`python#6^` brings the example, `python#6` brings the rules.
+
 ## 1. The surface: layout, packaging, the version floor
 
 * `src/` layout, `pyproject.toml` for metadata and dependencies, one
@@ -77,6 +80,17 @@ as advice rather than guidance.
 
 * Catch the narrowest exception that can actually happen. `except Exception`
   belongs only at a boundary that must not crash the process.
+
+<!-- example: python#6#1 floor:3.11 source:https://docs.python.org/3/tutorial/errors.html -->
+```python
+async def fetch_all(ids):
+    try:
+        async with asyncio.TaskGroup() as tasks:
+            for i in ids:
+                tasks.create_task(fetch(i))
+    except* TimeoutError:
+        logger.warning("some fetches timed out")
+```
 * `raise ValueError("bad row") from err` keeps the cause. `from None` hides it
   deliberately, and only where that is the point.
 * A custom exception carries the context it needs; do not use `str(e)` for
@@ -94,6 +108,13 @@ as advice rather than guidance.
   number of resources varies.
 * `tempfile.TemporaryDirectory()` over `mkdtemp()` — it cleans up after
   itself, including when the body raises.
+
+<!-- example: python#7#3 floor:3.5 source:https://docs.python.org/3/library/tempfile.html#tempfile.TemporaryDirectory -->
+```python
+with tempfile.TemporaryDirectory() as work:
+    out = Path(work) / "rows.csv"
+    out.write_text("id,total", encoding="utf-8")
+```
 * `with open(p) as f` closes the file; a bare `f = open(p)` leaves it open
   until the collector runs — `contextlib.closing(f)` closes it.
 * A generator-based context manager must yield exactly once: a second `yield`
@@ -143,12 +164,28 @@ as advice rather than guidance.
 * A blocking call inside a coroutine blocks the whole loop. Push it to an
   executor.
 
+<!-- example: python#11#5 floor:3.9 source:https://docs.python.org/3/library/asyncio-task.html#asyncio.to_thread -->
+```python
+async def read_all(paths):
+    return await asyncio.gather(
+        *(asyncio.to_thread(p.read_text, encoding="utf-8") for p in paths)
+    )
+```
+
 ## 12. Testing
 
 * `unittest` from the standard library, or `pytest`; one test module per source
   module.
 * `tmp_path` or `TemporaryDirectory` for the filesystem. A test that writes
   into the repository is a test that fails in someone else's checkout.
+
+<!-- example: python#12#2 floor:3.5 source:https://docs.pytest.org/en/stable/how-to/tmp_path.html -->
+```python
+def test_export(tmp_path):
+    out = tmp_path / "rows.csv"
+    export_rows(out)
+    assert out.read_text(encoding="utf-8").startswith("id")
+```
 * `unittest.mock` at the edges — assert on the call, not on the internals.
 * Table-driven cases (`pytest.mark.parametrize`, or `subTest`) for one behaviour
   across many inputs.
@@ -181,6 +218,19 @@ as advice rather than guidance.
 * A module docstring says what the module is for. A function docstring says
   what the caller must know — the contract, not the type, which the signature
   already carries.
+
+<!-- example: python#15#3 floor:3.6 source:https://peps.python.org/pep-0257/ -->
+```python
+def parse_port(text: str) -> int:
+    """Return the port number in `text`.
+
+    Raises ValueError if `text` is not a port number.
+    """
+    port = int(text)
+    if not 1 <= port <= 65535:
+        raise ValueError(f"port out of range: {port}")
+    return port
+```
 * Keep the docstring next to the code it describes, and keep it true.
 
 ## 16. Dependencies and environments
@@ -211,6 +261,12 @@ as advice rather than guidance.
   a default value.
 * `hmac`/`hashlib` for integrity, and `secrets.compare_digest` for a
   constant-time comparison.
+
+<!-- example: python#18#2 floor:3.6 source:https://docs.python.org/3/library/secrets.html#secrets.compare_digest -->
+```python
+def token_matches(given: str, expected: str) -> bool:
+    return secrets.compare_digest(given, expected)
+```
 * `ast.literal_eval` instead of `eval`; `json.loads` instead of `pickle` for
   anything untrusted — `pickle` executes code.
 * `tempfile` for temporary files, and a restrictive mode when the file holds

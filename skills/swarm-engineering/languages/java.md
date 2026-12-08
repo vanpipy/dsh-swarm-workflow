@@ -18,6 +18,9 @@ brief names the piece: "read §6 of the Java craft before you touch the error
 handling". Everything here is checkable — if a rule cannot be checked, treat
 it as advice rather than guidance.
 
+A worked example, where a section carries one, is asked for with a caret:
+`java#6^` brings the example, `java#6` brings the rules.
+
 ## 1. The surface: layout, packaging, the version floor
 
 * `src/main/java` and `src/test/java`; `maven` or the `./gradlew` wrapper.
@@ -75,6 +78,17 @@ it as advice rather than guidance.
 
 * Checked exceptions are part of the signature — Java throws where Go
   returns an error and Rust returns a `Result`.
+
+<!-- example: java#6#1 floor:8 source:https://docs.oracle.com/javase/tutorial/essential/exceptions/catchOrDeclare.html -->
+```java
+public Order loadOrder(String id) throws IOException {
+  try {
+    return mapper.readValue(body(id), Order.class);
+  } catch (JsonProcessingException e) {
+    throw new IOException("cannot read order " + id, e);
+  }
+}
+```
 * Catch the narrowest type, and keep the cause in the new exception.
 * A `finally` that returns or throws discards the exception in flight.
 * `catch (InterruptedException e)` restores the flag:
@@ -85,6 +99,13 @@ it as advice rather than guidance.
 
 * try-with-resources for every `Closeable` or `AutoCloseable` — it is
   Java's `with`, and the resource closes even when the body throws.
+
+<!-- example: java#7#1 floor:7 source:https://docs.oracle.com/javase/8/docs/technotes/guides/language/try-with-resources.html -->
+```java
+try (BufferedReader reader = Files.newBufferedReader(path, UTF_8)) {
+  return reader.readLine();
+}
+```
 * The resource list closes in reverse order; a close failure is suppressed.
 * Declare the resource in the resource list, not in the try body.
 * `AutoCloseable` for your own resource; `Closeable` only when it also
@@ -148,9 +169,26 @@ it as advice rather than guidance.
 * A `CompletableFuture` nobody joins fails silently — always join it.
 * Java 21 virtual threads are the answer to goroutines; Java 17 has none.
 
+<!-- example: java#11#6 floor:21 source:https://dev.java/learn/api/virtual-threads/ -->
+```java
+try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+  Future<Order> order = executor.submit(() -> loadOrder(id));
+  return order.get();
+}
+```
+
 ## 12. Testing
 
 * JUnit 5: `assertEquals(expected, actual)` — expected first.
+
+<!-- example: java#12#1 floor:9 source:https://docs.junit.org/current/writing-tests/assertions.html -->
+```java
+@Test
+void totalsTheOrder() {
+  Order order = new Order("A-1", List.of(500L, 500L));
+  assertEquals(1000L, order.totalCents());
+}
+```
 * `@TempDir` for the filesystem; never write into the repository.
 * `@ParameterizedTest` with `@CsvSource` for one behaviour, many inputs.
 * `assertThrows` for the failure path, asserting the type and the message.
@@ -184,6 +222,16 @@ it as advice rather than guidance.
 * `camelCase` for methods and fields, `PascalCase` for types,
   `UPPER_SNAKE_CASE` for `static final` constants.
 * No underscores in method or field names, except the constants.
+
+<!-- example: java#15#2 floor:8 source:https://google.github.io/styleguide/javaguide.html -->
+```java
+public final class InvoiceValidator {
+  private static final int MAX_LINE_ITEMS = 100;
+  public boolean hasTooManyLines(List<String> lines) {
+    return lines.size() > MAX_LINE_ITEMS;
+  }
+}
+```
 * Javadoc on the public surface: the parameters, the return value, the
   failure modes.
 * `@param`, `@return`, `@throws` on the public surface; doclint must pass.
@@ -221,6 +269,15 @@ it as advice rather than guidance.
 * Secrets come from the environment or a secret store, never from source.
 * `SecureRandom` for tokens and keys; `new Random()` is not a secret.
 * `MessageDigest.isEqual` for a constant-time comparison.
+
+<!-- example: java#18#3 floor:8 source:https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/security/MessageDigest.html -->
+```java
+byte[] expected = digest.digest();
+byte[] actual = request.signature();
+if (!MessageDigest.isEqual(expected, actual)) {
+  throw new SecurityException("signature mismatch");
+}
+```
 * `ObjectInputStream.readObject` executes code — it is Java's `pickle`.
 * XML: disable DTDs and external entities, or you have an XXE hole.
 * SQL: `PreparedStatement` with placeholders, never a concatenated string.

@@ -22,6 +22,9 @@ Two facts shape the rest: TypeScript types are **erased** at runtime, so a typed
 API still has to validate what comes in; and the type system is **structural**,
 so two unrelated classes with the same members are interchangeable.
 
+A worked example, where a section carries one, is asked for with a caret:
+`typescript#6^` brings the example, `typescript#6` brings the rules.
+
 ## 1. The surface: layout, packaging, the version floor
 
 * `tsconfig.json` is the contract; `tsc --noEmit` is the check of record, `tsc -p` the build.
@@ -73,6 +76,19 @@ so two unrelated classes with the same members are interchangeable.
 
 * `throw new Error(...)`; a thrown non-Error is a runtime trap.
 * `catch (e: unknown)` is what `strict` gives you; narrow it.
+
+<!-- example: typescript#6#2 floor:4.0 source:https://www.typescriptlang.org/tsconfig/ -->
+```typescript
+export function parsePort(raw: string): number {
+  try {
+    const v: unknown = JSON.parse(raw);
+    if (typeof v !== 'number') throw new Error('bad');
+    return v;
+  } catch (e: unknown) {
+    throw e instanceof Error ? e : new Error('failed');
+  }
+}
+```
 * Chain with `cause`: `new Error('read failed', { cause: err })` (Node 16.9+).
 * A custom error extends `Error` and sets `this.name`; compare `name`, not `instanceof`.
 * An empty `catch {}` swallows the failure: log it and rethrow.
@@ -82,6 +98,20 @@ so two unrelated classes with the same members are interchangeable.
 ## 7. Resources
 
 * `using` and `await using` (TypeScript 5.2); `Symbol.dispose` is Node 18.18+/20.5+.
+
+<!-- example: typescript#7#1 floor:5.2 source:https://www.typescriptlang.org/docs/handbook/release-notes/typescript-5-2.html -->
+```typescript
+export class Log implements Disposable {
+  lines: string[] = [];
+  [Symbol.dispose]() {
+    this.lines = [];
+  }
+}
+export function write(file: Log): void {
+  using opened = file;
+  opened.lines.push('ready');
+}
+```
 * `try`/`finally` for a resource that is not disposable-shaped.
 * `fs/promises.open` returns a `FileHandle`; `using` closes it on the error path.
 * `pipeline` from `node:stream/promises` closes both ends and forwards the error.
@@ -128,6 +158,13 @@ so two unrelated classes with the same members are interchangeable.
 * `Promise.all` fails fast; `allSettled` for partial failure; `any` for the first success.
 * An `async` function returns a promise; calling it without `await` floats it.
 * `no-floating-promises` is the check; an unawaited rejection surfaces elsewhere.
+
+<!-- example: typescript#11#3 floor:3.0 source:https://typescript-eslint.io/rules/no-floating-promises/ -->
+```typescript
+export function refresh(load: () => Promise<void>): void {
+  load().catch((err: unknown) => console.error(err));
+}
+```
 * `await` inside a `try` catches the rejection; move it out to let it escape.
 * `Promise.all(items.map(fn))` runs everything at once and unbounded.
 * One event loop per process, unlike Go's goroutines: a CPU loop blocks every promise.
@@ -137,6 +174,15 @@ so two unrelated classes with the same members are interchangeable.
 
 * `node:test` and `node:assert`; `node --test` runs the files (Node 18+).
 * `mock` is Node 18.13+; `t.mock.method(obj, 'name', fn)` replaces a method.
+
+<!-- example: typescript#12#2 floor:18.13 source:https://nodejs.org/api/test.html -->
+```typescript
+import { test } from 'node:test';
+test('log replaced', (t) => {
+  t.mock.method(console, 'log', () => undefined);
+  console.log('hidden');
+});
+```
 * `t.mock.restore()` in `afterEach` puts the original back.
 * `assert.deepStrictEqual` for a value, `assert.throws` for a throw.
 * `assert.rejects` for a rejection; an `async` test must await it.
@@ -163,6 +209,14 @@ so two unrelated classes with the same members are interchangeable.
 ## 15. Style, naming and docstrings
 
 * `camelCase` for values and functions, `PascalCase` for types and classes.
+
+<!-- example: typescript#15#1 floor:1.8 source:https://google.github.io/styleguide/tsguide.html -->
+```typescript
+export type Port = { first: number; last: number };
+export function inRange(port: number, range: Port): boolean {
+  return port >= range.first && port <= range.last;
+}
+```
 * `UPPER_SNAKE_CASE` for module constants; `T`, `U`, `V` for type parameters.
 * A doc comment says what the caller must know: the contract, the arguments, the return value.
 * The types already carry the shape; the doc comment carries the failure modes.
@@ -198,6 +252,14 @@ so two unrelated classes with the same members are interchangeable.
 * Secrets come from `process.env` or a secret store, never from source; never log them.
 * `crypto.randomUUID()` and `crypto.randomBytes()` for tokens.
 * `crypto.timingSafeEqual` for a constant-time comparison.
+
+<!-- example: typescript#18#3 floor:14.18 source:https://nodejs.org/api/crypto.html -->
+```typescript
+import { timingSafeEqual } from 'node:crypto';
+export function equal(a: Buffer, b: Buffer): boolean {
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+```
 * Never build a command line by concatenating input; `execFile` with an array.
 * Parse, never evaluate: `JSON.parse` instead of `eval` or `new Function`.
 * Prototype pollution: `Object.create(null)` or a `Map` for untrusted keys; reject `__proto__`.

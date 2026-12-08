@@ -12,9 +12,7 @@
  * be exercised without a host.
  */
 import { randomUUID } from 'node:crypto'
-
-/** The heading a numbered section carries: "## 6. Errors". */
-const SECTION_HEADING = /^##\s+(\d{1,2})\.\s+(.*?)\s*$/gm
+import { parseSections } from './parse-craft.mjs'
 
 /** A keyword that carries its own regular expression. */
 const REGEX_KEYWORD = /^re:(.*)$/
@@ -82,47 +80,46 @@ export function detectTopics(text, map) {
  *
  * The address is the language and the section number, written `python#6`. An
  * address is the one request that overrides the mapping table: the lane asked
- * for that section, so that section is what it gets.
+ * for that section, so that section is what it gets. A worked example is
+ * addressed the same way with a caret after the number, `python#6^`: the
+ * section's rules still ride the card, and the example arrives beside them.
  * @param {string} text - the text to look in.
  * @param {object} map - the mapping table.
- * @returns {{language: string, number: number}[]} the addresses, in order.
+ * @returns {{language: string, number: number, example: boolean}[]} the addresses, in order.
  */
 export function parseAddresses(text, map) {
   const names = Object.keys(map?.languages ?? {})
   if (names.length === 0) return []
-  const pattern = new RegExp(`\\b(${names.join('|')})\\s*#\\s*(\\d{1,2})\\b`, 'gi')
+  const pattern = new RegExp(`\\b(${names.join('|')})\\s*#\\s*(\\d{1,2})(\\^)?`, 'gi')
   const found = []
   const seen = new Set()
-  for (const match of String(text ?? '').matchAll(pattern)) {
+  const source = String(text ?? '')
+  for (const match of source.matchAll(pattern)) {
     const language = match[1].toLowerCase()
     const number = Number(match[2])
+    const example = match[3] === '^'
+    // A number that runs into a word is not this section: "python#150" is not
+    // "python#15". The caret is not a word character, so it ends the number.
+    const after = source[match.index + match[0].length] ?? ''
+    if (!example && /\w/.test(after)) continue
     const address = `${language}#${number}`
-    if (seen.has(address)) continue
-    seen.add(address)
-    found.push({ language, number })
+    const key = example ? `${address}^` : address
+    if (seen.has(key)) continue
+    seen.add(key)
+    found.push({ language, number, example })
   }
   return found
 }
 
 /**
  * Split a craft file into its numbered sections.
- * @param {string} markdown - the file's text.
- * @returns {{number: number, title: string, body: string}[]} the sections, in order.
+ *
+ * The shape of a craft file — its sections, its rule bullets and its worked
+ * examples — is parsed in craft/parse-craft.mjs, so the parsers the runtime
+ * injects with and the parsers the gate checks with cannot disagree about
+ * what a fence is.
  */
-export function parseSections(markdown) {
-  const text = typeof markdown === 'string' ? markdown : ''
-  const marks = []
-  SECTION_HEADING.lastIndex = 0
-  let match = SECTION_HEADING.exec(text)
-  while (match !== null) {
-    marks.push({ number: Number(match[1]), title: match[2], start: match.index, after: match.index + match[0].length })
-    match = SECTION_HEADING.exec(text)
-  }
-  return marks.map((mark, index) => {
-    const end = index + 1 < marks.length ? marks[index + 1].start : text.length
-    return { number: mark.number, title: mark.title, body: text.slice(mark.after, end).trim() }
-  })
-}
+export { parseSections }
 
 /**
  * Choose the sections to deliver for one turn.
@@ -145,12 +142,13 @@ export function selectCards({ map, sources, text, delivered = new Set() }) {
   const languages = detectLanguages(text, map)
   const topics = detectTopics(text, map)
   const addresses = parseAddresses(text, map)
-  const asked = addresses.map((address) => `${address.language}#${address.number}`)
+  const asked = addresses.map((address) => `${address.language}#${address.number}${address.example === true ? '^' : ''}`)
 
   // Every language the turn touches: the ones it names, and the ones it asks
   // a section of by address.
   const touched = [...new Set([...languages, ...addresses.map((address) => address.language)])].sort()
   const cards = []
+  const examples = []
   const missing = []
   const withheld = []
   const already = []
@@ -187,11 +185,39 @@ export function selectCards({ map, sources, text, delivered = new Set() }) {
     for (const address of addresses.filter((entry) => entry.language === language)) {
       const section = byNumber.get(address.number)
       if (section === undefined) {
-        missing.push(`${language}#${address.number}`)
+        // The address is reported in the form it was asked for: a caret
+        // address that names a section the file does not carry is reported
+        // once, and with its caret.
+        missing.push(`${language}#${address.number}${address.example === true ? '^' : ''}`)
         continue
       }
       if (!usable(section)) continue
       want(section, 0, 'asked for')
+    }
+    // The examples a lane asked for by address arrive beside the cards. An
+    // example is not a card: it spends neither the section budget nor the
+    // character budget, and the card stays the rule set.
+    for (const address of addresses.filter((entry) => entry.language === language && entry.example === true)) {
+      const section = byNumber.get(address.number)
+      if (section === undefined) {
+        // Reported above already, in the form it was asked for.
+        continue
+      }
+      if (!usable(section)) continue
+      for (const example of section.examples ?? []) {
+        const bullet = (section.bullets ?? []).find((entry) => entry.ordinal === example.ordinal)
+        examples.push({
+          address: `${language}#${address.number}^`,
+          rule: example.rule,
+          title: section.title,
+          ordinal: example.ordinal,
+          floor: example.floor,
+          source: example.source,
+          tag: example.tag,
+          code: example.code.join('\n'),
+          ruleText: bullet?.text ?? '',
+        })
+      }
     }
     for (const topic of topics) {
       for (const number of map.topics[topic]?.sections ?? []) {
@@ -244,6 +270,7 @@ export function selectCards({ map, sources, text, delivered = new Set() }) {
 
   return {
     cards: withinBudget,
+    examples,
     asked,
     missing,
     withheld: [...new Set(withheld)],
@@ -258,7 +285,9 @@ export function selectCards({ map, sources, text, delivered = new Set() }) {
  * Render the selected cards as the text of one message.
  *
  * The frame belongs to the plugin, so a section that carries the closing tag
- * cannot close it: the tag is escaped in the body.
+ * cannot close it: the tag is escaped in the body. The worked examples the
+ * lane asked for by address ride beside the cards; they are not cards, and
+ * they do not spend the card's budget.
  * @param {object[]} cards - the selected cards.
  * @param {object} [details] - what to say about the selection.
  * @returns {string} the text.
@@ -274,6 +303,22 @@ export function renderCards(cards, details = {}) {
     lines.push(`## ${card.address} ${card.section.title}`)
     lines.push('')
     lines.push(card.section.body.replace(new RegExp(FRAME_CLOSE, 'gi'), '< /system-reminder>'))
+  }
+  // The worked examples a lane asked for by address, with the rule they
+  // demonstrate, the version floor the code needs and the authority that
+  // states the rule. The code is fenced so a reader can lift it out whole.
+  for (const example of details.examples ?? []) {
+    lines.push('')
+    lines.push(`Worked example for ${example.address}, the rule ${example.rule}:`)
+    lines.push('')
+    lines.push(`The rule: ${example.ruleText}`)
+    lines.push('')
+    lines.push(`Version floor: ${example.floor}`)
+    lines.push(`Source: ${example.source}`)
+    lines.push('')
+    lines.push(`\`\`\`${example.tag}`)
+    lines.push(example.code.replace(new RegExp(FRAME_CLOSE, 'gi'), '< /system-reminder>'))
+    lines.push('```')
   }
   if ((details.missing ?? []).length > 0) {
     lines.push('')

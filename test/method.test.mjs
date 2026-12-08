@@ -270,15 +270,43 @@ const check = (label, fn) => {
 }
 
 /**
+ * The lines of a markdown file that sit inside a fenced block.
+ *
+ * A fenced block is code, not markdown: a line inside one that starts with
+ * `## ` is not a heading, and a line that starts with `* ` is not a rule.
+ * The fences are therefore kept apart before the markdown is read.
+ * @param {string[]} lines - the file's lines.
+ * @returns {boolean[]} true for every line inside a fence.
+ */
+const fenced = (lines) => {
+  const inside = lines.map(() => false)
+  let open = false
+  lines.forEach((line, index) => {
+    const isFence = line.trim().startsWith('```')
+    if (open === false) {
+      if (isFence) open = true
+      return
+    }
+    inside[index] = true
+    if (isFence) open = false
+  })
+  return inside
+}
+
+/**
  * Split a markdown file into its headings, each with the body that follows it
  * up to the next heading of the same or a higher level.
+ *
+ * A heading inside a fenced block is code, and it is not read as a heading.
  * @param {string} text - the markdown.
  * @returns {{level: number, title: string, body: string}[]} the headings.
  */
 const blocks = (text) => {
   const lines = text.split(/\r?\n/)
+  const inside = fenced(lines)
   const heads = []
   lines.forEach((line, index) => {
+    if (inside[index]) return
     const match = /^(#{1,6})\s+(.*?)\s*$/.exec(line)
     if (match) heads.push({ level: match[1].length, title: match[2], index })
   })
@@ -293,10 +321,17 @@ const blocks = (text) => {
 
 /**
  * The rule bullets a body carries.
+ *
+ * A line inside a fenced block that starts like a bullet is code, and it is
+ * not a rule.
  * @param {string} body - the markdown body.
  * @returns {string[]} the bullet lines.
  */
-const bullets = (body) => body.split(/\r?\n/).filter((line) => /^\s*[*+-]\s+\S/.test(line))
+const bullets = (body) => {
+  const lines = body.split(/\r?\n/)
+  const inside = fenced(lines)
+  return lines.filter((line, index) => !inside[index] && /^\s*[*+-]\s+\S/.test(line))
+}
 
 /**
  * A body with its line breaks collapsed, so a label that wraps across two
@@ -321,10 +356,14 @@ const find = (headings, level, title) => headings.find((head) => head.level === 
  * @param {string} prefix - the number the pieces start with, e.g. '2.'.
  * @returns {string[]} the titles of the pieces.
  */
-const pieces = (body, prefix) => body.split(/\r?\n/)
-  .map((line) => /^(#{1,6})\s+(.*?)\s*$/.exec(line))
-  .filter((match) => match !== null && match[2].startsWith(prefix))
-  .map((match) => match[2])
+const pieces = (body, prefix) => {
+  const lines = body.split(/\r?\n/)
+  const inside = fenced(lines)
+  return lines
+    .map((line, index) => (inside[index] ? null : /^(#{1,6})\s+(.*?)\s*$/.exec(line)))
+    .filter((match) => match !== null && match[2].startsWith(prefix))
+    .map((match) => match[2])
+}
 
 // --- 1. every craft file ships and carries its design ------------------------
 for (const craft of CRAFT_FILES) {

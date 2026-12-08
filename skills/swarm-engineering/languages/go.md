@@ -22,6 +22,9 @@ Go differs from the other languages in this directory in ways that change the
 code, not the style: there is no exception, no null in the type system, no lazy
 sequence, and no runtime that tracks a goroutine for you.
 
+A worked example, where a section carries one, is asked for with a caret:
+`go#6^` brings the example, `go#6` brings the rules.
+
 ## 1. The surface: layout, packaging, the version floor
 
 * One module, one `go.mod` at the root; the module path is the import prefix.
@@ -76,6 +79,17 @@ sequence, and no runtime that tracks a goroutine for you.
 
 * The error is the last return value: handle it, or say why it is safe to ignore.
 * `fmt.Errorf("read %s: %w", name, err)` keeps the chain (Go 1.13).
+
+<!-- example: go#6#2 floor:1.13 source:https://raw.githubusercontent.com/uber-go/guide/master/style.md -->
+```go
+func parsePort(text string) (int, error) {
+    p, err := strconv.Atoi(text)
+    if err != nil {
+        return 0, fmt.Errorf("port %q: %w", text, err)
+    }
+    return p, nil
+}
+```
 * `errors.Is` and `errors.As` walk that chain; `==` does not.
 * Compare with the sentinel (`errors.Is(err, fs.ErrNotExist)`), never the text.
 * `errors.Join` (Go 1.20) combines errors without losing either.
@@ -86,6 +100,22 @@ sequence, and no runtime that tracks a goroutine for you.
 ## 7. Resources
 
 * `defer f.Close()` right after the open, `defer mu.Unlock()` after `mu.Lock()`.
+
+<!-- example: go#7#1 floor:1.0 source:https://go.dev/doc/effective_go#Defer -->
+```go
+func fileSize(name string) (int64, error) {
+    f, err := os.Open(name)
+    if err != nil {
+        return 0, err
+    }
+    defer f.Close()
+    fi, err := f.Stat()
+    if err != nil {
+        return 0, err
+    }
+    return fi.Size(), nil
+}
+```
 * `defer` runs at function exit, last in first out — not at the end of a block.
 * To see the close error, name the result it assigns to:
   `func read() (err error) { defer func() { err = errors.Join(err, f.Close()) }(); ... }`
@@ -144,6 +174,22 @@ sequence, and no runtime that tracks a goroutine for you.
 * The sender closes a channel, the receiver never does; closing twice panics.
 * One owner for shared mutable state; a mutex is not the owner.
 * `sync.WaitGroup` for a fixed set of goroutines, `errgroup` to cancel on error.
+
+<!-- example: go#11#7 floor:1.0 source:https://pkg.go.dev/sync#WaitGroup -->
+```go
+func runAll(tasks []func()) {
+    var wg sync.WaitGroup
+    for _, task := range tasks {
+        task := task
+        wg.Add(1)
+        go func() {
+            defer wg.Done()
+            task()
+        }()
+    }
+    wg.Wait()
+}
+```
 * `atomic.Int64` (Go 1.19) over `atomic.AddInt64` on a raw field.
 * `go test -race ./...` reports only the races it actually executes.
 
@@ -153,6 +199,22 @@ sequence, and no runtime that tracks a goroutine for you.
 * Table-driven: a slice of cases, one `t.Run` per case.
 * `t.Helper()` in a helper, so the failure points at the caller.
 * `t.TempDir()` (Go 1.15) for files, `t.Setenv` (Go 1.17) for the environment.
+
+<!-- example: go#12#4 floor:1.15 source:https://pkg.go.dev/testing#TempDir -->
+```go
+func TestWrite(t *testing.T) {
+    dir := t.TempDir()
+    path := filepath.Join(dir, "out.txt")
+    f, err := os.Create(path)
+    if err != nil {
+        t.Fatal(err)
+    }
+    defer f.Close()
+    if _, err := f.WriteString("x"); err != nil {
+        t.Fatal(err)
+    }
+}
+```
 * A test that writes into the repository fails in somebody else's checkout.
 * `httptest.NewServer` for a server, `httptest.NewRecorder` for a handler.
 * `go test ./... -count=1` defeats the cached result; `-run` selects the cases.
@@ -183,6 +245,14 @@ sequence, and no runtime that tracks a goroutine for you.
 * `CamelCase` exported, `camelCase` unexported; initialisms all caps: `UserID`.
 * A package name is one short lowercase word, no underscore, no `util`.
 * A doc comment starts with the name it documents: "ParseConfig reads the file.".
+
+<!-- example: go#15#3 floor:1.0 source:https://go.dev/wiki/CodeReviewComments#Comment-Sentences -->
+```go
+// Config holds the settings read from the configuration file.
+type Config struct {
+    Name string
+}
+```
 * A comment says why, the code says what; delete commented-out code.
 * The receiver name is the same on every method of a type, pointer or value.
 * Named fields over embedding: an embedded struct hides where fields came from.
@@ -216,6 +286,14 @@ sequence, and no runtime that tracks a goroutine for you.
 ## 18. Security
 
 * `crypto/rand` for keys, tokens and nonces; `math/rand` is not secret.
+
+<!-- example: go#18#1 floor:1.24 source:https://pkg.go.dev/crypto/rand#Text -->
+```go
+// NewToken returns a random token with at least 128 bits of randomness.
+func NewToken() string {
+    return rand.Text()
+}
+```
 * `subtle.ConstantTimeCompare` when the timing of a comparison matters.
 * `html/template` for HTML — it escapes for the context; `text/template` does not.
 * Parameterised queries, never a query built by concatenation.

@@ -37,6 +37,7 @@ const suites = [
   'client-registration.test.mjs',
   'craft-inject.test.mjs',
   'craft-truth.test.mjs',
+  'craft-examples.test.mjs',
   'task-graph-cli.test.mjs',
   'task-graph-build.test.mjs',
 ]

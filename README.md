@@ -466,7 +466,7 @@ npm test
 
 The runner starts every suite in its own process and exits non-zero when one
 fails, and its last line names how many suites ran and how many checks they
-made (`ALL SUITES PASSED (14 suites, N checks)`). The suites under `test/` cover
+made (`ALL SUITES PASSED (15 suites, N checks)`). The suites under `test/` cover
 the prompt composition and gating (`render-prompt.test.mjs`), the primitives
 against stub host services (`swarm-tools.test.mjs`), the derived task graph and
 its own tool (`swarm-graph.test.mjs`), the parsing and
@@ -489,7 +489,7 @@ the board as a tool view keyed by the plugin's own wire tool name and that the
 dock entry carries a label (`client-registration.test.mjs`), and the truth of the
 shipped craft rules — that a rule which was wrong does not come back: each of
 them is held by a check that fails on the old text and on the text that
-replaced it (`craft-truth.test.mjs`), and the command line and the cache writer
+replaced it (`craft-truth.test.mjs`), the craft's worked examples: that every declared example is present in the named file and section exactly as written, that every rule id it names resolves to a rule in that section, and that no example carries a placeholder (`craft-examples.test.mjs`), and the command line and the cache writer
 — that a value flag reads its value in either spelling, that a flag without its
 value fails loudly instead of guessing, that the five operations answer, and
 that the cache writer writes where it was told and labels the snapshot as the

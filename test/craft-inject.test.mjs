@@ -252,7 +252,78 @@ check('selection: a section that was delivered is not delivered again', () => {
   return true
 })
 
+// The worked examples: an example is addressed with a caret, and it rides
+// beside the cards instead of becoming one.
+
+check('address: an example is addressed with the caret', () => {
+  const found = parseAddresses('show me python#15^', map)
+  if (found.length !== 1) throw new Error(`${found.length} addresses were read`)
+  if (found[0].language !== 'python' || found[0].number !== 15) {
+    throw new Error(`the address was read as ${found[0].language}#${found[0].number}`)
+  }
+  if (found[0].example !== true) throw new Error('the caret was not read as an example address')
+  return true
+})
+
+check('address: a plain address is not an example address', () => {
+  const found = parseAddresses('show me python#15', map)
+  if (found.length !== 1) throw new Error(`${found.length} addresses were read`)
+  if (found[0].example !== false) throw new Error('a plain address was read as an example address')
+  return true
+})
+
+check('delivery: python#15^ delivers the example', () => {
+  const selection = selectCards({ map, sources, text: 'show me python#15^' })
+  if (selection.examples.length !== 1) throw new Error(`${selection.examples.length} examples were delivered`)
+  const example = selection.examples[0]
+  if (example.address !== 'python#15^') throw new Error(`the example was addressed ${example.address}`)
+  if (example.rule !== 'python#15#3') throw new Error(`the example was bound to ${example.rule}`)
+  if (!example.code.includes('def parse_port')) throw new Error('the example carries no code')
+  if (!example.ruleText.includes('docstring')) throw new Error('the example carries no rule text')
+  if (example.floor !== '3.6') throw new Error(`the floor was ${example.floor}`)
+  if (!example.source.startsWith('https://')) throw new Error(`the source was ${example.source}`)
+  return true
+})
+
+check('delivery: the example spends neither the section budget nor the character budget', () => {
+  const withCaret = selectCards({ map, sources, text: 'show me python#15^' })
+  const withoutCaret = selectCards({ map, sources, text: 'show me python#15' })
+  const addresses = withCaret.cards.map((card) => card.address)
+  const others = withoutCaret.cards.map((card) => card.address)
+  if (addresses.join(',') !== others.join(',')) {
+    throw new Error(`the cards differ: ${addresses.join(',')} against ${others.join(',')}`)
+  }
+  const size = (selection) => selection.cards
+    .reduce((total, card) => total + card.section.body.length + card.address.length + 16, 0)
+  if (size(withCaret) !== size(withoutCaret)) throw new Error('the example spent the character budget')
+  if (withCaret.examples.length === 0) throw new Error('the example was not delivered')
+  if (withoutCaret.examples.length !== 0) throw new Error('a plain address delivered an example')
+  return true
+})
+
+check('delivery: the card carries the rules, and the message carries the example', () => {
+  const selection = selectCards({ map, sources, text: 'show me python#15^' })
+  const card = selection.cards.find((entry) => entry.address === 'python#15')
+  if (card === undefined) throw new Error('the python#15 card was not delivered')
+  if (card.section.body.includes('def parse_port')) throw new Error('the card carries the example')
+  const text = renderCards(selection.cards, selection)
+  if (!text.includes('Worked example for python#15^')) throw new Error('the message carries no example')
+  if (!text.includes('def parse_port')) throw new Error('the message carries no code')
+  if (!text.includes('https://peps.python.org/pep-0257/')) throw new Error('the message carries no source')
+  return true
+})
+
 // --- 3. the message -----------------------------------------------------------
+check('delivery: an address that names no section is reported once, in the form it was asked for', () => {
+  const selection = selectCards({ map, sources, text: 'show me python#99^' })
+  const missing = selection.missing.filter((entry) => entry.startsWith('python#99'))
+  if (missing.length !== 1) {
+    throw new Error(`the missing address was reported ${missing.length} times: ${missing.join(', ')}`)
+  }
+  if (missing[0] !== 'python#99^') throw new Error(`the missing address was reported as ${missing[0]}`)
+  return true
+})
+
 check('message: the host reads the role and the source of the message', () => {
   const message = craftMessage([], {})
   if (message.role !== 'user') throw new Error(`the role is ${message.role}`)
@@ -345,6 +416,16 @@ await checkAsync('wiring: a turn that names the language and the topic earns the
   const text = extra[0].content[0].text
   if (!text.includes('## python#11')) throw new Error('the guidance does not carry the concurrency section')
   if (text.includes('## go#')) throw new Error('the guidance carries another language')
+  return true
+})
+
+await checkAsync('wiring: a turn that asks for an example earns the example', async () => {
+  const decision = await step('show me python#15^')
+  const extra = decision.messages.filter((message) => message.source?.kind === 'swarm-craft')
+  if (extra.length !== 1) throw new Error(`${extra.length} craft messages were delivered`)
+  const text = extra[0].content[0].text
+  if (!text.includes('def parse_port')) throw new Error('the guidance carries no example')
+  if (!text.includes('Version floor: 3.6')) throw new Error('the guidance carries no version floor')
   return true
 })
 

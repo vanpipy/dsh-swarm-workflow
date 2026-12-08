@@ -18,6 +18,9 @@ brief names the piece: "read §6 of the Rust craft before you touch the error
 handling". Everything here is checkable: a rule you cannot check is advice, not
 guidance.
 
+A worked example, where a section carries one, is asked for with a caret:
+`rust#6^` brings the example, `rust#6` brings the rules.
+
 ## 1. The surface: layout, packaging, the version floor
 
 * `cargo new` for a package: `src/lib.rs` or `src/main.rs`.
@@ -77,6 +80,19 @@ guidance.
   last value, Java throws — Rust returns `Result`.
 * `?` propagates and converts: the error type must implement `From` for the
   inner error, or `?` will not compile.
+
+<!-- example: rust#6#2 floor:1.26 source:https://doc.rust-lang.org/book/ch09-02-recoverable-errors-with-result.html -->
+```rust
+use std::io;
+#[derive(Debug)]
+pub struct CfgError(io::Error);
+impl From<io::Error> for CfgError {
+    fn from(e: io::Error) -> Self { Self(e) }
+}
+fn load(path: &str) -> Result<String, CfgError> {
+    Ok(std::fs::read_to_string(path)?)
+}
+```
 * `unwrap`/`expect` only where the invariant is written down — never on a
   file, an argument, the network or the environment.
 * A custom error implements `std::error::Error` and names its cause;
@@ -86,6 +102,18 @@ guidance.
 
 * `Drop` is the cleanup: a `File`, a `MutexGuard`, a socket all release on
   scope exit, including on an early return or a panic.
+
+<!-- example: rust#7#1 floor:1.0 source:https://doc.rust-lang.org/book/ch21-03-graceful-shutdown-and-cleanup.html -->
+```rust
+struct Worker {
+    handle: std::thread::JoinHandle<()>,
+}
+impl Drop for Worker {
+    fn drop(&mut self) {
+        let _ = self.handle.join();
+    }
+}
+```
 * There is no `finally`; `Drop` is the equivalent, and it runs while the
   panic unwinds.
 * `Drop` cannot be async — hand a future that must await back to the caller.
@@ -140,6 +168,18 @@ guidance.
 * `Send` moves a value to another thread, `Sync` shares `&T`; `Rc` is neither.
 * `Arc<Mutex<T>>` across threads, `Rc<RefCell<T>>` in one thread: a
   `RefCell` panics at runtime on a double borrow, `&mut` would not.
+
+<!-- example: rust#11#2 floor:1.6 source:https://doc.rust-lang.org/std/sync/struct.Mutex.html -->
+```rust
+use std::sync::{Arc, Mutex};
+let counter = Arc::new(Mutex::new(0));
+let c = Arc::clone(&counter);
+let _ = std::thread::spawn(move || {
+    let mut n = c.lock().unwrap_or_else(|e| e.into_inner());
+    *n += 1;
+})
+.join();
+```
 * `Mutex::lock` returns a `Result` because of poisoning.
 * A `tokio::spawn`ed future must be `Send + 'static`; clone the data it needs.
 * Never hold a `std::sync::MutexGuard` across an `.await`: the task that
@@ -152,6 +192,17 @@ guidance.
 
 * `cargo test` runs the unit tests, the integration tests and the doctests.
 * Unit tests live in `#[cfg(test)] mod tests`; integration tests in `tests/`.
+
+<!-- example: rust#12#2 floor:1.0 source:https://doc.rust-lang.org/book/ch11-01-writing-tests.html -->
+```rust
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn adds_two() {
+        assert_eq!(add(2, 2), 4);
+    }
+}
+```
 * A shared helper goes in `tests/common/mod.rs`, not `tests/common.rs` — a
   `.rs` file directly in `tests/` is compiled as its own test binary.
 * `#[should_panic(expected = "...")]` pins the panic message.
@@ -191,6 +242,14 @@ guidance.
 * A doc comment says what the caller must know: the contract, the failure
   modes, the panics.
 
+<!-- example: rust#15#3 floor:1.0 source:https://doc.rust-lang.org/style-guide/ -->
+```rust
+/// Bytes in `data`.
+pub fn byte_len(data: &[u8]) -> usize {
+    data.len()
+}
+```
+
 ## 16. Dependencies and environments
 
 * `Cargo.toml` holds `[dependencies]`, `[dev-dependencies]` and
@@ -226,6 +285,13 @@ guidance.
 * `cargo +nightly miri test` checks `unsafe` code for undefined behaviour.
 * Integer overflow wraps in release: use `checked_*`, or set
   `overflow-checks = true` in the release profile.
+
+<!-- example: rust#18#3 floor:1.34 source:https://doc.rust-lang.org/book/ch03-02-data-types.html -->
+```rust
+fn deposit(balance: u64, amount: u64) -> Result<u64, String> {
+    balance.checked_add(amount).ok_or_else(|| "overflow".into())
+}
+```
 * Secrets come from the environment, never a default value; `OsRng` for a token.
 * Normalise an outside path and check it stays under the root — on Windows
   `canonicalize` returns a verbatim `\\?\` path, so the root has to go through
