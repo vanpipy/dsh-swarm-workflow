@@ -191,7 +191,8 @@ no performance baseline, no mutation score, no bundle-size figure. This design d
 
 The target: every layer keeps or gains exactly one instrument, and each instrument can fail. Three gaps close
 (T1, T3, T4), two layers gain a second document family (T2), the carrier's policy gets one source (T5), the
-records get true (T6), and the plugin gains a health instrument that reports counts (T7).
+records get true (T6), the plugin gains a health instrument that reports counts (T7), and the craft gains a third
+layer — worked examples, bounded and gated (T8).
 
 ### 3.2 The craft's two layers
 
@@ -280,14 +281,66 @@ and after. That is the same proof the graph's own design uses, and it is the onl
 | `module-coverage` | a shipped module loses its test reference; a module exceeds its recorded line span or its longest function exceeds its recorded span |
 | `task-graph-cli` | the documented flag form mis-parses; the space-separated form mis-parses |
 | `task-graph-build` | the cache writer writes an unlabelled cache |
+| `craft-examples` | a declared example is missing from its file or its section; an example block is undeclared; an example carries an unknown language tag, a placeholder, an unbalanced delimiter, or a rule id that resolves to no rule |
 
 The health instrument (`tools/health.mjs`) is the report behind those checks: it prints module lines, longest
 function spans, dependency edges, shipped modules without a test reference, craft topics without an addressable
 rule, known-wrong rules still shipped, and a "not measured" line. **Counts, not scores** (§7.3).
 
+### 3.6 The craft's third layer: worked examples
+
+The craft teaches rules as one-liners. Measured across the five language files: **no fenced code block anywhere in
+the corpus** — every snippet is an inline fragment inside a bullet (`subprocess.run([...], check=True,
+capture_output=True, text=True)`). So the corpus carries no worked example of a whole function, a whole error path
+or a whole comment, and the user's own two instances — how a comment is written, and what a dependency rule looks
+like in practice — are exactly the two things it cannot show.
+
+**The seam is the seam of the two layers.** The *policy* is language-neutral (a doc comment states the contract; a
+dependency points inward), the *mechanism* is per language (a docstring, a `///` comment, a `//` comment), and the
+*example* is per language only where the shape differs. Measured:
+
+| What the user asked for | Where the policy lives today | What is missing |
+| --- | --- | --- |
+| How to write a comment | `shared.md` §3.12 (five bullets) and each language file's §15 (the mechanism) | the **example** |
+| SOLID, concretely | nowhere — the 24-topic sweep finds no dependency-direction or substitutability topic in any of the nine craft files | the policy, the per-language realisation, the example |
+
+So SOLID becomes a practice topic of its own — *dependency direction and substitutability* — the fourteenth section
+of `practices.md`: the five principles as decisions rather than as acronyms (the consumer owns the interface; an
+extension point instead of a switch; substitutability; a narrow interface; dependencies point inward). Each
+language file names its realisation in one bullet (Go: the consumer owns the interface; Python: depend on the
+`Protocol`, not the class; Java: an interface at the boundary, inheritance is not reuse; TypeScript: `import type`
+and a narrow interface at the seam; Rust: the trait lives with the consumer), and **one** worked example per
+language — the consumer-owned interface — not five principles per language.
+
+**The caps that keep examples from becoming an encyclopedia.** At most six examples per language file, at most
+twelve lines each, one per rule family, each bound to a rule id. An example costs at most the prose it replaces: the
+corpus grows by at most twenty per cent (the five files are 8852–11013 characters today). An example for a topic
+that has no rule yet does not ship — so examples come after G1 and G2, never before.
+
+**Delivery: the rules ride the card, the examples are asked for.** Measured in `craft/inject.mjs:142-144, 217, 237`:
+`maxSections` (5) and `maxChars` (6000) are **card-wide** — the selector keeps a running total and drops the
+section that would exceed it. An example inside a section therefore spends the shared budget and silently costs the
+card other sections. So an example is not part of the card: the address space already exists
+(`<language>#<number>`), and an example is addressed by `<language>#<number>^`. The card stays the rule set; the
+example arrives when the lane asks for it.
+
+**The gate.** A `craft-examples` suite: every declared example exists in the named file and section, byte-identical,
+and no block is undeclared; every example carries a known language tag, a rule id that resolves to a rule in the
+same section, and a declared version floor; no example carries a placeholder token (`TODO`, `FIXME`, `your_`,
+`foo`, `bar`); each example is at most 1200 characters and each file's examples total at most 1800. The parsers
+this needs are new: `test/method.test.mjs:278-292` (`blocks`) and `:299` (`bullets`) are fence-unaware, so a fenced
+block carrying a `##` line would be read as a heading and break the section-order pin, and a code line starting
+with `- ` would be counted as a bullet. Either the parsers learn fences or the examples avoid those shapes; the
+gate itself must be fence-aware either way.
+
+**What the gate cannot prove.** It proves an example is well-formed and bound to a rule — it cannot prove the
+example is *correct*, because this plugin ships zero dependencies and runs on Node, so Python, Java, Go and Rust
+cannot be executed here. The honest instrument for correctness is a lane that re-verifies the examples against each
+language's own documentation, recorded in the lane report. That is a periodic verification, not a CI.
+
 ## 4. The change plan
 
-Six rounds, ordered by what each one unblocks. Each names its risk (§7.4), the files it owns (§7.5), and the
+Seven rounds, ordered by what each one unblocks. Each names its risk (§7.4), the files it owns (§7.5), and the
 check that accepts it.
 
 ### G1 — The craft text becomes true *(Low risk, content only)*
@@ -357,6 +410,25 @@ this document and the decision record.
 Accepts: the design's stated table shape and the shipped table agree field for field; the "until the Java rules
 exist" sentence is gone; the ledger carries a row for every round with its evidence.
 
+### G7 — The craft carries worked examples *(Medium risk)*
+
+Owns: the five language files (the example blocks only), `craft/craft-map.json` (the example declarations),
+`craft/inject.mjs` (the example address form), `test/craft-examples.test.mjs` (new), `test/method.test.mjs` (the
+parsers learn fences, or the examples avoid the shapes that break them), `test/craft-inject.test.mjs` (the address
+form).
+
+At most six examples per language file, at most twelve lines each, one per rule family, each bound to a rule id
+that resolves in the same section, each with a declared version floor. The comment example lands in §15 of each
+language file; the consumer-owned-interface example lands beside the new dependency-direction rule; the rest fill
+the thinnest sections G1 deepened. No example ships for a topic that has no rule yet.
+
+Accepts: the suite is green with a higher check count and the nineteen-section shape is unchanged (no pin of §1.6
+moves — with one recorded exception: the craft files' markdown parsers must become fence-aware, or the examples must
+avoid a heading-shaped line and a bullet-shaped line inside a block, and the round says which); `craft-examples`
+fails when an example is removed from its file, when a block is left undeclared, when a placeholder appears, and
+when a rule id resolves to nothing — each proved by doing it; a card's rendered size stays inside the 6000-character
+budget for every language, and an example is delivered only when it is addressed.
+
 ### 4.1 Order and parallelism
 
 G1 → G2 → G3 are sequential: the new document's content follows the corrected rules, and the table's shape
@@ -364,7 +436,9 @@ follows the document. G4 follows G2 and G3, because the instrument's baselines a
 settle. G5 is independent of G1–G4 in its files (`tools/task-graph/**` and `index.js`'s tool region touch
 nothing in `skills/**`, `craft/**` or the carrier) and can run in parallel with G2–G4 — but not with any other
 change to `derive.mjs`, which nothing else in the plan touches. G6 is last, because it records what the others
-did.
+did. G7 follows G1 and G2 — an example may only demonstrate a rule that exists and is true — and it touches the
+same language files as G1, so it cannot run beside it. It is independent of G3, G4 and G5, whose files it does not
+touch, and it could run beside those three.
 
 ## 5. Post-change comparison (§7.6)
 
@@ -381,6 +455,8 @@ feeling. Each number is re-measured after each round and recorded in the ledger 
 | Craft topics with no addressable rule | 23 of 24 | 0 |
 | Known-wrong rules still shipped | 6 | 0 |
 | Craft documents addressable at runtime | 5 | 6 |
+| Worked examples in the five language files | 0 | at most 6 per file, at most 1800 characters of examples per file |
+| Examples declared in the delivery table | 0 | equal to the number of blocks, in both directions |
 | Duplicated rule paragraphs in `shared.md` §4 | 6 language paragraphs | 0 |
 | Design-of-record drift vs shipped shape | 1 | 0 |
 | Suite size | 11 suites / 807 checks | up, and every new check has a red proof |
@@ -389,7 +465,7 @@ Not measured, and not to be claimed: complexity, coverage percentage, performanc
 
 ## 6. Acceptance (§7.7)
 
-The design is accepted when: the six rounds are done and each round's acceptance check passed; the comparison
+The design is accepted when: the seven rounds are done and each round's acceptance check passed; the comparison
 table above has been re-measured and its numbers moved as stated; no known-wrong rule ships; no shipped module
 is outside the gate; and the reports name what was not measured. The Code Health policy informs that judgement
 — it does not replace it, and no round exists to make a metric look better.

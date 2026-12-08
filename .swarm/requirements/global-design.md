@@ -121,3 +121,28 @@ an explicit "not measured" line; no number in it is a composite score.
 source: `prompt-overlay.md:334-346` (§7.3 — distinguish observed, measured, inferred and unknown; report
 unavailable metrics as unknown; do not invent scores) and `:369-377` (§7.6 — do not claim improvement without
 evidence).
+
+## T8 — The craft carries worked examples: bounded, gated, and asked for
+
+requirement: The craft teaches rules as one-liners, and the lane needs the shape as well as the property. The five
+language files carry **no worked example at all** today: measured across `skills/swarm-engineering/languages/*.md`,
+there is no fenced code block anywhere in the corpus, so every snippet is an inline fragment inside a bullet and no
+whole function, error path or comment is ever shown. The craft therefore gains a third layer — the worked example —
+with the same seam the two layers use: the policy is language-neutral, the mechanism is per language, and the
+example is per language only where the shape differs. The comment policy already exists (`shared.md` §3.12) and the
+mechanism exists (each language file's §15); what is missing is the example. SOLID is absent from all nine craft
+files and becomes a practice topic of its own — dependency direction and substitutability — with one realisation
+bullet and one worked example per language, not five principles per language.
+
+check: A `craft-examples` gate: every example declared in `craft/craft-map.json` exists in the named file inside the
+named section and is byte-identical, and no block is undeclared; every example carries a language tag from the known
+set, a rule id that resolves to a rule in that same section, and a declared version floor; no example carries a
+placeholder token; each example is at most 1200 characters and each file's examples total at most 1800. The gate is
+proved able to fail (a mutated example turns it red). The gate is **fence-aware**, because the craft files' current
+parsers are not.
+
+source: measured 0 fenced code blocks in the five language files; `craft/inject.mjs:142-144, 217, 237`
+(`maxSections` and `maxChars` are card-wide, so an example carried inside a section spends the shared budget and
+costs the card other sections); `test/method.test.mjs:278-292` (`blocks`) and `:299` (`bullets`) are fence-unaware,
+so a `##` line inside a block would break the section-order pin; `shared.md` §3.12 (the comment policy that already
+exists) and the 24-topic sweep (no dependency-direction topic in any craft file).
