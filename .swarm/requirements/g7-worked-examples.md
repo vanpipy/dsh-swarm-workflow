@@ -55,6 +55,12 @@ and a count over the corpus reports every cap within its bound.
 
 ## G7-6 A declared source is alive, and it is cheap enough to fetch
 
+**SUPERSEDED (2026-12-09).** The user asked for the links to be removed ("Remove
+the links in the skills/swarm-engineering/languages/*.md"), so no example
+declares a source any more and this requirement has nothing left to hold. See
+`.swarm/decisions/2026-12-09-the-examples-carry-no-url.md`. The text below is
+the requirement as it stood when the round ran.
+
 The `source` is the authority for the rule the example demonstrates, so it has
 to be that authority and nothing else — and it has to be affordable to fetch.
 Two rules follow, and both are checkable:
@@ -79,6 +85,17 @@ source is measured and the total is reported; every source over the budget is
 named with its size and the reason it stays.
 
 ## The format (the interface every lane codes to)
+
+**AMENDED (2026-12-09).** The meta line carries no source any more — the
+user's instruction removed the links and the format followed. The exact form is
+now:
+
+```
+<!-- example: python#15#3 floor:3.6 -->
+```
+
+The examples below are the format the round ran with; the one above is the
+format the corpus carries now.
 
 A meta line immediately before the fence, exactly:
 
