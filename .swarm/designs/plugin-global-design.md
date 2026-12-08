@@ -1,7 +1,9 @@
 # Global design: six layers, one instrument each
 
-Status: design of record, 2026-12-08. Decides the shape of the whole plugin — the six layers, the craft's two
-layers, the delivery mechanism, the capability's structure, and the gate — and the order the changes land in.
+Status: design of record, 2026-12-08 (round r8 consolidated it). Decides the shape of the whole plugin — the six
+layers, the craft's three layers, the delivery mechanism, the capability's structure, and the gate — and the order
+the changes land in. §0.1–§0.4 state what the plugin is, what it promises, how one request flows through it, and
+when a change reaches the host; the rest of the document works from that.
 Requirement of record: `.swarm/requirements/global-design.md`.
 Decision of record: `.swarm/decisions/2026-12-08-the-global-design-of-the-plugin.md`.
 Instrument: the plugin's own Code Health and Change Risk policy, `prompt-overlay.md` §7.0 and
@@ -16,11 +18,90 @@ right instrument, because the plugin already ships the policy that tells a lane 
 ships no instrument that judges the plugin. The two are the same question at two scales: what is the health of
 this code, how risky is the change, what evidence settles it.
 
-So this design does three things: it states the measured baseline (§1), it assesses that baseline with the
-shipped policy (§2), and it names the target architecture and the ordered change plan with a risk rating, an
-acceptance check and a post-change comparison for each round (§3–§6).
+So this design does four things: it states the measured baseline (§1), it assesses that baseline with the
+shipped policy (§2), it names the target architecture and the ordered change plan with a risk rating, an
+acceptance check and a post-change comparison for each round (§3–§6), and — first, because the rest works from
+it — it states what the plugin is, what it promises, how one request flows through it, and when a change reaches
+the host (§0.1–§0.4).
 
 Every number below was measured in this repository on 2026-12-08. Nothing here is estimated.
+
+### 0.1 What this plugin is
+
+The plugin is the **method** and the **measurement** of a swarm, shipped into the host as a plugin. It owns no
+orchestrator, no scheduler and no store: the host provides the agents, the delegated lanes, the shared board and
+the worktrees, and the plugin makes those primitives behave like one disciplined operation.
+
+| | Owner |
+| --- | --- |
+| The Coordinator/worker split, the briefing, the method, the craft | **this plugin** — `prompt-overlay.md`, `swarm-prompt.md`, `skills/swarm-engineering/**` |
+| What reaches a lane, and when | **this plugin** — `craft/craft-map.json`, `craft/inject.mjs`, the pre-step listener |
+| The agents, the delegated lanes, the shared board, the worktrees | **the host** — `ctx.agents`, `ctx.subagents`, `ctx.agentTeams`, `ctx.worktrees` |
+| The task graph | **this plugin** — derived per call from `.swarm/**` and the board; never stored |
+| Whether a change ships | **the gate** — `test/**` |
+
+So the plugin is six layers over the host's swarm primitives (§3.1), and each layer has exactly one instrument.
+The surface list — the two prompt views, the ten skills, the four tools, `/swarm` — is written for the user in
+`README.md` ("What it adds"); this section states what the bundle is *for*, which that table does not.
+
+### 0.2 The promises this plugin makes
+
+Six promises. Each is stated somewhere today, in a file that is not the design; this is their one home, and each
+names the instrument that holds it.
+
+| # | The promise | Held by | Today |
+| --- | --- | --- | --- |
+| P1 | One policy, one source: the Code Health and Change Risk policy has one full text and one summary naming the same seven sub-steps. | `carrier-policy` (G3) | **not held** — the two wordings share zero long lines and no check compares them |
+| P2 | The craft is host-neutral: no host token, no absolute path, no unshipped name. | `method`'s neutrality gates | held |
+| P3 | The craft is true: no rule ships that is wrong against a stated authority. | `craft-truth` (G1) | **not held** — six wrong rules ship |
+| P4 | The graph tool stores nothing and writes nothing; every answer carries its denominator and says whether it degraded. | `swarm-graph` | held — and the cache under `.swarm/graph/` is written by the repo-side build command, never by the tool |
+| P5 | The board is read through one authority path, and the answer names the board it read. | `swarm-graph`, `swarm-tools` | partly — `describeBoard` landed in r3; two provenance strings still say "live team board" (`derive.mjs:605`, `:966`), which G5 fixes |
+| P6 | The delivery is bounded, per agent, once, and text that disagrees with the shipped file is refused, not served. | `craft-inject` | held |
+
+A promise with no instrument is a slogan. The "Today" column is the list of what the plugin does not yet keep.
+
+### 0.3 How one request flows
+
+One turn of a lane, end to end. Every step names the layer that owns it and the instrument that watches it.
+
+1. **The host assembles the prompt.** The plugin's section is rendered: the carrier decides whether this is the
+   Coordinator view or a worker view, and the capability block lists the surfaces this host actually has
+   (`index.js:723`, `:742`). *Carrier. `render-prompt`, `gating`, `verbatim`.*
+2. **The craft is selected.** The pre-step listener reads the claimed messages, detects the languages and topics
+   they name, asks the table for the sections that fit the budget, and renders a card (`index.js:350`, `:366`,
+   `:383`, `:412`, `:443`; `craft/inject.mjs:141-255`). *Delivery. `craft-inject`.*
+3. **The card is delivered as one user message.** The frame belongs to the plugin, the body is the shipped
+   section verbatim, and a section whose title drifted is refused and the drift reported
+   (`craft/inject.mjs:167-173`; the ledger at `:324-368` is per agent, so a lane is not starved because the
+   Coordinator already received the same section). *Delivery. `craft-inject`.*
+4. **The lane works** with the tools the host gave it — `swarm_task` for the board, `swarm_worktree` for its own
+   checkout, `swarm_child` for its own lanes — and writes its records into `.swarm/**`. *Host adapter and
+   capability. `swarm-tools`, `client-registration`.*
+5. **The graph re-derives** on the next call: requirement blocks, lane reports, decisions, the files they name,
+   the live board — five questions answered with denominators (`index.js:1337` loads the derivation module).
+   *Capability. `swarm-graph`.*
+6. **The gate decides** whether the change ships: the suite is green, and every new check carries a red proof.
+   *Gate.*
+
+The loop is the plugin's product. A lane's records are the next lane's inputs, and the graph is the one place
+that reads them all at once — which is why the corpus is `.swarm/**` and not a database: a fresh clone has no graph
+until it has records, and the tool says so rather than answering from an empty store.
+
+### 0.4 What is shipped, and when a change reaches the host
+
+Two clocks, and the difference decides which changes are cheap.
+
+| Kind of change | When the host sees it | Cost |
+| --- | --- | --- |
+| Craft content (the nine craft files, the practices document, the table) | at the next read — the files are re-read per use, guarded by an mtime+size stamp (`index.js:307`) | none; no restart |
+| Carrier text (`prompt-overlay.md`, `swarm-prompt.md`, `swarm-engineering.md`) | at the next prompt render | none; no restart |
+| Shipped code (`index.js`, `craft/inject.mjs`, `tools/task-graph/**`) | **only after the host restarts** — the plugin module is imported once per host process (`index.js:1337`) | a GUI restart before the change is served |
+| The corpus (`.swarm/**`) | at the next graph derivation | none |
+
+So a rule correction is a content change and lands with a commit; the delivery mechanism is a code change and
+needs the host restarted before its effect can be observed. **Committed is not served** — which is why the rounds
+are ordered by cost, and why a code round's acceptance is checked against a fresh CLI run rather than against the
+running host.
 
 ## 1. The baseline
 
@@ -194,7 +275,7 @@ The target: every layer keeps or gains exactly one instrument, and each instrume
 records get true (T6), the plugin gains a health instrument that reports counts (T7), and the craft gains a third
 layer — worked examples, bounded and gated (T8).
 
-### 3.2 The craft's two layers
+### 3.2 The craft's first two layers
 
 The user's own proposal — language specification and official guidelines on one side, engineering best
 practices on the other — is the right shape, and the measurements say exactly where the seam falls.
@@ -469,6 +550,12 @@ The design is accepted when: the seven rounds are done and each round's acceptan
 table above has been re-measured and its numbers moved as stated; no known-wrong rule ships; no shipped module
 is outside the gate; and the reports name what was not measured. The Code Health policy informs that judgement
 — it does not replace it, and no round exists to make a metric look better.
+
+**What the user gets when all seven rounds are done:** a plugin whose craft is true and reaches the lane with the
+lane's own request, whose policy has one source, whose capability module sits inside the gate instead of beside
+it, whose health is measured in counts rather than asserted, and whose craft carries worked examples — and every
+one of those claims held by a check that was proved red before it was proved green. Nothing else changes: the
+graph's semantics, the host contract and the corpus are untouched by this plan.
 
 ## 7. Not in this design
 
