@@ -34,7 +34,9 @@ it as advice rather than guidance.
 * `var` for a local whose type is on the right, not where the type matters.
 * `Optional<T>` for a return that may be absent — never a field or a
   parameter, and never `get()`; use `orElse`, `orElseGet`, `orElseThrow`.
-* No nullness in the type system, unlike TypeScript's `strictNullChecks`.
+* Unlike TypeScript's `strictNullChecks` or Kotlin's null types, Java's type
+  system carries no nullness: model the absence explicitly — `Optional` on the
+  way out, a null check or a `@Nullable`/`@NonNull` annotation at the boundary.
 * `equals` is on the object, `==` is on the reference.
 * Primitives (`int`, `long`) over boxed `Integer` — the box adds a null.
 
@@ -88,6 +90,12 @@ it as advice rather than guidance.
 * `AutoCloseable` for your own resource; `Closeable` only when it also
   throws `IOException`.
 * `close()` must be idempotent and must not throw on the normal path.
+* A close failure is attached to the primary exception as a suppressed
+  exception; `getSuppressed` is where you read it.
+* An acquisition that may fail goes in its own `try` before the resource list,
+  so the resources already open still close.
+* `Cleaner` (Java 9) is a fallback for an object whose lifetime you do not
+  control; it is not a destructor and it runs at no promised time.
 
 ## 8. Files and paths
 
@@ -103,7 +111,8 @@ it as advice rather than guidance.
 ## 9. The shell and the outside world
 
 * `ProcessBuilder` with a list of arguments — never a shell string.
-* A non-zero exit is not an exception — read `process.exitValue()`.
+* A non-zero exit is not an exception — `waitFor()` first, then `exitValue()`,
+  which throws `IllegalThreadStateException` while the child still runs.
 * `Process` implements `AutoCloseable` (Java 9+); try-with-resources closes
   the streams.
 * Drain the output stream while the process runs, or the pipe buffer fills
@@ -121,6 +130,12 @@ it as advice rather than guidance.
   30 days.
 * `System.nanoTime()` for a duration, `currentTimeMillis()` for a
   wall-clock stamp.
+* `Instant` is a point on the UTC timeline, `OffsetDateTime` keeps the offset,
+  `ZonedDateTime` keeps the zone and its rules.
+* `Duration.between` throws `ArithmeticException` on extreme instants — a
+  duration that cannot be represented is an error, not a number.
+* `LocalDate.parse` accepts ISO-8601 and nothing else; the parser is strict
+  where the formatter is not.
 
 ## 11. Concurrency
 
@@ -184,6 +199,12 @@ it as advice rather than guidance.
 * Maven resolves by nearest wins, Gradle by highest — check the tree.
 * Test-only dependencies belong in the test scope.
 * A dependency you cannot explain is a dependency you cannot remove.
+* A Maven `provided` scope keeps a container from shipping the dependency;
+  `runtime` ships it without putting it on the compile classpath.
+* Gradle's `implementation` keeps a dependency off the consumer's compile
+  classpath; `api` publishes it deliberately.
+* `maven-enforcer-plugin` pins the Maven and the Java version the build
+  assumes; `dependency:tree` shows what a transitive pull-in brought.
 
 ## 17. Logging and diagnostics
 
@@ -205,6 +226,9 @@ it as advice rather than guidance.
 * SQL: `PreparedStatement` with placeholders, never a concatenated string.
 * A path from outside: normalise it and check it stays under the root.
 * Do not log secrets, tokens or whole payloads.
+* Java's `int` and `long` wrap silently on overflow: `Math.addExact` (Java 8)
+  throws `ArithmeticException` instead, and `BigInteger` carries a value that
+  must grow.
 
 ## 19. The common traps
 

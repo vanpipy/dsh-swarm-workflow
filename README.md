@@ -466,7 +466,7 @@ npm test
 
 The runner starts every suite in its own process and exits non-zero when one
 fails, and its last line names how many suites ran and how many checks they
-made (`ALL SUITES PASSED (11 suites, N checks)`). The suites under `test/` cover
+made (`ALL SUITES PASSED (12 suites, N checks)`). The suites under `test/` cover
 the prompt composition and gating (`render-prompt.test.mjs`), the primitives
 against stub host services (`swarm-tools.test.mjs`), the derived task graph and
 its own tool (`swarm-graph.test.mjs`), the parsing and
@@ -486,7 +486,10 @@ file the scan reaches (`encoding.test.mjs`), the live capability block
 — that every surface the swarm workflow can use is probed, reported present or
 named absent (`capability-probe.test.mjs`), the client half — that it registers
 the board as a tool view keyed by the plugin's own wire tool name and that the
-dock entry carries a label (`client-registration.test.mjs`). The method
+dock entry carries a label (`client-registration.test.mjs`), and the truth of the
+shipped craft rules — that a rule which was wrong does not come back: each of
+them is held by a check that fails on the old text and on the text that
+replaced it (`craft-truth.test.mjs`). The method
 suite also reads the craft files
 themselves: it asserts that each of the nine still carries the sections its
 design names — the three checks and the twelve shared pieces in the shared

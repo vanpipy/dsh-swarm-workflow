@@ -35,7 +35,8 @@ guidance.
 * No implicit numeric conversion: a `u32` does not become a `u64`.
 * `as` casts never fail: `u32 as u8` drops high bytes, `i32 as u32`
   reinterprets the sign — use `TryFrom`.
-* `Display` for the user, `Debug` for the programmer; `?` needs `E: Debug`.
+* `Display` for the user, `Debug` for the programmer; `?` needs `From<E>` on the
+  error type, while `unwrap` and `expect` need `E: Debug`.
 * `impl Trait` for a parameter or return type you do not name; `dyn Trait`
   for a trait object.
 
@@ -90,6 +91,12 @@ guidance.
 * `Drop` cannot be async — hand a future that must await back to the caller.
 * `mem::forget` leaks on purpose; `ManuallyDrop` bypasses `Drop` deliberately.
 * A `MutexGuard` held across an `.await` is a deadlock. See §11.
+* A `BufWriter` flushes on drop and swallows the error — call `flush()` when
+  a lost write matters.
+* A `BufReader` borrows its reader: the file closes only when both are
+  dropped.
+* A `std::process::Child` is not reaped on drop — `wait()` it, or it stays a
+  zombie.
 
 ## 8. Files and paths
 
@@ -122,6 +129,11 @@ guidance.
 * `Instant + Duration` panics on overflow; `checked_add` returns `None`.
 * `Duration::from_secs` and `as_millis` are integers — no float rounding.
 * `chrono` or `time` for calendars; the standard library has no calendar.
+* `SystemTime` is not monotonic: a clock correction can move it backwards.
+* `SystemTime::duration_since(UNIX_EPOCH)` turns a wall-clock `SystemTime` into
+  a timestamp; `UNIX_EPOCH` is the origin it counts from.
+* A `NaiveDateTime` names no zone: it is an instant only if you promise the
+  zone yourself.
 
 ## 11. Concurrency
 
@@ -189,6 +201,12 @@ guidance.
   raises yours — check the dependency's own metadata.
 * Features are additive: a dependent cannot switch one off. `cargo tree -e
   features` shows what is enabled.
+* `cargo add` writes the dependency and the floor it needs; `cargo update`
+  moves the lock file.
+* `[workspace.dependencies]` (Cargo 1.64) declares one version for the whole
+  workspace; a member inherits it with `workspace = true`.
+* `[patch]` overrides a dependency for the whole workspace, and it never
+  leaves the workspace.
 
 ## 17. Logging and diagnostics
 
@@ -209,7 +227,9 @@ guidance.
 * Integer overflow wraps in release: use `checked_*`, or set
   `overflow-checks = true` in the release profile.
 * Secrets come from the environment, never a default value; `OsRng` for a token.
-* Normalise an outside path, then check `canonicalize` and `starts_with`.
+* Normalise an outside path and check it stays under the root — on Windows
+  `canonicalize` returns a verbatim `\\?\` path, so the root has to go through
+  `canonicalize` as well before the comparison.
 
 ## 19. The common traps
 

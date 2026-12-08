@@ -86,6 +86,12 @@ so two unrelated classes with the same members are interchangeable.
 * `fs/promises.open` returns a `FileHandle`; `using` closes it on the error path.
 * `pipeline` from `node:stream/promises` closes both ends and forwards the error.
 * The synchronous `fs` functions block the event loop; use `fs/promises`.
+* `using` needs a `Symbol.dispose` method (Node 18.18+); a plain `close()` is
+  not disposable-shaped.
+* `await using` calls `Symbol.asyncDispose` (Node 20.5+) when the object has
+  one, and falls back to the synchronous `Symbol.dispose` when it does not.
+* An `exit` handler cannot await: an async handler is cut short when the loop
+  drains.
 
 ## 8. Files and paths
 
@@ -110,6 +116,12 @@ so two unrelated classes with the same members are interchangeable.
 * A duration is `end - start` in milliseconds; `Date` arithmetic is not calendar arithmetic.
 * `performance.now()` for a duration (monotonic); `Date.now()` for a wall-clock stamp.
 * Take "now" as an argument, so the code can be tested at a fixed moment.
+* `new Date("2026-01-01")` is UTC; `new Date("2026-01-01T00:00")` is local
+  time — a date-time without an offset is read in the host zone.
+* `Date.parse` returns `NaN` for a string it cannot read: check
+  `Number.isNaN(stamp)` before you use it.
+* `Intl.DateTimeFormat` with an explicit `timeZone` (Node 13+) formats the same
+  instant in the zone you name.
 
 ## 11. Concurrency
 
@@ -165,6 +177,12 @@ so two unrelated classes with the same members are interchangeable.
 * `@types/<name>` is a dev dependency, even when the package ships its own types.
 * One version of a library per process; two copies in the tree is a latent bug.
 * `skipLibCheck: true` for the dependency tree, not to hide your own errors.
+* `npm ci` installs exactly the lock file and fails when it is out of date;
+  `npm install` rewrites it.
+* `peerDependencies` state a host contract: a library that needs one does not
+  bundle it.
+* `exports` is the public surface of a package; a deep import into `dist/`
+  bypasses it and breaks on the next build.
 
 ## 17. Logging and diagnostics
 
@@ -183,6 +201,9 @@ so two unrelated classes with the same members are interchangeable.
 * Never build a command line by concatenating input; `execFile` with an array.
 * Parse, never evaluate: `JSON.parse` instead of `eval` or `new Function`.
 * Prototype pollution: `Object.create(null)` or a `Map` for untrusted keys; reject `__proto__`.
+* `Number` is a float64: a whole number above `Number.MAX_SAFE_INTEGER` (2^53-1)
+  is rounded silently — use `BigInt` (ES2020, and `target: ES2020` or later)
+  when the integer must stay exact.
 
 ## 19. The common traps
 

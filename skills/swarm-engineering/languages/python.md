@@ -94,6 +94,12 @@ as advice rather than guidance.
   number of resources varies.
 * `tempfile.TemporaryDirectory()` over `mkdtemp()` — it cleans up after
   itself, including when the body raises.
+* `with open(p) as f` closes the file; a bare `f = open(p)` leaves it open
+  until the collector runs — `contextlib.closing(f)` closes it.
+* A generator-based context manager must yield exactly once: a second `yield`
+  or a missing one raises `RuntimeError`.
+* On Windows a `NamedTemporaryFile` cannot be reopened while it is open — pass
+  `delete=False` and close it first.
 
 ## 8. Files and paths
 
@@ -119,6 +125,12 @@ as advice rather than guidance.
 * `datetime.now(timezone.utc)`. Store UTC; convert at the edge.
 * `time.monotonic()` for a duration; `time.time()` only for a wall-clock stamp.
 * Take "now" as an argument so the code can be tested at a fixed moment.
+* `datetime.fromisoformat` parses what `isoformat` writes before Python
+  3.11; on 3.11 and later it parses most of ISO 8601.
+* A `datetime` with a `tzinfo` is aware; comparing an aware one with a naive
+  one raises `TypeError`.
+* `datetime.utcnow()` returns a naive value and is deprecated since Python
+  3.12 — use `datetime.now(timezone.utc)`.
 
 ## 11. Concurrency
 
@@ -177,6 +189,12 @@ as advice rather than guidance.
   the lock file diff when it changes.
 * One environment per project. Never install into the system interpreter.
 * A dependency you cannot explain is a dependency you cannot remove.
+* The standard library ships no lock file: the installer writes one —
+  `pip-tools`, `uv` or `poetry` — and that file is the one you commit.
+* `requires-python` in `pyproject.toml` is the floor the installer enforces; it
+  has to match the code, not the machine that built it.
+* A `py.typed` marker (PEP 561) in the package root tells a type checker that
+  the inline types are exported.
 
 ## 17. Logging and diagnostics
 
@@ -199,6 +217,9 @@ as advice rather than guidance.
   anything sensitive.
 * Normalise a path that came from outside and check that it stays under the
   root.
+* Python's `int` is arbitrary precision, so an integer cannot overflow; the
+  loss is in the `float` — 53 bits of mantissa, so a whole number above 2**53
+  is rounded silently.
 
 ## 19. The common traps
 

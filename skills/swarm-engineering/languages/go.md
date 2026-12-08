@@ -53,7 +53,8 @@ sequence, and no runtime that tracks a goroutine for you.
 
 * `slices` and `maps` are standard since Go 1.21: `slices.Sort`, `maps.Clone`.
 * `slices.Sort` is not stable; `slices.SortStableFunc` when equal order matters.
-* `maps.Keys` returns a slice in Go 1.21 and an iterator in Go 1.23.
+* `maps.Keys` is in the standard library from Go 1.23 and returns an iterator;
+  below that it is not there, and the `golang.org/x/exp/maps` form returned a slice.
 * A nil map reads fine, a write to it panics: "assignment to entry in nil map".
 * `append` may write into another slice's spare capacity over the same array.
 * `bytes.Buffer` over `+=` in a loop; `sync.Map` only for what it is tuned for.
@@ -62,7 +63,10 @@ sequence, and no runtime that tracks a goroutine for you.
 
 * No lazy sequence, unlike a Python generator: `range` walks the slice first.
 * The loop variable is per iteration since Go 1.22; below that floor copy it.
-* Map iteration order is randomised; sort the keys when the order matters.
+* Map iteration order is randomised, so a result must not depend on it: sort the
+  keys — `slices.Sorted(maps.Keys(m))` on Go 1.23+, where `maps.Keys` is an
+  iterator; below 1.23 the standard library has no `maps.Keys`, and the
+  `golang.org/x/exp/maps` form returns a slice, so `slices.Sort` takes it.
 * `for i, v := range s` copies the element; assign to `s[i]` to change it.
 * A `range` over a channel ends when it is closed; `v, ok := <-ch` tells a close.
 * A `range` over a nil channel blocks forever: the goroutine waits for ever.
@@ -83,10 +87,17 @@ sequence, and no runtime that tracks a goroutine for you.
 
 * `defer f.Close()` right after the open, `defer mu.Unlock()` after `mu.Lock()`.
 * `defer` runs at function exit, last in first out — not at the end of a block.
-* To see the close error: `defer func() { err = errors.Join(err, f.Close()) }()`.
+* To see the close error, name the result it assigns to:
+  `func read() (err error) { defer func() { err = errors.Join(err, f.Close()) }(); ... }`
+  — the snippet only compiles with a named `err`.
 * `sync.Once` for a one-time init, `sync.OnceValue` (Go 1.21) for a return value.
 * `runtime.SetFinalizer` is not a destructor: close what you opened.
 * Reuse one `http.Client`; a client per request loses the connection pool.
+* A `bufio.Writer` is not flushed by closing the file: `defer w.Flush()` before
+  `defer f.Close()`, so the later defer runs first.
+* An unread `http.Response.Body` keeps the connection out of the pool: drain
+  it, then close it.
+* A `time.Ticker` keeps firing until it is stopped: `defer ticker.Stop()`.
 
 ## 8. Files and paths
 
@@ -117,6 +128,12 @@ sequence, and no runtime that tracks a goroutine for you.
 * `time.Duration` is int64 nanoseconds: `30 * time.Second`, never a bare `30`.
 * Take "now" as an argument, so the code can be tested at a fixed moment.
 * `time.After` in a loop leaves a timer running; use `time.NewTimer` and stop it.
+* `time.Parse` returns an error for a value that does not match the layout;
+  `time.ParseInLocation` reads a zone-less value in the zone you name.
+* `Unix()` counts seconds and `UnixNano()` nanoseconds, so the nanosecond
+  form is undefined outside 1678 and 2262.
+* `time.Sleep` waits a duration, not a deadline: it cannot be woken early and
+  it cannot be cancelled.
 
 ## 11. Concurrency
 
@@ -179,6 +196,12 @@ sequence, and no runtime that tracks a goroutine for you.
 * `go mod verify` checks the module cache against `go.sum`.
 * One version of a module: minimal version selection takes the highest.
 * `go.work` for local work across modules; a `replace` is a local override.
+* A module at v2 or later carries the major version in its path: `/v2`, and
+  the import path changes with it.
+* `replace` is a local override and never ships — CI builds the module
+  without it.
+* `GOFLAGS=-mod=readonly` (Go 1.16) turns a missing `go.sum` entry into an
+  error instead of a silent update.
 
 ## 17. Logging and diagnostics
 
@@ -200,6 +223,8 @@ sequence, and no runtime that tracks a goroutine for you.
 * A secret comes from the environment, never a default that hides a missing config.
 * `exec.Command` with an argument list, never a shell string.
 * `tls.Config` with `MinVersion: tls.VersionTLS12`.
+* Go's `int` and `int64` wrap silently on overflow, and `time.Duration` is
+  int64 nanoseconds — a duration past about 292 years wraps.
 
 ## 19. The common traps
 
