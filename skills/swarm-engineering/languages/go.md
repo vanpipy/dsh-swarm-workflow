@@ -80,8 +80,10 @@ A worked example, where a section carries one, is asked for with a caret:
 * The error is the last return value: handle it, or say why it is safe to ignore.
 * `fmt.Errorf("read %s: %w", name, err)` keeps the chain (Go 1.13).
 
-<!-- example: go#6#2 floor:1.13 source:https://raw.githubusercontent.com/uber-go/guide/master/style.md -->
+<!-- example: go#6#2 floor:1.13 -->
 ```go
+// parsePort returns the port number in text.
+// A text that is not a number yields an error whose cause is the conversion failure.
 func parsePort(text string) (int, error) {
     p, err := strconv.Atoi(text)
     if err != nil {
@@ -101,8 +103,10 @@ func parsePort(text string) (int, error) {
 
 * `defer f.Close()` right after the open, `defer mu.Unlock()` after `mu.Lock()`.
 
-<!-- example: go#7#1 floor:1.0 source:https://go.dev/doc/effective_go#Defer -->
+<!-- example: go#7#1 floor:1.0 -->
 ```go
+// fileSize returns the size in bytes of the named file.
+// A missing or unreadable file returns an error.
 func fileSize(name string) (int64, error) {
     f, err := os.Open(name)
     if err != nil {
@@ -175,8 +179,10 @@ func fileSize(name string) (int64, error) {
 * One owner for shared mutable state; a mutex is not the owner.
 * `sync.WaitGroup` for a fixed set of goroutines, `errgroup` to cancel on error.
 
-<!-- example: go#11#7 floor:1.0 source:https://pkg.go.dev/sync#WaitGroup -->
+<!-- example: go#11#7 floor:1.0 -->
 ```go
+// runAll runs each task in its own goroutine and returns when they all finish.
+// A panic in any task takes the whole process down.
 func runAll(tasks []func()) {
     var wg sync.WaitGroup
     for _, task := range tasks {
@@ -200,8 +206,10 @@ func runAll(tasks []func()) {
 * `t.Helper()` in a helper, so the failure points at the caller.
 * `t.TempDir()` (Go 1.15) for files, `t.Setenv` (Go 1.17) for the environment.
 
-<!-- example: go#12#4 floor:1.15 source:https://pkg.go.dev/testing#TempDir -->
+<!-- example: go#12#4 floor:1.15 -->
 ```go
+// TestWrite writes a byte into a file in a temporary directory.
+// A failed write fails the test.
 func TestWrite(t *testing.T) {
     dir := t.TempDir()
     path := filepath.Join(dir, "out.txt")
@@ -246,9 +254,10 @@ func TestWrite(t *testing.T) {
 * A package name is one short lowercase word, no underscore, no `util`.
 * A doc comment starts with the name it documents: "ParseConfig reads the file.".
 
-<!-- example: go#15#3 floor:1.0 source:https://go.dev/wiki/CodeReviewComments#Comment-Sentences -->
+<!-- example: go#15#3 floor:1.0 -->
 ```go
 // Config holds the settings read from the configuration file.
+// `Name` is the only setting it carries.
 type Config struct {
     Name string
 }
@@ -287,7 +296,7 @@ type Config struct {
 
 * `crypto/rand` for keys, tokens and nonces; `math/rand` is not secret.
 
-<!-- example: go#18#1 floor:1.24 source:https://pkg.go.dev/crypto/rand#Text -->
+<!-- example: go#18#1 floor:1.24 -->
 ```go
 // NewToken returns a random token with at least 128 bits of randomness.
 func NewToken() string {

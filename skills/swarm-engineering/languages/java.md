@@ -79,8 +79,9 @@ A worked example, where a section carries one, is asked for with a caret:
 * Checked exceptions are part of the signature — Java throws where Go
   returns an error and Rust returns a `Result`.
 
-<!-- example: java#6#1 floor:8 source:https://docs.oracle.com/javase/tutorial/essential/exceptions/catchOrDeclare.html -->
+<!-- example: java#6#1 floor:8 -->
 ```java
+/** Load the order for {@code id}; a parse failure names the id. */
 public Order loadOrder(String id) throws IOException {
   try {
     return mapper.readValue(body(id), Order.class);
@@ -100,10 +101,13 @@ public Order loadOrder(String id) throws IOException {
 * try-with-resources for every `Closeable` or `AutoCloseable` — it is
   Java's `with`, and the resource closes even when the body throws.
 
-<!-- example: java#7#1 floor:7 source:https://docs.oracle.com/javase/8/docs/technotes/guides/language/try-with-resources.html -->
+<!-- example: java#7#1 floor:7 -->
 ```java
-try (BufferedReader reader = Files.newBufferedReader(path, UTF_8)) {
-  return reader.readLine();
+/** Return the first line of {@code path}; null at end of file. */
+public static String firstLine(Path path) throws IOException {
+  try (BufferedReader reader = Files.newBufferedReader(path, UTF_8)) {
+    return reader.readLine();
+  }
 }
 ```
 * The resource list closes in reverse order; a close failure is suppressed.
@@ -169,11 +173,14 @@ try (BufferedReader reader = Files.newBufferedReader(path, UTF_8)) {
 * A `CompletableFuture` nobody joins fails silently — always join it.
 * Java 21 virtual threads are the answer to goroutines; Java 17 has none.
 
-<!-- example: java#11#6 floor:21 source:https://dev.java/learn/api/virtual-threads/ -->
+<!-- example: java#11#6 floor:21 -->
 ```java
-try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-  Future<Order> order = executor.submit(() -> loadOrder(id));
-  return order.get();
+/** Load the order for {@code id}; the call waits for the task. */
+public Order loadOrderAsync(String id) throws InterruptedException, ExecutionException {
+  try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+    Future<Order> order = executor.submit(() -> loadOrder(id));
+    return order.get();
+  }
 }
 ```
 
@@ -181,12 +188,15 @@ try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
 
 * JUnit 5: `assertEquals(expected, actual)` — expected first.
 
-<!-- example: java#12#1 floor:9 source:https://docs.junit.org/current/writing-tests/assertions.html -->
+<!-- example: java#12#1 floor:9 -->
 ```java
-@Test
-void totalsTheOrder() {
-  Order order = new Order("A-1", List.of(500L, 500L));
-  assertEquals(1000L, order.totalCents());
+public class OrderTest {
+  /** The order total, checked against one order's two lines. */
+  @Test
+  void totalsTheOrder() {
+    Order order = new Order("A-1", List.of(500L, 500L));
+    assertEquals(1000L, order.totalCents());
+  }
 }
 ```
 * `@TempDir` for the filesystem; never write into the repository.
@@ -223,10 +233,11 @@ void totalsTheOrder() {
   `UPPER_SNAKE_CASE` for `static final` constants.
 * No underscores in method or field names, except the constants.
 
-<!-- example: java#15#2 floor:8 source:https://google.github.io/styleguide/javaguide.html -->
+<!-- example: java#15#2 floor:8 -->
 ```java
 public final class InvoiceValidator {
   private static final int MAX_LINE_ITEMS = 100;
+  /** Whether the invoice is too long: 100 lines still pass. */
   public boolean hasTooManyLines(List<String> lines) {
     return lines.size() > MAX_LINE_ITEMS;
   }
@@ -270,12 +281,15 @@ public final class InvoiceValidator {
 * `SecureRandom` for tokens and keys; `new Random()` is not a secret.
 * `MessageDigest.isEqual` for a constant-time comparison.
 
-<!-- example: java#18#3 floor:8 source:https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/security/MessageDigest.html -->
+<!-- example: java#18#3 floor:8 -->
 ```java
-byte[] expected = digest.digest();
-byte[] actual = request.signature();
-if (!MessageDigest.isEqual(expected, actual)) {
-  throw new SecurityException("signature mismatch");
+/** Verify the signature; a mismatch throws SecurityException. */
+public void verify() {
+  byte[] expected = digest.digest();
+  byte[] actual = request.signature();
+  if (!MessageDigest.isEqual(expected, actual)) {
+    throw new SecurityException("signature mismatch");
+  }
 }
 ```
 * `ObjectInputStream.readObject` executes code — it is Java's `pickle`.

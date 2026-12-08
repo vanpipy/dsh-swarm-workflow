@@ -212,7 +212,6 @@ export function selectCards({ map, sources, text, delivered = new Set() }) {
           title: section.title,
           ordinal: example.ordinal,
           floor: example.floor,
-          source: example.source,
           tag: example.tag,
           code: example.code.join('\n'),
           ruleText: bullet?.text ?? '',
@@ -305,8 +304,8 @@ export function renderCards(cards, details = {}) {
     lines.push(card.section.body.replace(new RegExp(FRAME_CLOSE, 'gi'), '< /system-reminder>'))
   }
   // The worked examples a lane asked for by address, with the rule they
-  // demonstrate, the version floor the code needs and the authority that
-  // states the rule. The code is fenced so a reader can lift it out whole.
+  // demonstrate and the version floor the code needs. The code is fenced so a
+  // reader can lift it out whole.
   for (const example of details.examples ?? []) {
     lines.push('')
     lines.push(`Worked example for ${example.address}, the rule ${example.rule}:`)
@@ -314,7 +313,6 @@ export function renderCards(cards, details = {}) {
     lines.push(`The rule: ${example.ruleText}`)
     lines.push('')
     lines.push(`Version floor: ${example.floor}`)
-    lines.push(`Source: ${example.source}`)
     lines.push('')
     lines.push(`\`\`\`${example.tag}`)
     lines.push(example.code.replace(new RegExp(FRAME_CLOSE, 'gi'), '< /system-reminder>'))

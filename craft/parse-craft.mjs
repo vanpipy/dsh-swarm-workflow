@@ -9,7 +9,7 @@
  *
  * A worked example is a meta line and a fenced block:
  *
- *   <!-- example: python#15#3 floor:3.9 source:https://peps.python.org/pep-0257/ -->
+ *   <!-- example: python#15#3 floor:3.9 -->
  *   ```python
  *   def parse_port(text: str) -> int:
  *       """Return the port number in `text`.
@@ -23,9 +23,9 @@
  *   ```
  *
  * The meta line names the rule the example demonstrates — `<language>#<section>#<ordinal>`,
- * where the ordinal is the bullet's position among its section's bullets — the
- * version floor the code needs, and the authority that states the rule. The
- * block below it carries code and nothing else.
+ * where the ordinal is the bullet's position among its section's bullets — and
+ * the version floor the code needs. It names nothing else: the example carries
+ * no url, and the block below it carries code and nothing else.
  *
  * The module is pure: it reads no file and touches no host surface, so the
  * whole shape of a craft file can be exercised without a host.
@@ -47,7 +47,7 @@ const BULLET_LINE = /^\s*[*+-]\s+(\S.*)$/
 export const EXAMPLE_LANGUAGES = ['python', 'java', 'go', 'typescript', 'rust']
 
 /** The meta line that precedes an example fence, in the one form the corpus uses. */
-export const EXAMPLE_META = /^<!-- example: ([a-z]+)#(\d{1,2})#(\d{1,3}) floor:(\S+) source:(https:\/\/\S+) -->$/
+export const EXAMPLE_META = /^<!-- example: ([a-z]+)#(\d{1,2})#(\d{1,3}) floor:(\S+) -->$/
 
 /**
  * Split a text into its lines.
@@ -151,7 +151,6 @@ export function parseExamples(markdown) {
       section,
       ordinal: Number(meta[3]),
       floor: meta[4],
-      source: meta[5],
       tag: fence.tag,
       code: fence.code,
       meta: meta[0],

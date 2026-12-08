@@ -77,8 +77,9 @@ A worked example, where a section carries one, is asked for with a caret:
 * `throw new Error(...)`; a thrown non-Error is a runtime trap.
 * `catch (e: unknown)` is what `strict` gives you; narrow it.
 
-<!-- example: typescript#6#2 floor:4.0 source:https://www.typescriptlang.org/tsconfig/ -->
+<!-- example: typescript#6#2 floor:4.0 -->
 ```typescript
+/** Return the number in `raw`, which must be JSON text of a number; anything else throws. */
 export function parsePort(raw: string): number {
   try {
     const v: unknown = JSON.parse(raw);
@@ -99,14 +100,16 @@ export function parsePort(raw: string): number {
 
 * `using` and `await using` (TypeScript 5.2); `Symbol.dispose` is Node 18.18+/20.5+.
 
-<!-- example: typescript#7#1 floor:5.2 source:https://www.typescriptlang.org/docs/handbook/release-notes/typescript-5-2.html -->
+<!-- example: typescript#7#1 floor:5.2 -->
 ```typescript
+/** A log buffer cleared when the scope that owns it ends. */
 export class Log implements Disposable {
   lines: string[] = [];
   [Symbol.dispose]() {
     this.lines = [];
   }
 }
+/** Push a readiness line to `file`; the log is empty when the call returns. */
 export function write(file: Log): void {
   using opened = file;
   opened.lines.push('ready');
@@ -159,8 +162,9 @@ export function write(file: Log): void {
 * An `async` function returns a promise; calling it without `await` floats it.
 * `no-floating-promises` is the check; an unawaited rejection surfaces elsewhere.
 
-<!-- example: typescript#11#3 floor:3.0 source:https://typescript-eslint.io/rules/no-floating-promises/ -->
+<!-- example: typescript#11#3 floor:3.0 -->
 ```typescript
+/** Run `load` and return before it settles; a rejection is logged, not thrown. */
 export function refresh(load: () => Promise<void>): void {
   load().catch((err: unknown) => console.error(err));
 }
@@ -175,10 +179,11 @@ export function refresh(load: () => Promise<void>): void {
 * `node:test` and `node:assert`; `node --test` runs the files (Node 18+).
 * `mock` is Node 18.13+; `t.mock.method(obj, 'name', fn)` replaces a method.
 
-<!-- example: typescript#12#2 floor:18.13 source:https://nodejs.org/api/test.html -->
+<!-- example: typescript#12#2 floor:18.13 -->
 ```typescript
 import { test } from 'node:test';
-test('log replaced', (t) => {
+/** The registered test: it replaces `console.log` while it runs. */
+const logReplaced = test('log replaced', (t) => {
   t.mock.method(console, 'log', () => undefined);
   console.log('hidden');
 });
@@ -210,9 +215,11 @@ test('log replaced', (t) => {
 
 * `camelCase` for values and functions, `PascalCase` for types and classes.
 
-<!-- example: typescript#15#1 floor:1.8 source:https://google.github.io/styleguide/tsguide.html -->
+<!-- example: typescript#15#1 floor:1.8 -->
 ```typescript
+/** The bounds of a port range, both ends included. */
 export type Port = { first: number; last: number };
+/** Whether `port` lies within `range`, both ends included. */
 export function inRange(port: number, range: Port): boolean {
   return port >= range.first && port <= range.last;
 }
@@ -253,9 +260,10 @@ export function inRange(port: number, range: Port): boolean {
 * `crypto.randomUUID()` and `crypto.randomBytes()` for tokens.
 * `crypto.timingSafeEqual` for a constant-time comparison.
 
-<!-- example: typescript#18#3 floor:14.18 source:https://nodejs.org/api/crypto.html -->
+<!-- example: typescript#18#3 floor:14.18 -->
 ```typescript
 import { timingSafeEqual } from 'node:crypto';
+/** Whether `a` and `b` hold the same bytes; unequal lengths are never equal. */
 export function equal(a: Buffer, b: Buffer): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }

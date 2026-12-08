@@ -281,7 +281,7 @@ check('delivery: python#15^ delivers the example', () => {
   if (!example.code.includes('def parse_port')) throw new Error('the example carries no code')
   if (!example.ruleText.includes('docstring')) throw new Error('the example carries no rule text')
   if (example.floor !== '3.6') throw new Error(`the floor was ${example.floor}`)
-  if (!example.source.startsWith('https://')) throw new Error(`the source was ${example.source}`)
+  if (example.source !== undefined) throw new Error(`the example carried a source: ${example.source}`)
   return true
 })
 
@@ -309,7 +309,7 @@ check('delivery: the card carries the rules, and the message carries the example
   const text = renderCards(selection.cards, selection)
   if (!text.includes('Worked example for python#15^')) throw new Error('the message carries no example')
   if (!text.includes('def parse_port')) throw new Error('the message carries no code')
-  if (!text.includes('https://peps.python.org/pep-0257/')) throw new Error('the message carries no source')
+  if (/https?:\/\//.test(text)) throw new Error('the message carries a url')
   return true
 })
 

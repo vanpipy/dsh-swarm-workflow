@@ -81,9 +81,12 @@ A worked example, where a section carries one, is asked for with a caret:
 * Catch the narrowest exception that can actually happen. `except Exception`
   belongs only at a boundary that must not crash the process.
 
-<!-- example: python#6#1 floor:3.11 source:https://docs.python.org/3/tutorial/errors.html -->
+<!-- example: python#6#1 floor:3.11 -->
 ```python
 async def fetch_all(ids):
+    """Fetch every id concurrently.
+    One timed-out fetch cancels the rest; the timeouts are logged together.
+    """
     try:
         async with asyncio.TaskGroup() as tasks:
             for i in ids:
@@ -109,8 +112,11 @@ async def fetch_all(ids):
 * `tempfile.TemporaryDirectory()` over `mkdtemp()` — it cleans up after
   itself, including when the body raises.
 
-<!-- example: python#7#3 floor:3.5 source:https://docs.python.org/3/library/tempfile.html#tempfile.TemporaryDirectory -->
+<!-- example: python#7#3 floor:3.5 -->
 ```python
+"""Write the export header into a temporary directory.
+The file it writes is deleted with the directory when the block ends.
+"""
 with tempfile.TemporaryDirectory() as work:
     out = Path(work) / "rows.csv"
     out.write_text("id,total", encoding="utf-8")
@@ -164,9 +170,12 @@ with tempfile.TemporaryDirectory() as work:
 * A blocking call inside a coroutine blocks the whole loop. Push it to an
   executor.
 
-<!-- example: python#11#5 floor:3.9 source:https://docs.python.org/3/library/asyncio-task.html#asyncio.to_thread -->
+<!-- example: python#11#5 floor:3.9 -->
 ```python
 async def read_all(paths):
+    """Return the text of every file in `paths`.
+    Results keep the order of `paths`; one unreadable file fails the call.
+    """
     return await asyncio.gather(
         *(asyncio.to_thread(p.read_text, encoding="utf-8") for p in paths)
     )
@@ -179,9 +188,10 @@ async def read_all(paths):
 * `tmp_path` or `TemporaryDirectory` for the filesystem. A test that writes
   into the repository is a test that fails in someone else's checkout.
 
-<!-- example: python#12#2 floor:3.5 source:https://docs.pytest.org/en/stable/how-to/tmp_path.html -->
+<!-- example: python#12#2 floor:3.5 -->
 ```python
 def test_export(tmp_path):
+    """The export writes its header row before any data row."""
     out = tmp_path / "rows.csv"
     export_rows(out)
     assert out.read_text(encoding="utf-8").startswith("id")
@@ -219,7 +229,7 @@ def test_export(tmp_path):
   what the caller must know — the contract, not the type, which the signature
   already carries.
 
-<!-- example: python#15#3 floor:3.6 source:https://peps.python.org/pep-0257/ -->
+<!-- example: python#15#3 floor:3.6 -->
 ```python
 def parse_port(text: str) -> int:
     """Return the port number in `text`.
@@ -262,9 +272,12 @@ def parse_port(text: str) -> int:
 * `hmac`/`hashlib` for integrity, and `secrets.compare_digest` for a
   constant-time comparison.
 
-<!-- example: python#18#2 floor:3.6 source:https://docs.python.org/3/library/secrets.html#secrets.compare_digest -->
+<!-- example: python#18#2 floor:3.6 -->
 ```python
 def token_matches(given: str, expected: str) -> bool:
+    """Return True when `given` matches `expected`.
+    Tokens with non-ASCII characters raise TypeError.
+    """
     return secrets.compare_digest(given, expected)
 ```
 * `ast.literal_eval` instead of `eval`; `json.loads` instead of `pickle` for

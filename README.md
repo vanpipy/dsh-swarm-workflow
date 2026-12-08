@@ -489,7 +489,7 @@ the board as a tool view keyed by the plugin's own wire tool name and that the
 dock entry carries a label (`client-registration.test.mjs`), and the truth of the
 shipped craft rules — that a rule which was wrong does not come back: each of
 them is held by a check that fails on the old text and on the text that
-replaced it (`craft-truth.test.mjs`), the craft's worked examples: that every declared example is present in the named file and section exactly as written, that every rule id it names resolves to a rule in that section, and that no example carries a placeholder (`craft-examples.test.mjs`), and the command line and the cache writer
+replaced it (`craft-truth.test.mjs`), the craft's worked examples: that every declared example is present in the named file and section exactly as written, that every rule id it names resolves to a rule in that section, that no example carries a placeholder and that no craft file carries an outbound url (`craft-examples.test.mjs`), and the command line and the cache writer
 — that a value flag reads its value in either spelling, that a flag without its
 value fails loudly instead of guessing, that the five operations answer, and
 that the cache writer writes where it was told and labels the snapshot as the

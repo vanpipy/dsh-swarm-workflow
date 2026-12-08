@@ -81,9 +81,12 @@ A worked example, where a section carries one, is asked for with a caret:
 * `?` propagates and converts: the error type must implement `From` for the
   inner error, or `?` will not compile.
 
-<!-- example: rust#6#2 floor:1.26 source:https://doc.rust-lang.org/book/ch09-02-recoverable-errors-with-result.html -->
+<!-- example: rust#6#2 floor:1.26 -->
 ```rust
 use std::io;
+/// The error a configuration file load returns.
+///
+/// It keeps the read failure inside; the caller cannot inspect the cause.
 #[derive(Debug)]
 pub struct CfgError(io::Error);
 impl From<io::Error> for CfgError {
@@ -103,8 +106,11 @@ fn load(path: &str) -> Result<String, CfgError> {
 * `Drop` is the cleanup: a `File`, a `MutexGuard`, a socket all release on
   scope exit, including on an early return or a panic.
 
-<!-- example: rust#7#1 floor:1.0 source:https://doc.rust-lang.org/book/ch21-03-graceful-shutdown-and-cleanup.html -->
+<!-- example: rust#7#1 floor:1.0 -->
 ```rust
+/// A worker that joins its thread when it is dropped.
+///
+/// The join result is discarded, so a panicking thread does not propagate.
 struct Worker {
     handle: std::thread::JoinHandle<()>,
 }
@@ -169,16 +175,20 @@ impl Drop for Worker {
 * `Arc<Mutex<T>>` across threads, `Rc<RefCell<T>>` in one thread: a
   `RefCell` panics at runtime on a double borrow, `&mut` would not.
 
-<!-- example: rust#11#2 floor:1.6 source:https://doc.rust-lang.org/std/sync/struct.Mutex.html -->
+<!-- example: rust#11#2 floor:1.6 -->
 ```rust
 use std::sync::{Arc, Mutex};
-let counter = Arc::new(Mutex::new(0));
-let c = Arc::clone(&counter);
-let _ = std::thread::spawn(move || {
-    let mut n = c.lock().unwrap_or_else(|e| e.into_inner());
-    *n += 1;
-})
-.join();
+/// Increments a counter on another thread and waits for it to finish.
+/// A poisoned lock is recovered, so an earlier panic does not stop the count.
+fn bump() {
+    let counter = Arc::new(Mutex::new(0));
+    let c = Arc::clone(&counter);
+    let _ = std::thread::spawn(move || {
+        let mut n = c.lock().unwrap_or_else(|e| e.into_inner());
+        *n += 1;
+    })
+    .join();
+}
 ```
 * `Mutex::lock` returns a `Result` because of poisoning.
 * A `tokio::spawn`ed future must be `Send + 'static`; clone the data it needs.
@@ -193,10 +203,13 @@ let _ = std::thread::spawn(move || {
 * `cargo test` runs the unit tests, the integration tests and the doctests.
 * Unit tests live in `#[cfg(test)] mod tests`; integration tests in `tests/`.
 
-<!-- example: rust#12#2 floor:1.0 source:https://doc.rust-lang.org/book/ch11-01-writing-tests.html -->
+<!-- example: rust#12#2 floor:1.0 -->
 ```rust
 #[cfg(test)]
 mod tests {
+    /// Checks that `add` returns the sum of its arguments.
+    ///
+    /// Fails the test when the sum is not returned.
     #[test]
     fn adds_two() {
         assert_eq!(add(2, 2), 4);
@@ -242,9 +255,9 @@ mod tests {
 * A doc comment says what the caller must know: the contract, the failure
   modes, the panics.
 
-<!-- example: rust#15#3 floor:1.0 source:https://doc.rust-lang.org/style-guide/ -->
+<!-- example: rust#15#3 floor:1.0 -->
 ```rust
-/// Bytes in `data`.
+/// The number of bytes in `data`.
 pub fn byte_len(data: &[u8]) -> usize {
     data.len()
 }
@@ -286,8 +299,11 @@ pub fn byte_len(data: &[u8]) -> usize {
 * Integer overflow wraps in release: use `checked_*`, or set
   `overflow-checks = true` in the release profile.
 
-<!-- example: rust#18#3 floor:1.34 source:https://doc.rust-lang.org/book/ch03-02-data-types.html -->
+<!-- example: rust#18#3 floor:1.34 -->
 ```rust
+/// The balance after the deposit.
+///
+/// Fails with the message `overflow` when the sum does not fit.
 fn deposit(balance: u64, amount: u64) -> Result<u64, String> {
     balance.checked_add(amount).ok_or_else(|| "overflow".into())
 }
