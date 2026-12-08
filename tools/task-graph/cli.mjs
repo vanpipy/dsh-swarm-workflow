@@ -24,25 +24,84 @@ import { runOp, OP_NAMES } from './ops.mjs';
 import { resolveRoot } from './index.mjs';
 import { CACHE_REL, loadBoard } from './build.mjs';
 
-/** split argv into flags and positional arguments */
+/**
+ * The flags that take a value, and what that value is.
+ *
+ * A value-taking flag is written `--flag=value` or `--flag value`. The second
+ * form used to be mis-read: every `--flag` without an `=` was taken for a
+ * boolean, so the value that followed landed in the positional list and was
+ * taken for the operation name (`--board <file>` answered "unknown op:
+ * <file>").
+ */
+const VALUE_FLAGS = {
+  root: { what: 'the workspace root directory', placeholder: '<dir>' },
+  board: { what: 'the board snapshot file', placeholder: '<file>' },
+};
+
+/**
+ * Split argv into flags and positional arguments.
+ *
+ * A value-taking flag takes its value after the `=` or as the next token. A
+ * value-taking flag with no value is an error the caller reports, not a
+ * boolean: the value must never be allowed to drift into the positional list,
+ * where it would be read as the operation name.
+ *
+ * @param {string[]} argv the arguments after the script name
+ * @returns {{ flags: object, positional: string[], error: string|null }}
+ *   the flags and the positional arguments, and the message for a flag that
+ *   was given without its value (`null` when there is none)
+ */
 function parseArgs(argv) {
   const flags = {};
   const positional = [];
-  for (const arg of argv) {
-    if (arg.startsWith('--')) {
-      const body = arg.slice(2);
-      const eq = body.indexOf('=');
-      if (eq === -1) flags[body] = true;
-      else flags[body.slice(0, eq)] = body.slice(eq + 1);
-    } else {
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (!arg.startsWith('--')) {
       positional.push(arg);
+      continue;
     }
+    const body = arg.slice(2);
+    const eq = body.indexOf('=');
+    if (eq !== -1) {
+      const name = body.slice(0, eq);
+      const value = body.slice(eq + 1);
+      if (value === '' && VALUE_FLAGS[name] !== undefined) {
+        return { flags, positional, error: missingValue(name) };
+      }
+      flags[name] = value;
+      continue;
+    }
+    if (VALUE_FLAGS[body] === undefined) {
+      flags[body] = true;
+      continue;
+    }
+    const next = argv[index + 1];
+    if (next === undefined || next.startsWith('--')) {
+      return { flags, positional, error: missingValue(body) };
+    }
+    flags[body] = next;
+    index += 1;
   }
-  return { flags, positional };
+  return { flags, positional, error: null };
+}
+
+/**
+ * The message for a value-taking flag that was given no value.
+ *
+ * It names the flag and says what to write, because the caller cannot recover
+ * from the mistake on its own: the value is the one thing the command needed.
+ *
+ * @param {string} name the flag's name, without the dashes
+ * @returns {string} the message
+ */
+function missingValue(name) {
+  const spec = VALUE_FLAGS[name];
+  return `missing value for --${name} (${spec.what}): use --${name}=${spec.placeholder} or --${name} ${spec.placeholder}`;
 }
 
 function usage() {
   console.error('usage: node tools/task-graph/cli.mjs <op> [--root=<dir>] [--board=<file>] [--from-json]');
+  console.error('       a value flag also takes its value as the next argument: --root <dir>, --board <file>');
   console.error(`ops: ${OP_NAMES.join(', ')}`);
 }
 
@@ -55,7 +114,12 @@ function usage() {
  * @returns {number} the exit code
  */
 export function main(argv = [], { root: rootOverride = undefined } = {}) {
-  const { flags, positional } = parseArgs(argv);
+  const { flags, positional, error } = parseArgs(argv);
+  if (error !== null) {
+    console.error(error);
+    usage();
+    return 1;
+  }
   const op = positional[0];
 
   if (flags.help || !op) {
