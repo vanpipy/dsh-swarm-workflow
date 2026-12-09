@@ -455,6 +455,7 @@ package.json                   the manifest: the name, the version, and the `fil
 README.md                     this file: what the bundle does, how it is installed, and how it is checked
 test/                         the suite that travels with the bundle
 tools/task-graph/             the task-graph derivation the `swarm_graph` tool runs: `derive.mjs` reads the artefacts, `ops.mjs` answers the five questions, `index.mjs` is the entry point, `cli.mjs` and `build.mjs` are the command line
+tools/health.mjs              the instrument the bundle uses on itself: it counts the shipped modules, the craft corpus and the craft rules, and it names what it did not measure
 GRAPH-CAPABILITY.md           the task graph written down: every node and edge type, the rule behind each edge, the five questions, the id conventions, and what is a cache
 ```
 
@@ -466,7 +467,7 @@ npm test
 
 The runner starts every suite in its own process and exits non-zero when one
 fails, and its last line names how many suites ran and how many checks they
-made (`ALL SUITES PASSED (15 suites, N checks)`). The suites under `test/` cover
+made (`ALL SUITES PASSED (17 suites, N checks)`). The suites under `test/` cover
 the prompt composition and gating (`render-prompt.test.mjs`), the primitives
 against stub host services (`swarm-tools.test.mjs`), the derived task graph and
 its own tool (`swarm-graph.test.mjs`), the parsing and
@@ -493,7 +494,17 @@ replaced it (`craft-truth.test.mjs`), the craft's worked examples: that every de
 — that a value flag reads its value in either spelling, that a flag without its
 value fails loudly instead of guessing, that the five operations answer, and
 that the cache writer writes where it was told and labels the snapshot as the
-cache it is (`task-graph-cli.test.mjs`, `task-graph-build.test.mjs`). The method
+cache it is (`task-graph-cli.test.mjs`, `task-graph-build.test.mjs`). The bundle's
+own health: that every shipped module is named by a test — a reference by path
+counts, so a suite that drives a module as a child process still counts as
+naming it — that no module has grown past its recorded line span, and that no
+module's longest function has grown past its recorded span
+(`module-coverage.test.mjs`). And the graph's five answers are held still: a
+frozen corpus fixture is built in a throwaway workspace, the five answers are
+compared in full against a golden file — the whole JSON, not a field — and
+exactly two things are normalised before the comparison: the volatile
+timestamps and the absolute workspace root, which differs on every run
+(`task-graph-ops.test.mjs`). The method
 suite also reads the craft files
 themselves: it asserts that each of the nine still carries the sections its
 design names — the three checks and the twelve shared pieces in the shared
@@ -511,6 +522,25 @@ README claims no unmodified shipping of the shipped text, that it names the
 map where the adaptation is recorded, and that the suite count it states is the
 count the runner runs. The checks read the claims themselves, not a copy of the
 wording, so a legitimate rewording does not break them.
+
+## Health
+
+```
+npm run health
+```
+
+`tools/health.mjs` measures the bundle on itself and prints counts: the shipped
+modules with their line counts, their longest function spans and the tests that
+name them; the shipped JavaScript lines; the functions that hold more than a
+quarter of a module; the dependency edges; the shipped modules that no test
+names; the craft corpus in bytes with its cap and the distance to it; the craft
+rules per section; and the craft topics that no rule answers. Every number
+states the method it was measured by, and the last line names what the
+instrument did not measure — complexity, coverage percentage, performance,
+bundle size, behavioural health, the correctness of the examples in the
+languages this runtime cannot run, and the runtime behaviour of the graph's
+five answers. The instrument prints no score, no rating and no composite, and
+it writes nothing: a run leaves the tree exactly as it found it.
 
 ## Notes
 

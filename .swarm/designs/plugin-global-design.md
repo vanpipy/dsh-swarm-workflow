@@ -394,9 +394,18 @@ and a narrow interface at the seam; Rust: the trait lives with the consumer), an
 language — the consumer-owned interface — not five principles per language.
 
 **The caps that keep examples from becoming an encyclopedia.** At most six examples per language file, at most
-twelve lines each, one per rule family, each bound to a rule id. An example costs at most the prose it replaces: the
-corpus grows by at most twenty per cent (the five files are 8852–11013 characters today). An example for a topic
-that has no rule yet does not ship — so examples come after G1 and G2, never before.
+fourteen lines each, one per rule family, each bound to a rule id. The caps the `craft-examples` gate enforces are
+`test/craft-examples.test.mjs:96-101` — six per file, fourteen lines per example, 1 200 characters per example,
+2 400 characters per file — and two of them moved on 2026-12-08, when every example began to describe its API.
+An example costs at most the prose it replaces: the
+corpus cap — the corpus grows by at most twenty per cent (the five files are 8852–11013 characters today) — is
+**ADVISORY, demoted in round G10** (2026-12-09). It is a style metric with no mechanism behind it, and the SWE-CI
+comparison found that style metrics and structure metrics disagree (MD:148 — 15 of 20 models beat the human oracle on
+Pylint, all 20 lose on MI). The health instrument prints the corpus total, the cap and the delta; a round that
+exceeds it records the breach and the reason, as G9 recorded its 191 bytes. The cap is not an acceptance clause of
+any round. The **per-example caps stay enforced** — they bound one example, they are held by the `craft-examples`
+gate, and they are not what the comparison questioned. An example for a topic that has no rule yet does not ship — so
+examples come after G1 and G2, never before.
 
 **Delivery: the rules ride the card, the examples are asked for.** Measured in `craft/inject.mjs:142-144, 217, 237`:
 `maxSections` (5) and `maxChars` (6000) are **card-wide** — the selector keeps a running total and drops the
@@ -408,7 +417,7 @@ example arrives when the lane asks for it.
 **The gate.** A `craft-examples` suite: every declared example exists in the named file and section, byte-identical,
 and no block is undeclared; every example carries a known language tag, a rule id that resolves to a rule in the
 same section, and a declared version floor; no example carries a placeholder token (`TODO`, `FIXME`, `your_`,
-`foo`, `bar`); each example is at most 1200 characters and each file's examples total at most 1800. The parsers
+`foo`, `bar`); each example is at most 1200 characters and each file's examples total at most 2400. The parsers
 this needs are new: `test/method.test.mjs:278-292` (`blocks`) and `:299` (`bullets`) are fence-unaware, so a fenced
 block carrying a `##` line would be read as a heading and break the section-order pin, and a code line starting
 with `- ` would be counted as a bullet. Either the parsers learn fences or the examples avoid those shapes; the
@@ -471,6 +480,15 @@ recorded value, and the design says so in the tool's output.
 Accepts: the instrument runs and prints counts plus a "not measured" line; the check fails when a module loses
 its test reference (proved by removing one and re-running).
 
+**Implemented as round G10** (2026-12-09, ledger row `global-design r15`), at the user's instruction and ahead of
+G2 and G3 — see §4.1 for the override. G10 adds what the SWE-CI comparison found and this design of record did
+not: the **standing behavioural contract** (the five answers' JSON held byte-identical on a frozen corpus on every
+run, not proved by hand when a round remembers to) and the **"verified by execution" line** every round report
+carries. The round's design and requirement set are `.swarm/designs/g10-measure-the-plugin.md` and
+`.swarm/requirements/g10-measure-the-plugin.md`; the decision is
+`.swarm/decisions/2026-12-09-the-plugin-measures-itself.md`; the round report is
+`.swarm/reports/g10-round-report.md`.
+
 ### G5 — The capability's structure *(Medium–High risk)*
 
 Owns: `tools/task-graph/**`, `index.js`'s tool-definition region, `test/swarm-graph.test.mjs`,
@@ -498,7 +516,7 @@ Owns: the five language files (the example blocks only), `craft/craft-map.json` 
 parsers learn fences, or the examples avoid the shapes that break them), `test/craft-inject.test.mjs` (the address
 form).
 
-At most six examples per language file, at most twelve lines each, one per rule family, each bound to a rule id
+At most six examples per language file, at most fourteen lines each, one per rule family, each bound to a rule id
 that resolves in the same section, each with a declared version floor. The comment example lands in §15 of each
 language file; the consumer-owned-interface example lands beside the new dependency-direction rule; the rest fill
 the thinnest sections G1 deepened. No example ships for a topic that has no rule yet.
@@ -514,7 +532,9 @@ budget for every language, and an example is delivered only when it is addressed
 
 G1 → G2 → G3 are sequential: the new document's content follows the corrected rules, and the table's shape
 follows the document. G4 follows G2 and G3, because the instrument's baselines are the shape those rounds
-settle. G5 is independent of G1–G4 in its files (`tools/task-graph/**` and `index.js`'s tool region touch
+settle. **The user overrode this order on 2026-12-09**: G4 landed as round G10, ahead of G2 and G3, so its recorded
+baselines are today's tree and they MOVE when those rounds land — a red gate, then a recorded amendment.
+G5 is independent of G1–G4 in its files (`tools/task-graph/**` and `index.js`'s tool region touch
 nothing in `skills/**`, `craft/**` or the carrier) and can run in parallel with G2–G4 — but not with any other
 change to `derive.mjs`, which nothing else in the plan touches. G6 is last, because it records what the others
 did. G7 follows G1 and G2 — an example may only demonstrate a rule that exists and is true — and it touches the
@@ -536,11 +556,25 @@ feeling. Each number is re-measured after each round and recorded in the ledger 
 | Craft topics with no addressable rule | 23 of 24 | 0 |
 | Known-wrong rules still shipped | 6 | 0 |
 | Craft documents addressable at runtime | 5 | 6 |
-| Worked examples in the five language files | 0 | at most 6 per file, at most 1800 characters of examples per file |
+| Worked examples in the five language files | 0 | at most 6 per file, at most 2400 characters of examples per file |
 | Examples declared in the delivery table | 0 | equal to the number of blocks, in both directions |
 | Duplicated rule paragraphs in `shared.md` §4 | 6 language paragraphs | 0 |
 | Design-of-record drift vs shipped shape | 1 | 0 |
 | Suite size | 11 suites / 807 checks | up, and every new check has a red proof |
+
+**Re-baselined 2026-12-09, by round G10.** The instrument measured today's tree, and the
+2026-12-08 column does not reproduce at any commit under the method it names — so the
+column is kept as history and the measured values are recorded beside it: **shipped
+JavaScript lines 6651** across ten shipped modules (the tree held 6190 before the
+instrument's own 461 lines were added), not 5805; **functions holding more than a quarter
+of a module: 9**, not 3; **craft topics with no addressable rule: 0 of 24**, not 23 of 24
+— G1 and the craft gate closed that gap; **shipped modules named by no test: 0**, not 3;
+**the craft corpus 70 701 bytes** against the advisory 72 403. The recorded spans that
+do reproduce are the ones the instrument reproduces: the longest function **1143**
+(`deriveGraph`), `createOps` **961**, `index.js`'s longest function **676**. This table
+is therefore re-measured from here on, and a number that moves goes red until the round
+that moved it records the old value, the new value and the reason in
+`test/fixtures/health-baseline.json` (`updatedBy`, `updatedAt`, `previous`).
 
 Not measured, and not to be claimed: complexity, coverage percentage, performance, bundle size.
 

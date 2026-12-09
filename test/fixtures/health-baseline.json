@@ -1,0 +1,134 @@
+{
+  "version": 1,
+  "instrument": "tools/health.mjs",
+  "updatedBy": "G10 Lane A — round G10 (\"the plugin measures itself\"), the module-coverage gate",
+  "updatedAt": "2026-12-09",
+  "previous": null,
+  "previousNote": "The first baseline: this file had no earlier record, so there are no earlier per-module spans to copy. The design of record's numbers are kept below under `designOfRecord`; they are a different measurement, not this file's predecessor (the differences are findings, reported in .swarm/reports/g10-lane-health.md). The next round that moves a number records the old value, the new value and the reason here, in the round report and in the ledger row.",
+  "designOfRecord": {
+    "source": ".swarm/designs/plugin-global-design.md §5 (the design of record), read 2026-12-09",
+    "enforced": false,
+    "note": "The gate does not enforce these numbers: the gate enforces the per-module records below. The two sets differ; the differences are reported, not silently reconciled.",
+    "shippedJavaScriptLines": 5805,
+    "longestFunction": {
+      "name": "deriveGraph",
+      "span": 1143
+    },
+    "functionsHoldingMoreThanAQuarterOfAModule": 3,
+    "shippedModulesNamedByNoTest": 3,
+    "shippedModulesNamedByNoTestNames": [
+      "ops",
+      "build",
+      "cli"
+    ],
+    "craftTopicsWithoutAnAddressableRule": "23 of 24",
+    "craftDocumentsAddressableAtRuntime": 5,
+    "duplicatedRuleParagraphsInSharedSection4": 6,
+    "designOfRecordDrift": 1,
+    "suiteSize": "11 suites / 807 checks"
+  },
+  "method": {
+    "source": "the instrument's own METHODS header (tools/health.mjs), copied verbatim from its JSON output",
+    "appliesToTheGate": [
+      "shippedSet",
+      "lineCount",
+      "functionSpan",
+      "reference"
+    ],
+    "shippedSet": "package.json's `files` list, expanded; a shipped module is a .js or .mjs file under one of those entries; the test/ subtree is excluded (a test is not a module)",
+    "lineCount": "the file's lines: the text split on LF with CRLF normalised and one trailing empty segment dropped, so a file ending in a newline does not gain a line",
+    "functionSpan": "from a top-level function declaration's line to the line before the next top-level function declaration; the last one runs to the end of the file; a declaration is a line at column 0 that opens a function; a module whose functions are all arrow constants has no measured function",
+    "reference": "a file under test/ whose text contains the module's repository-relative path; a data fixture under test/fixtures/ is not a reference — it names every shipped module by construction — and a mention in a string counts, which is a weak spot and is printed as such",
+    "import": "a static import or re-export specifier in that file which resolves to the module",
+    "corpusBytes": "the file's bytes on disk, UTF-8, exactly as stored",
+    "craftCounts": "the section counts come from the repository's craft parser; the bullet counts count rule bullets only; a section's rules are its bullets plus its labelled rule paragraphs (`**The principle.** ...`), which is how the shared craft states them; the example character counts count the example block as the file carries it (its description, its fence, its code), the same way test/craft-examples.test.mjs counts it",
+    "craftExcluded": "the 'How to use this file' preamble is excluded from the thinnest-section list and from the topic count; headings and prose are not bullets; the fence lines are not example code",
+    "caps": "the advisory corpus cap is 72403 bytes (G7, demoted to advisory in round G10); the example caps are the craft gate's (6 per file, 14 lines, 1200 characters per example, 2400 characters per file)"
+  },
+  "allowlist": [],
+  "allowlistNote": "Intentional exceptions to the first clause. Each entry names a shipped module and carries a reason. The list is empty today: every shipped module is named by a file under test/.",
+  "modules": [
+    {
+      "path": "client.js",
+      "lineSpan": 148,
+      "longestFunction": null
+    },
+    {
+      "path": "craft/inject.mjs",
+      "lineSpan": 411,
+      "longestFunction": {
+        "name": "selectCards",
+        "span": 156,
+        "start": 138
+      }
+    },
+    {
+      "path": "craft/parse-craft.mjs",
+      "lineSpan": 278,
+      "longestFunction": {
+        "name": "parseExamples",
+        "span": 37,
+        "start": 133
+      }
+    },
+    {
+      "path": "index.js",
+      "lineSpan": 2234,
+      "longestFunction": {
+        "name": "buildSwarmToolDefinitions",
+        "span": 676,
+        "start": 1286
+      }
+    },
+    {
+      "path": "tools/health.mjs",
+      "lineSpan": 461,
+      "longestFunction": null
+    },
+    {
+      "path": "tools/task-graph/build.mjs",
+      "lineSpan": 122,
+      "longestFunction": {
+        "name": "printSummary",
+        "span": 33,
+        "start": 64
+      }
+    },
+    {
+      "path": "tools/task-graph/cli.mjs",
+      "lineSpan": 169,
+      "longestFunction": {
+        "name": "main",
+        "span": 54,
+        "start": 116
+      }
+    },
+    {
+      "path": "tools/task-graph/derive.mjs",
+      "lineSpan": 1481,
+      "longestFunction": {
+        "name": "deriveGraph",
+        "span": 1143,
+        "start": 339
+      }
+    },
+    {
+      "path": "tools/task-graph/index.mjs",
+      "lineSpan": 61,
+      "longestFunction": {
+        "name": "hasSwarm",
+        "span": 18,
+        "start": 27
+      }
+    },
+    {
+      "path": "tools/task-graph/ops.mjs",
+      "lineSpan": 1286,
+      "longestFunction": {
+        "name": "createOps",
+        "span": 961,
+        "start": 230
+      }
+    }
+  ]
+}

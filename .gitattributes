@@ -24,3 +24,11 @@ skills/swarm-engineering/languages/java.md       -text
 skills/swarm-engineering/languages/go.md         -text
 skills/swarm-engineering/languages/typescript.md -text
 skills/swarm-engineering/languages/rust.md       -text
+
+# The golden is compared byte for byte by test/task-graph-ops.test.mjs.
+#
+# The answer bytes are produced with LF endings, so an autocrlf conversion on
+# checkout would rewrite the golden's bytes and the comparison would fail on a
+# fresh clone. Marking it -text stores the bytes as they are and restores them
+# as they are.
+test/fixtures/task-graph-answers.golden.json      -text

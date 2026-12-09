@@ -1,0 +1,1227 @@
+{
+  "coverage": {
+    "op": "coverage",
+    "degraded": false,
+    "degradedReason": null,
+    "degradationChecks": [
+      {
+        "check": "workspace artefacts present",
+        "ok": true,
+        "detail": "the graph carries .swarm/ artefacts"
+      },
+      {
+        "check": "board available",
+        "ok": true,
+        "detail": "2 tasks in the snapshot"
+      }
+    ],
+    "vocabulary": {
+      "designEdgeEnum": [
+        "contains",
+        "covers",
+        "depends_on",
+        "conflicts",
+        "writes",
+        "owns",
+        "produced",
+        "evidenced_by",
+        "discovers",
+        "promoted_to",
+        "informs"
+      ],
+      "mapping": {
+        "contains": {
+          "design": "contains",
+          "prototype": "contains",
+          "arrow": "same",
+          "note": "the prototype also contains work_item→report; the design lists work_item→requirement"
+        },
+        "covers": {
+          "design": "covers",
+          "prototype": "satisfies",
+          "arrow": "inverted",
+          "note": "design: task→requirement (\"covers:\" id tokens). prototype: requirement→task. Same relation, opposite arrow."
+        },
+        "depends_on": {
+          "design": "depends_on",
+          "prototype": "depends_on",
+          "arrow": "same",
+          "note": "board blocked_by (task level) and requirement source: pointers (work-item level)"
+        },
+        "conflicts": {
+          "design": "conflicts",
+          "prototype": null,
+          "arrow": "computed",
+          "note": "never stored (§R2.2) — computed by the conflicts op from write scopes and ownership claims"
+        },
+        "writes": {
+          "design": "writes",
+          "prototype": "writes",
+          "arrow": "same",
+          "note": "report prose (\"changed X\") — an upper bound; the prototype also has task→file from write_scopes"
+        },
+        "owns": {
+          "design": "owns",
+          "prototype": "owns",
+          "arrow": "same",
+          "note": "the explicit ownership line — the exact claim"
+        },
+        "produced": {
+          "design": "produced",
+          "prototype": "produced_by",
+          "arrow": "same",
+          "note": "report→task (\"produced task-7\")"
+        },
+        "evidenced_by": {
+          "design": "evidenced_by",
+          "prototype": "evidenced_by",
+          "arrow": "same",
+          "note": "the requirement block's source: pointer"
+        },
+        "discovers": {
+          "design": "discovers",
+          "prototype": "discovers",
+          "arrow": "same",
+          "note": "the follow-up marker"
+        },
+        "promoted_to": {
+          "design": "promoted_to",
+          "prototype": "promoted_to",
+          "arrow": "same",
+          "note": "the `discovers:` token in the promoting task's description (rule R-PROMOTED-TO): discovered_work -> task"
+        },
+        "informs": {
+          "design": "informs",
+          "prototype": "informs",
+          "arrow": "same",
+          "note": "decision file body mention"
+        }
+      },
+      "prototypeOnlyEdges": {
+        "references": {
+          "design": null,
+          "status": "advisory-only",
+          "note": "the design keeps text mentions as advisory provenance; they never count toward coverage, dependency or conflict"
+        },
+        "covers": {
+          "design": null,
+          "status": "advisory-only",
+          "note": "prototype: report→requirement (a report names a requirement id). The design reserves `covers` for task→requirement, so this relation has no design name."
+        },
+        "produces": {
+          "design": "produced",
+          "status": "inverted",
+          "note": "prototype: task→report (from write_scopes). The design arrow for the same relation runs report→task."
+        }
+      },
+      "note": "ops emit the DESIGN edge name; the prototype name is kept so an element can be walked back to the prototype graph"
+    },
+    "inputs": {
+      "graph": {
+        "nodes": 7,
+        "edges": 8,
+        "nodesByType": {
+          "work_item": 1,
+          "requirement": 2,
+          "task": 2,
+          "file": 1,
+          "report": 1
+        },
+        "edgesByType": {
+          "contains": 3,
+          "writes": 2,
+          "depends_on": 1,
+          "satisfies": 1,
+          "covers": 1
+        },
+        "source": "the graph handed to runOp (derived by tools/task-graph/derive.mjs)",
+        "root": "<workspace>"
+      },
+      "board": {
+        "present": true,
+        "empty": false,
+        "source": "board snapshot cache (not a live board): .swarm/graph/board-snapshot.json — captured 2026-01-01T00:00:00.000Z by the frozen fixture",
+        "tasks": 2,
+        "path": ".swarm/graph/board-snapshot.json"
+      }
+    },
+    "denominator": {
+      "requirementBlocks": 2,
+      "requirementSets": 1,
+      "boardTasks": 2,
+      "writtenIds": 2,
+      "derivedIds": 0,
+      "laneReports": 1
+    },
+    "result": {
+      "denominator": {
+        "requirementBlocks": 2,
+        "requirementSets": 1,
+        "boardTasks": 2,
+        "writtenIds": 2,
+        "derivedIds": 0,
+        "laneReports": 1
+      },
+      "metric": "a requirement is COVERED when a board task names its id (design `covers`, task→requirement); `evidencedByReport` is reported separately and never counted as coverage",
+      "idOrigins": {
+        "written": 2,
+        "derived": 0,
+        "note": "the corpus predates the design §R2.4 `id:` line convention; derived ids exist only in this output and are never written into a requirement file",
+        "derivedIds": []
+      },
+      "perWorkItem": [
+        {
+          "workItem": "wi:alpha",
+          "requirementFile": ".swarm/requirements/alpha.md",
+          "requirements": 2,
+          "coveredByTaskIds": [
+            "R-01"
+          ],
+          "coveredByTaskIdsNotion": "a task on the board snapshot cache (.swarm/graph/board-snapshot.json) names the requirement id (satisfies edge); a historical task id never appears in this array",
+          "uncoveredIds": [
+            "R-02"
+          ],
+          "evidencedByReportIds": [],
+          "evidencedByReportIdsNotion": "an existing report named in the requirement source: field (a dangling pointer is excluded)",
+          "covered": 1,
+          "uncovered": 1,
+          "coverage": "1/2",
+          "uncoveredByTaskAndReportIds": [
+            "R-02"
+          ]
+        }
+      ],
+      "coverageCounts": {
+        "coveredByTask": 1,
+        "uncoveredByTask": 1,
+        "uncoveredByTaskAndReport": 1,
+        "uncoveredByTaskButEvidencedByReport": 0,
+        "denominator": 2,
+        "definition": "COVERED = a board task names the requirement id (design `covers`, task→requirement). `evidencedByReport` is reported separately and is never counted as coverage; every number here carries its denominator."
+      },
+      "coverageHeadline": {
+        "taskCovered": 1,
+        "reportEvidenced": 0,
+        "genuinelyUncovered": 1,
+        "denominator": 2,
+        "notions": {
+          "taskCovered": "a task on the board snapshot cache (.swarm/graph/board-snapshot.json) names the requirement id (design covers / prototype satisfies); a historical task id is not counted",
+          "reportEvidenced": "no board task covers the requirement, but an existing report named in its source: field evidences it (a dangling pointer is excluded)",
+          "genuinelyUncovered": "neither a board task nor an existing report evidences the requirement"
+        },
+        "reconciliation": "taskCovered + reportEvidenced + genuinelyUncovered = denominator; the three numbers partition the requirement blocks"
+      },
+      "uncovered": [
+        {
+          "id": "R-02",
+          "localId": "req:alpha:R-02",
+          "idOrigin": "written",
+          "corpusId": "req:alpha:R-02",
+          "workItem": "wi:alpha",
+          "file": ".swarm/requirements/alpha.md",
+          "line": 10,
+          "coveredByTask": false,
+          "evidencedByReport": false,
+          "evidence": [],
+          "derived": "derived: no board task names this requirement id (no `covers` edge exists)"
+        }
+      ],
+      "uncoveredByTaskAndReport": [
+        {
+          "id": "R-02",
+          "localId": "req:alpha:R-02",
+          "idOrigin": "written",
+          "corpusId": "req:alpha:R-02",
+          "workItem": "wi:alpha",
+          "file": ".swarm/requirements/alpha.md",
+          "line": 10,
+          "coveredByTask": false,
+          "evidencedByReport": false,
+          "evidence": [],
+          "derived": "derived: no board task names this requirement id (no `covers` edge exists)"
+        }
+      ],
+      "idCollisions": [],
+      "ambiguousIdCount": 0,
+      "ambiguousIdOccurrences": 0,
+      "coveredByTask": [
+        {
+          "id": "R-01",
+          "localId": "req:alpha:R-01",
+          "idOrigin": "written",
+          "workItem": "wi:alpha",
+          "file": ".swarm/requirements/alpha.md",
+          "line": 3,
+          "tasks": [
+            "task-1"
+          ]
+        }
+      ],
+      "orphanTasks": [
+        {
+          "task": "task-2",
+          "subject": "the second task",
+          "status": "pending",
+          "derived": "derived: no requirement block names this task id — no `covers` edge points at it"
+        }
+      ],
+      "ghostTasks": {
+        "count": 0,
+        "tasks": []
+      }
+    },
+    "resultKeys": [
+      "denominator",
+      "metric",
+      "idOrigins",
+      "perWorkItem",
+      "coverageCounts",
+      "coverageHeadline",
+      "uncovered",
+      "uncoveredByTaskAndReport",
+      "idCollisions",
+      "ambiguousIdCount",
+      "ambiguousIdOccurrences",
+      "coveredByTask",
+      "orphanTasks",
+      "ghostTasks"
+    ]
+  },
+  "conflicts": {
+    "op": "conflicts",
+    "degraded": false,
+    "degradedReason": null,
+    "degradationChecks": [
+      {
+        "check": "workspace artefacts present",
+        "ok": true,
+        "detail": "the graph carries .swarm/ artefacts"
+      },
+      {
+        "check": "board available",
+        "ok": true,
+        "detail": "2 tasks in the snapshot"
+      }
+    ],
+    "vocabulary": {
+      "designEdgeEnum": [
+        "contains",
+        "covers",
+        "depends_on",
+        "conflicts",
+        "writes",
+        "owns",
+        "produced",
+        "evidenced_by",
+        "discovers",
+        "promoted_to",
+        "informs"
+      ],
+      "mapping": {
+        "contains": {
+          "design": "contains",
+          "prototype": "contains",
+          "arrow": "same",
+          "note": "the prototype also contains work_item→report; the design lists work_item→requirement"
+        },
+        "covers": {
+          "design": "covers",
+          "prototype": "satisfies",
+          "arrow": "inverted",
+          "note": "design: task→requirement (\"covers:\" id tokens). prototype: requirement→task. Same relation, opposite arrow."
+        },
+        "depends_on": {
+          "design": "depends_on",
+          "prototype": "depends_on",
+          "arrow": "same",
+          "note": "board blocked_by (task level) and requirement source: pointers (work-item level)"
+        },
+        "conflicts": {
+          "design": "conflicts",
+          "prototype": null,
+          "arrow": "computed",
+          "note": "never stored (§R2.2) — computed by the conflicts op from write scopes and ownership claims"
+        },
+        "writes": {
+          "design": "writes",
+          "prototype": "writes",
+          "arrow": "same",
+          "note": "report prose (\"changed X\") — an upper bound; the prototype also has task→file from write_scopes"
+        },
+        "owns": {
+          "design": "owns",
+          "prototype": "owns",
+          "arrow": "same",
+          "note": "the explicit ownership line — the exact claim"
+        },
+        "produced": {
+          "design": "produced",
+          "prototype": "produced_by",
+          "arrow": "same",
+          "note": "report→task (\"produced task-7\")"
+        },
+        "evidenced_by": {
+          "design": "evidenced_by",
+          "prototype": "evidenced_by",
+          "arrow": "same",
+          "note": "the requirement block's source: pointer"
+        },
+        "discovers": {
+          "design": "discovers",
+          "prototype": "discovers",
+          "arrow": "same",
+          "note": "the follow-up marker"
+        },
+        "promoted_to": {
+          "design": "promoted_to",
+          "prototype": "promoted_to",
+          "arrow": "same",
+          "note": "the `discovers:` token in the promoting task's description (rule R-PROMOTED-TO): discovered_work -> task"
+        },
+        "informs": {
+          "design": "informs",
+          "prototype": "informs",
+          "arrow": "same",
+          "note": "decision file body mention"
+        }
+      },
+      "prototypeOnlyEdges": {
+        "references": {
+          "design": null,
+          "status": "advisory-only",
+          "note": "the design keeps text mentions as advisory provenance; they never count toward coverage, dependency or conflict"
+        },
+        "covers": {
+          "design": null,
+          "status": "advisory-only",
+          "note": "prototype: report→requirement (a report names a requirement id). The design reserves `covers` for task→requirement, so this relation has no design name."
+        },
+        "produces": {
+          "design": "produced",
+          "status": "inverted",
+          "note": "prototype: task→report (from write_scopes). The design arrow for the same relation runs report→task."
+        }
+      },
+      "note": "ops emit the DESIGN edge name; the prototype name is kept so an element can be walked back to the prototype graph"
+    },
+    "inputs": {
+      "graph": {
+        "nodes": 7,
+        "edges": 8,
+        "nodesByType": {
+          "work_item": 1,
+          "requirement": 2,
+          "task": 2,
+          "file": 1,
+          "report": 1
+        },
+        "edgesByType": {
+          "contains": 3,
+          "writes": 2,
+          "depends_on": 1,
+          "satisfies": 1,
+          "covers": 1
+        },
+        "source": "the graph handed to runOp (derived by tools/task-graph/derive.mjs)",
+        "root": "<workspace>"
+      },
+      "board": {
+        "present": true,
+        "empty": false,
+        "source": "board snapshot cache (not a live board): .swarm/graph/board-snapshot.json — captured 2026-01-01T00:00:00.000Z by the frozen fixture",
+        "tasks": 2,
+        "path": ".swarm/graph/board-snapshot.json"
+      }
+    },
+    "denominator": {
+      "boardTasks": 2,
+      "declaredWriteScopes": 1,
+      "filesWithOwnershipClaims": 0,
+      "filesWrittenByAnyReport": 0
+    },
+    "result": {
+      "denominator": {
+        "boardTasks": 2,
+        "declaredWriteScopes": 1,
+        "filesWithOwnershipClaims": 0,
+        "filesWrittenByAnyReport": 0
+      },
+      "scopeIntersections": [
+        {
+          "tasks": [
+            "task-1",
+            "task-2"
+          ],
+          "subjects": [
+            "the first task",
+            "the second task"
+          ],
+          "statuses": [
+            "in_progress",
+            "pending"
+          ],
+          "sharedScopes": [
+            "alpha.md"
+          ],
+          "kinds": [
+            "exact"
+          ],
+          "derived": "derived: board write_scopes of task-1 and task-2 intersect (the same scope)",
+          "source": "the board snapshot cache (.swarm/graph/board-snapshot.json) write_scopes (see inputs.board.source)"
+        }
+      ],
+      "scopeIntersectionCount": 1,
+      "intraTaskPrefixScopes": [],
+      "undeclaredScopeWrites": [],
+      "twoLaneFileClaims": [],
+      "twoLaneFileClaimCount": 0,
+      "multiWriterFiles": [],
+      "multiWriterFileCount": 0,
+      "declaredScopes": [
+        "alpha.md"
+      ]
+    },
+    "resultKeys": [
+      "denominator",
+      "scopeIntersections",
+      "scopeIntersectionCount",
+      "intraTaskPrefixScopes",
+      "undeclaredScopeWrites",
+      "twoLaneFileClaims",
+      "twoLaneFileClaimCount",
+      "multiWriterFiles",
+      "multiWriterFileCount",
+      "declaredScopes"
+    ]
+  },
+  "critical_path": {
+    "op": "critical_path",
+    "degraded": false,
+    "degradedReason": null,
+    "degradationChecks": [
+      {
+        "check": "workspace artefacts present",
+        "ok": true,
+        "detail": "the graph carries .swarm/ artefacts"
+      },
+      {
+        "check": "board available",
+        "ok": true,
+        "detail": "2 tasks in the snapshot"
+      }
+    ],
+    "vocabulary": {
+      "designEdgeEnum": [
+        "contains",
+        "covers",
+        "depends_on",
+        "conflicts",
+        "writes",
+        "owns",
+        "produced",
+        "evidenced_by",
+        "discovers",
+        "promoted_to",
+        "informs"
+      ],
+      "mapping": {
+        "contains": {
+          "design": "contains",
+          "prototype": "contains",
+          "arrow": "same",
+          "note": "the prototype also contains work_item→report; the design lists work_item→requirement"
+        },
+        "covers": {
+          "design": "covers",
+          "prototype": "satisfies",
+          "arrow": "inverted",
+          "note": "design: task→requirement (\"covers:\" id tokens). prototype: requirement→task. Same relation, opposite arrow."
+        },
+        "depends_on": {
+          "design": "depends_on",
+          "prototype": "depends_on",
+          "arrow": "same",
+          "note": "board blocked_by (task level) and requirement source: pointers (work-item level)"
+        },
+        "conflicts": {
+          "design": "conflicts",
+          "prototype": null,
+          "arrow": "computed",
+          "note": "never stored (§R2.2) — computed by the conflicts op from write scopes and ownership claims"
+        },
+        "writes": {
+          "design": "writes",
+          "prototype": "writes",
+          "arrow": "same",
+          "note": "report prose (\"changed X\") — an upper bound; the prototype also has task→file from write_scopes"
+        },
+        "owns": {
+          "design": "owns",
+          "prototype": "owns",
+          "arrow": "same",
+          "note": "the explicit ownership line — the exact claim"
+        },
+        "produced": {
+          "design": "produced",
+          "prototype": "produced_by",
+          "arrow": "same",
+          "note": "report→task (\"produced task-7\")"
+        },
+        "evidenced_by": {
+          "design": "evidenced_by",
+          "prototype": "evidenced_by",
+          "arrow": "same",
+          "note": "the requirement block's source: pointer"
+        },
+        "discovers": {
+          "design": "discovers",
+          "prototype": "discovers",
+          "arrow": "same",
+          "note": "the follow-up marker"
+        },
+        "promoted_to": {
+          "design": "promoted_to",
+          "prototype": "promoted_to",
+          "arrow": "same",
+          "note": "the `discovers:` token in the promoting task's description (rule R-PROMOTED-TO): discovered_work -> task"
+        },
+        "informs": {
+          "design": "informs",
+          "prototype": "informs",
+          "arrow": "same",
+          "note": "decision file body mention"
+        }
+      },
+      "prototypeOnlyEdges": {
+        "references": {
+          "design": null,
+          "status": "advisory-only",
+          "note": "the design keeps text mentions as advisory provenance; they never count toward coverage, dependency or conflict"
+        },
+        "covers": {
+          "design": null,
+          "status": "advisory-only",
+          "note": "prototype: report→requirement (a report names a requirement id). The design reserves `covers` for task→requirement, so this relation has no design name."
+        },
+        "produces": {
+          "design": "produced",
+          "status": "inverted",
+          "note": "prototype: task→report (from write_scopes). The design arrow for the same relation runs report→task."
+        }
+      },
+      "note": "ops emit the DESIGN edge name; the prototype name is kept so an element can be walked back to the prototype graph"
+    },
+    "inputs": {
+      "graph": {
+        "nodes": 7,
+        "edges": 8,
+        "nodesByType": {
+          "work_item": 1,
+          "requirement": 2,
+          "task": 2,
+          "file": 1,
+          "report": 1
+        },
+        "edgesByType": {
+          "contains": 3,
+          "writes": 2,
+          "depends_on": 1,
+          "satisfies": 1,
+          "covers": 1
+        },
+        "source": "the graph handed to runOp (derived by tools/task-graph/derive.mjs)",
+        "root": "<workspace>"
+      },
+      "board": {
+        "present": true,
+        "empty": false,
+        "source": "board snapshot cache (not a live board): .swarm/graph/board-snapshot.json — captured 2026-01-01T00:00:00.000Z by the frozen fixture",
+        "tasks": 2,
+        "path": ".swarm/graph/board-snapshot.json"
+      }
+    },
+    "denominator": {
+      "boardTasks": 2,
+      "boardTasksWithBlockers": 1,
+      "boardDependencyEdges": 1,
+      "requirementFileDependencyEdges": 0,
+      "openWorkItems": 0,
+      "closedWorkItems": 0,
+      "unknownWorkItems": 0
+    },
+    "result": {
+      "source": "board blocked_by",
+      "sourceReason": "the board snapshot cache (.swarm/graph/board-snapshot.json) carries 1 blocked_by edge(s) across 2 tasks, so the board DAG is the dependency graph",
+      "denominator": {
+        "boardTasks": 2,
+        "boardTasksWithBlockers": 1,
+        "boardDependencyEdges": 1,
+        "requirementFileDependencyEdges": 0,
+        "openWorkItems": 0,
+        "closedWorkItems": 0,
+        "unknownWorkItems": 0
+      },
+      "boardChainLength": 1,
+      "longestChain": {
+        "length": 2,
+        "lengthInNodes": 2,
+        "lengthInEdges": 1,
+        "path": [
+          "task:task-2",
+          "task:task-1"
+        ],
+        "edges": [
+          {
+            "from": "task:task-2",
+            "to": "task:task-1",
+            "via": null,
+            "source": "board task task-2 blocked_by",
+            "line": null,
+            "evidence": null
+          }
+        ],
+        "cycleMembers": []
+      },
+      "gatingItem": {
+        "node": "task:task-1",
+        "label": "the first task",
+        "type": "task",
+        "gates": {
+          "requirementBlocks": 0,
+          "laneReports": 0,
+          "downstreamWorkItems": 0
+        },
+        "downstream": [
+          "task:task-2"
+        ],
+        "openness": "open",
+        "derived": "derived: the last node of the longest depends_on chain is the item every other node in the chain waits for"
+      },
+      "allDependencyEdges": [
+        {
+          "from": "task:task-2",
+          "to": "task:task-1",
+          "via": null,
+          "source": "board task task-2 blocked_by",
+          "line": null
+        }
+      ],
+      "cycleDetected": false,
+      "note": "the DAG is rejected rather than sorted if a cycle appears; this corpus has none",
+      "dependencySemantics": "depends_on edges run dependent → dependency (B cites A ⇒ B depends on A). The gate is what the chain waits for; execution order is the reverse of the chain — the gate first when it is open. A closed gate's downstream is unblocked, not blocked.",
+      "nodeStates": [],
+      "actionableOrder": [],
+      "firstActionable": null,
+      "firstActionableNote": "the board DAG is task-level; work-item actionability is not computed from it — frontier states the board's own readiness rule",
+      "openChain": null,
+      "openChainNote": "no chain of non-closed work items exists — every node in the depends_on DAG is closed, or the DAG is empty",
+      "corpusDependencyFinding": null,
+      "boardDependencyFinding": {
+        "present": true,
+        "boardTasks": 2,
+        "blockedByEdges": 1,
+        "boardSource": "the board snapshot cache (.swarm/graph/board-snapshot.json)",
+        "consequence": "the board DAG is the dependency graph: critical_path reads the board blocked_by edges and frontier blocks a task whose blocker is not completed",
+        "remedy": "swarm_task set_dependencies: blocked_by + expected_revision (CAS); the host refuses self-blocks, nonexistent blockers and cycles"
+      }
+    },
+    "resultKeys": [
+      "source",
+      "sourceReason",
+      "denominator",
+      "boardChainLength",
+      "longestChain",
+      "gatingItem",
+      "allDependencyEdges",
+      "cycleDetected",
+      "note",
+      "dependencySemantics",
+      "nodeStates",
+      "actionableOrder",
+      "firstActionable",
+      "firstActionableNote",
+      "openChain",
+      "openChainNote",
+      "corpusDependencyFinding",
+      "boardDependencyFinding"
+    ]
+  },
+  "frontier": {
+    "op": "frontier",
+    "degraded": false,
+    "degradedReason": null,
+    "degradationChecks": [
+      {
+        "check": "workspace artefacts present",
+        "ok": true,
+        "detail": "the graph carries .swarm/ artefacts"
+      },
+      {
+        "check": "board available",
+        "ok": true,
+        "detail": "2 tasks in the snapshot"
+      }
+    ],
+    "vocabulary": {
+      "designEdgeEnum": [
+        "contains",
+        "covers",
+        "depends_on",
+        "conflicts",
+        "writes",
+        "owns",
+        "produced",
+        "evidenced_by",
+        "discovers",
+        "promoted_to",
+        "informs"
+      ],
+      "mapping": {
+        "contains": {
+          "design": "contains",
+          "prototype": "contains",
+          "arrow": "same",
+          "note": "the prototype also contains work_item→report; the design lists work_item→requirement"
+        },
+        "covers": {
+          "design": "covers",
+          "prototype": "satisfies",
+          "arrow": "inverted",
+          "note": "design: task→requirement (\"covers:\" id tokens). prototype: requirement→task. Same relation, opposite arrow."
+        },
+        "depends_on": {
+          "design": "depends_on",
+          "prototype": "depends_on",
+          "arrow": "same",
+          "note": "board blocked_by (task level) and requirement source: pointers (work-item level)"
+        },
+        "conflicts": {
+          "design": "conflicts",
+          "prototype": null,
+          "arrow": "computed",
+          "note": "never stored (§R2.2) — computed by the conflicts op from write scopes and ownership claims"
+        },
+        "writes": {
+          "design": "writes",
+          "prototype": "writes",
+          "arrow": "same",
+          "note": "report prose (\"changed X\") — an upper bound; the prototype also has task→file from write_scopes"
+        },
+        "owns": {
+          "design": "owns",
+          "prototype": "owns",
+          "arrow": "same",
+          "note": "the explicit ownership line — the exact claim"
+        },
+        "produced": {
+          "design": "produced",
+          "prototype": "produced_by",
+          "arrow": "same",
+          "note": "report→task (\"produced task-7\")"
+        },
+        "evidenced_by": {
+          "design": "evidenced_by",
+          "prototype": "evidenced_by",
+          "arrow": "same",
+          "note": "the requirement block's source: pointer"
+        },
+        "discovers": {
+          "design": "discovers",
+          "prototype": "discovers",
+          "arrow": "same",
+          "note": "the follow-up marker"
+        },
+        "promoted_to": {
+          "design": "promoted_to",
+          "prototype": "promoted_to",
+          "arrow": "same",
+          "note": "the `discovers:` token in the promoting task's description (rule R-PROMOTED-TO): discovered_work -> task"
+        },
+        "informs": {
+          "design": "informs",
+          "prototype": "informs",
+          "arrow": "same",
+          "note": "decision file body mention"
+        }
+      },
+      "prototypeOnlyEdges": {
+        "references": {
+          "design": null,
+          "status": "advisory-only",
+          "note": "the design keeps text mentions as advisory provenance; they never count toward coverage, dependency or conflict"
+        },
+        "covers": {
+          "design": null,
+          "status": "advisory-only",
+          "note": "prototype: report→requirement (a report names a requirement id). The design reserves `covers` for task→requirement, so this relation has no design name."
+        },
+        "produces": {
+          "design": "produced",
+          "status": "inverted",
+          "note": "prototype: task→report (from write_scopes). The design arrow for the same relation runs report→task."
+        }
+      },
+      "note": "ops emit the DESIGN edge name; the prototype name is kept so an element can be walked back to the prototype graph"
+    },
+    "inputs": {
+      "graph": {
+        "nodes": 7,
+        "edges": 8,
+        "nodesByType": {
+          "work_item": 1,
+          "requirement": 2,
+          "task": 2,
+          "file": 1,
+          "report": 1
+        },
+        "edgesByType": {
+          "contains": 3,
+          "writes": 2,
+          "depends_on": 1,
+          "satisfies": 1,
+          "covers": 1
+        },
+        "source": "the graph handed to runOp (derived by tools/task-graph/derive.mjs)",
+        "root": "<workspace>"
+      },
+      "board": {
+        "present": true,
+        "empty": false,
+        "source": "board snapshot cache (not a live board): .swarm/graph/board-snapshot.json — captured 2026-01-01T00:00:00.000Z by the frozen fixture",
+        "tasks": 2,
+        "path": ".swarm/graph/board-snapshot.json"
+      }
+    },
+    "denominator": {
+      "boardTasks": 2,
+      "completedTasks": 0,
+      "readyTasks": 1,
+      "blockedTasks": 1,
+      "requirementBlocks": 2,
+      "requirementsWithNoTask": 1
+    },
+    "result": {
+      "denominator": {
+        "boardTasks": 2,
+        "completedTasks": 0,
+        "readyTasks": 1,
+        "blockedTasks": 1,
+        "requirementBlocks": 2,
+        "requirementsWithNoTask": 1
+      },
+      "readyTasks": [
+        {
+          "task": "task-1",
+          "subject": "the first task",
+          "status": "in_progress",
+          "blockers": [],
+          "unmetBlockers": [],
+          "coversRequirementIds": [
+            "R-01"
+          ],
+          "coversNothing": false,
+          "derived": "derived: board status + board blocked_by",
+          "source": "the board snapshot cache (.swarm/graph/board-snapshot.json)"
+        }
+      ],
+      "blockedTasks": [
+        {
+          "task": "task-2",
+          "subject": "the second task",
+          "status": "pending",
+          "blockers": [
+            "task-1"
+          ],
+          "unmetBlockers": [
+            "task-1"
+          ],
+          "coversRequirementIds": [],
+          "coversNothing": true,
+          "derived": "derived: board status + board blocked_by",
+          "source": "the board snapshot cache (.swarm/graph/board-snapshot.json)"
+        }
+      ],
+      "completedTasks": [],
+      "requirementsWithNoTask": [
+        {
+          "id": "R-02",
+          "localId": "req:alpha:R-02",
+          "idOrigin": "written",
+          "workItem": "wi:alpha",
+          "file": ".swarm/requirements/alpha.md",
+          "line": 10,
+          "tasksForThisRequirement": 0,
+          "derived": "derived: no board task names this requirement id, so there is nothing to be ready"
+        }
+      ],
+      "requirementsWithATask": [
+        {
+          "id": "R-01",
+          "localId": "req:alpha:R-01",
+          "workItem": "wi:alpha",
+          "file": ".swarm/requirements/alpha.md",
+          "line": 3,
+          "tasks": [
+            "task-1"
+          ]
+        }
+      ],
+      "readyMeaning": "the board status is not completed and every blocker names a board task whose status is completed — the board's own rule, so the graph and the board never disagree about readiness. A blocker that names no task is not completed, so the task is not ready.",
+      "note": "\"ready\" = the rule in readyMeaning. A requirement with no task is not a ready task: it has no task at all.",
+      "boardDependencyFinding": {
+        "present": true,
+        "boardTasks": 2,
+        "blockedByEdges": 1,
+        "boardSource": "the board snapshot cache (.swarm/graph/board-snapshot.json)",
+        "consequence": "the board DAG is the dependency graph: critical_path reads the board blocked_by edges and frontier blocks a task whose blocker is not completed",
+        "remedy": "swarm_task set_dependencies: blocked_by + expected_revision (CAS); the host refuses self-blocks, nonexistent blockers and cycles"
+      }
+    },
+    "resultKeys": [
+      "denominator",
+      "readyTasks",
+      "blockedTasks",
+      "completedTasks",
+      "requirementsWithNoTask",
+      "requirementsWithATask",
+      "readyMeaning",
+      "note",
+      "boardDependencyFinding"
+    ]
+  },
+  "expansion": {
+    "op": "expansion",
+    "degraded": false,
+    "degradedReason": null,
+    "degradationChecks": [
+      {
+        "check": "workspace artefacts present",
+        "ok": true,
+        "detail": "the graph carries .swarm/ artefacts"
+      },
+      {
+        "check": "board available",
+        "ok": true,
+        "detail": "2 tasks in the snapshot"
+      }
+    ],
+    "vocabulary": {
+      "designEdgeEnum": [
+        "contains",
+        "covers",
+        "depends_on",
+        "conflicts",
+        "writes",
+        "owns",
+        "produced",
+        "evidenced_by",
+        "discovers",
+        "promoted_to",
+        "informs"
+      ],
+      "mapping": {
+        "contains": {
+          "design": "contains",
+          "prototype": "contains",
+          "arrow": "same",
+          "note": "the prototype also contains work_item→report; the design lists work_item→requirement"
+        },
+        "covers": {
+          "design": "covers",
+          "prototype": "satisfies",
+          "arrow": "inverted",
+          "note": "design: task→requirement (\"covers:\" id tokens). prototype: requirement→task. Same relation, opposite arrow."
+        },
+        "depends_on": {
+          "design": "depends_on",
+          "prototype": "depends_on",
+          "arrow": "same",
+          "note": "board blocked_by (task level) and requirement source: pointers (work-item level)"
+        },
+        "conflicts": {
+          "design": "conflicts",
+          "prototype": null,
+          "arrow": "computed",
+          "note": "never stored (§R2.2) — computed by the conflicts op from write scopes and ownership claims"
+        },
+        "writes": {
+          "design": "writes",
+          "prototype": "writes",
+          "arrow": "same",
+          "note": "report prose (\"changed X\") — an upper bound; the prototype also has task→file from write_scopes"
+        },
+        "owns": {
+          "design": "owns",
+          "prototype": "owns",
+          "arrow": "same",
+          "note": "the explicit ownership line — the exact claim"
+        },
+        "produced": {
+          "design": "produced",
+          "prototype": "produced_by",
+          "arrow": "same",
+          "note": "report→task (\"produced task-7\")"
+        },
+        "evidenced_by": {
+          "design": "evidenced_by",
+          "prototype": "evidenced_by",
+          "arrow": "same",
+          "note": "the requirement block's source: pointer"
+        },
+        "discovers": {
+          "design": "discovers",
+          "prototype": "discovers",
+          "arrow": "same",
+          "note": "the follow-up marker"
+        },
+        "promoted_to": {
+          "design": "promoted_to",
+          "prototype": "promoted_to",
+          "arrow": "same",
+          "note": "the `discovers:` token in the promoting task's description (rule R-PROMOTED-TO): discovered_work -> task"
+        },
+        "informs": {
+          "design": "informs",
+          "prototype": "informs",
+          "arrow": "same",
+          "note": "decision file body mention"
+        }
+      },
+      "prototypeOnlyEdges": {
+        "references": {
+          "design": null,
+          "status": "advisory-only",
+          "note": "the design keeps text mentions as advisory provenance; they never count toward coverage, dependency or conflict"
+        },
+        "covers": {
+          "design": null,
+          "status": "advisory-only",
+          "note": "prototype: report→requirement (a report names a requirement id). The design reserves `covers` for task→requirement, so this relation has no design name."
+        },
+        "produces": {
+          "design": "produced",
+          "status": "inverted",
+          "note": "prototype: task→report (from write_scopes). The design arrow for the same relation runs report→task."
+        }
+      },
+      "note": "ops emit the DESIGN edge name; the prototype name is kept so an element can be walked back to the prototype graph"
+    },
+    "inputs": {
+      "graph": {
+        "nodes": 7,
+        "edges": 8,
+        "nodesByType": {
+          "work_item": 1,
+          "requirement": 2,
+          "task": 2,
+          "file": 1,
+          "report": 1
+        },
+        "edgesByType": {
+          "contains": 3,
+          "writes": 2,
+          "depends_on": 1,
+          "satisfies": 1,
+          "covers": 1
+        },
+        "source": "the graph handed to runOp (derived by tools/task-graph/derive.mjs)",
+        "root": "<workspace>"
+      },
+      "board": {
+        "present": true,
+        "empty": false,
+        "source": "board snapshot cache (not a live board): .swarm/graph/board-snapshot.json — captured 2026-01-01T00:00:00.000Z by the frozen fixture",
+        "tasks": 2,
+        "path": ".swarm/graph/board-snapshot.json"
+      }
+    },
+    "denominator": {
+      "discoveredWorkNodes": 0,
+      "unpromoted": 0,
+      "promoted": 0,
+      "actionableDiscoveredWork": 0,
+      "boilerplateDiscoveredWork": 0,
+      "liveBoardTasks": 2,
+      "ghostTaskIds": 0,
+      "laneReports": 1,
+      "promotionsByToken": 0,
+      "promotionsByTextSignal": 0,
+      "promotionTokensRead": 0,
+      "promotionTokensUnresolved": 0,
+      "decisionRecords": 0,
+      "openDecisionLines": 0
+    },
+    "result": {
+      "denominator": {
+        "discoveredWorkNodes": 0,
+        "unpromoted": 0,
+        "promoted": 0,
+        "actionableDiscoveredWork": 0,
+        "boilerplateDiscoveredWork": 0,
+        "liveBoardTasks": 2,
+        "ghostTaskIds": 0,
+        "laneReports": 1,
+        "promotionsByToken": 0,
+        "promotionsByTextSignal": 0,
+        "promotionTokensRead": 0,
+        "promotionTokensUnresolved": 0,
+        "decisionRecords": 0,
+        "openDecisionLines": 0
+      },
+      "promotionSignal": "a discovered_work node counts as promoted when a board task carries it. Route 1 (authoritative, the design §R2.2 promoted_to edge): the promoting task's description carries a `discovers:` token that names the discovery — 0 token(s) were read from the board, 0 discovery node(s) were promoted that way and 0 token(s) named no discovery. Route 2 (fallback, OP-PROMOTION-SIGNAL): the discovery's own text names a live task id — 0 node(s) were promoted that way. The two routes are counted separately so they are never blurred.",
+      "unpromotedDiscoveredWork": [],
+      "promotedDiscoveredWork": [],
+      "discoveryShape": {
+        "counts": {
+          "discovery": 0,
+          "heading": 0,
+          "bare-marker": 0
+        },
+        "note": "OP-DISCOVERY-SHAPE: a marker that carries no content beyond the marker word (a section heading or a bare label) is boilerplate, not a work item. The counts say how many of the current nodes would survive a fixed-shape parser (design §R3.2 step 1).",
+        "examples": {
+          "heading": [],
+          "bare-marker": []
+        }
+      },
+      "discoveryPartition": {
+        "counts": {
+          "heading": 0,
+          "bare-marker": 0,
+          "table-row": 0,
+          "meta-label": 0,
+          "report-header": 0,
+          "prose-mention": 0,
+          "actionable": 0
+        },
+        "examples": {
+          "heading": [],
+          "bare-marker": [],
+          "table-row": [],
+          "meta-label": [],
+          "report-header": [],
+          "prose-mention": []
+        },
+        "reconciliation": "actionable + excluded = discoveredWorkNodes",
+        "notion": "structural class of the marker line; NOT a live/handled verdict"
+      },
+      "actionableDiscoveredWork": [],
+      "headline": "0 content-bearing follow-up lines of 0 markers; structural class only — handled items are not detectable yet",
+      "ghostTasks": [],
+      "reportsWithoutWorkItem": [],
+      "standingDecisions": []
+    },
+    "resultKeys": [
+      "denominator",
+      "promotionSignal",
+      "unpromotedDiscoveredWork",
+      "promotedDiscoveredWork",
+      "discoveryShape",
+      "discoveryPartition",
+      "actionableDiscoveredWork",
+      "headline",
+      "ghostTasks",
+      "reportsWithoutWorkItem",
+      "standingDecisions"
+    ]
+  }
+}

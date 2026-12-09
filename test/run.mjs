@@ -40,6 +40,8 @@ const suites = [
   'craft-examples.test.mjs',
   'task-graph-cli.test.mjs',
   'task-graph-build.test.mjs',
+  'module-coverage.test.mjs',
+  'task-graph-ops.test.mjs',
 ]
 
 /** The prefix a suite prints the checks it executed behind. */
