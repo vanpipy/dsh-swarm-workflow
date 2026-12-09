@@ -12,6 +12,19 @@
   was. The gate holds a recorded baseline (`.swarm/ledger.md` r15's health baseline) that every later round must move
   deliberately.
 
+**Amended 2026-12-09 (round G13, ledger row `global-design r18`): the subject of this report is withdrawn.** The
+harness `tools/corpus-bench.mjs` is gone, and with it everything that existed only to feed it: the gate
+`test/corpus-bench.test.mjs`, the pair file `.swarm/corpus-pairs.json`, its generator `.swarm/tools/corpus-pairs.mjs`,
+and the `.gitattributes` stanza that pinned the pair file byte for byte. What this report records stays as it was
+written on 2026-12-09: the ten candidates and the seven that qualified, the pilot's four arms and their RESULT
+JSONs, the five red proofs, the series' ten rows, the CRLF proof and the byte-identity claim, with every line count
+and byte size. Two rows already point at a tool that is gone: §2's G11-7 row and §5's agreement with
+`node tools/health.mjs` were superseded by round G12 (ledger row `global-design r17`), which withdrew the
+instrument; the numbers they record were true when they were measured. What replaces the harness is round G13's
+style measurement (`tools/style-check.mjs`, design `.swarm/designs/g13-style-measurement.md`), which measures an
+implementation against the corpus's own style rules. This report is amended, not rewritten: no claim in it is
+withdrawn.
+
 ---
 
 ## 1 What landed

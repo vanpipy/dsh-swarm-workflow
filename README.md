@@ -455,7 +455,7 @@ package.json                   the manifest: the name, the version, and the `fil
 README.md                     this file: what the bundle does, how it is installed, and how it is checked
 test/                         the suite that travels with the bundle
 tools/task-graph/             the task-graph derivation the `swarm_graph` tool runs: `derive.mjs` reads the artefacts, `ops.mjs` answers the five questions, `index.mjs` is the entry point, `cli.mjs` and `build.mjs` are the command line
-tools/corpus-bench.mjs         the corpus benchmark's harness: it materialises a corpus pair, writes the requirement the failing clauses ask for, runs the gates outside the agent's turn and reports counts — no score, no grade
+tools/style-check.mjs, tools/style-rules.mjs, tools/style-detectors.mjs   the style measurement: `style-check.mjs` takes an implementation and reports, `style-rules.mjs` holds the corpus's own rule texts and the anchoring check that refuses to measure a rule that has moved, `style-detectors.mjs` decides — counts and places, no score, no grade (`node tools/style-check.mjs <path>`)
 GRAPH-CAPABILITY.md           the task graph written down: every node and edge type, the rule behind each edge, the five questions, the id conventions, and what is a cache
 ```
 
@@ -504,13 +504,12 @@ frozen corpus fixture is built in a throwaway workspace, the five answers are
 compared in full against a golden file — the whole JSON, not a field — and
 exactly two things are normalised before the comparison: the volatile
 timestamps and the absolute workspace root, which differs on every run
-(`task-graph-ops.test.mjs`). And the corpus benchmark's harness is held still
-itself: that it materialises a base corpus pair and writes the requirement the
-failing clauses ask for, that it refuses a pair whose oracle is not green or
-whose base is not red, that a clause which passed at the base and broke is
-reported as a regression, that the agent's workspace holds no oracle and no
-runner, that the no-op arm fails and the oracle arm passes, and that the harness
-reports counts and no score (`corpus-bench.test.mjs`). The method
+(`task-graph-ops.test.mjs`). And the style measurement is held still itself:
+that it decides each of the fifteen corpus rules it names and cites the rule id
+and the place, that it refuses to measure when a rule it implements has moved in
+the corpus, that a file the corpus has no rule set for is named as not measured
+rather than guessed at, that it writes nothing, and that it reports counts and
+no score (`style-check.test.mjs`). The method
 suite also reads the craft files
 themselves: it asserts that each of the nine still carries the sections its
 design names — the three checks and the twelve shared pieces in the shared

@@ -5,6 +5,17 @@
 **Decision of record:** `.swarm/decisions/2026-12-09-the-instrument-is-removed.md`.
 **No round design:** a removal has no design freedom; the decision record carries what a design would have.
 
+**Amended 2026-12-09 (round G13, ledger row `global-design r18`): the corpus benchmark this report left alone is
+withdrawn.** This round removed `tools/health.mjs` and left the G11 corpus benchmark and its pairs untouched — that
+is what §4 records, and it was true of G12. On 2026-12-09, round G13 withdrew the harness `tools/corpus-bench.mjs`
+and everything that existed only to feed it: the gate `test/corpus-bench.test.mjs`, the pair file
+`.swarm/corpus-pairs.json`, its generator `.swarm/tools/corpus-pairs.mjs`, and the `.gitattributes` stanza that
+pinned the pair file byte for byte. §4's statement that the corpus benchmark and its pairs are unchanged now reads as
+the state at G12 and no longer holds; the sentence is left as it was written. What replaces the benchmark is round
+G13's style measurement (`tools/style-check.mjs`, design `.swarm/designs/g13-style-measurement.md`), which measures
+an implementation against the corpus's own style rules. Everything else in this report — the removal of the
+instrument, the measurements it took with it and the gap it leaves — stands as written.
+
 ## 1 What changed
 
 | File | Change |

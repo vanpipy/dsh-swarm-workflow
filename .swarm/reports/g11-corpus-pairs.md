@@ -7,6 +7,15 @@
   - `.swarm/tools/corpus-pairs.mjs` — the generator/calibrator that produces it
   - this report
 
+- **Amended 2026-12-09 (round G13, ledger row `global-design r18`): the files this lane wrote are withdrawn.** The
+  pair file `.swarm/corpus-pairs.json` and its generator `.swarm/tools/corpus-pairs.mjs` are gone, with the harness
+  `tools/corpus-bench.mjs` and the gate `test/corpus-bench.test.mjs` that existed to feed them, and with the
+  `.gitattributes` stanza that pinned the pair file byte for byte. What this report records stays as it was written:
+  the ten candidates and their measured calibrations, the seven qualified and the three rejected with their reasons,
+  the byte-identity claim, the schema, the discrepancy of §5, and the file's size. The commands in §7 have nothing
+  left to run. What replaces the pair file is round G13's style measurement (`tools/style-check.mjs`, design
+  `.swarm/designs/g13-style-measurement.md`), which measures an implementation against the corpus's own style rules.
+
 ---
 
 ## 1 What was built

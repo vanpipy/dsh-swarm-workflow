@@ -11,6 +11,18 @@
   is withdrawn — `tools/health.mjs` was removed on the user's instruction, so the series measures the corpus's
   metrics itself and the HEAD row is checked against the series' own measurement. The amended clause is
   `.swarm/requirements/g11-the-corpus-is-a-benchmark.md` G11-7.
+- **Amended 2026-12-09 (round G13, ledger row `global-design r18`):** the benchmark this design specifies is withdrawn.
+  `tools/corpus-bench.mjs` is gone, and with it everything that existed only to feed it: the gate
+  `test/corpus-bench.test.mjs`, the pair file `.swarm/corpus-pairs.json`, its generator
+  `.swarm/tools/corpus-pairs.mjs`, and the `.gitattributes` stanza that pinned the pair file byte for byte. What the
+  design no longer carries: the pairs and their calibration (§4), the harness and its three rules (§5), the metric
+  set the harness reported (§6), the five red proofs (§7), the pilot on P1 (§11, §14 check 3), the landing list (§13)
+  and the ownership list (§12) — these are the record of a benchmark that was built and then withdrawn, not a plan
+  that stands. §8's series and every number the design measured stay as they were written; the series tool
+  `.swarm/tools/corpus-series.mjs` is not withdrawn. What replaces the benchmark is round G13's style measurement
+  (`.swarm/designs/g13-style-measurement.md`): the corpus's own style rules — section 15 of the five language files —
+  are measured against an implementation by `tools/style-check.mjs`, instead of the corpus being measured against
+  clauses.
 
 ---
 

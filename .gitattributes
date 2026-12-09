@@ -32,11 +32,3 @@ skills/swarm-engineering/languages/rust.md       -text
 # fresh clone. Marking it -text stores the bytes as they are and restores them
 # as they are.
 test/fixtures/task-graph-answers.golden.json      -text
-
-# The pair file is compared byte for byte by .swarm/tools/corpus-pairs.mjs --verify.
-#
-# The file is written with LF endings, so an autocrlf conversion on checkout
-# would rewrite its bytes and the verification would report "byte-identical: no"
-# on a fresh clone - the same hazard the golden has. Marking it -text stores
-# the bytes as they are and restores them as they are.
-.swarm/corpus-pairs.json                         -text

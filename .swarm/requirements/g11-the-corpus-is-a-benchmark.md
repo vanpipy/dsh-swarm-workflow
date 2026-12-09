@@ -9,6 +9,28 @@ the `skills/swarm-engineering/*`, not the plugin itself"*.
 `developer.md`, `tester.md`, `reviewer.md`, `swarm-engineering.md` — together with the declaration table
 `craft/craft-map.json`. **The pilot is one pair, end to end** (P1).
 
+**Amended 2026-12-09 (round G13, ledger row `global-design r18`): the harness is withdrawn.** The user's instruction of
+this date withdrew `tools/corpus-bench.mjs`, and with it everything that existed only to feed it: the gate
+`test/corpus-bench.test.mjs`, the pair file `.swarm/corpus-pairs.json`, its generator `.swarm/tools/corpus-pairs.mjs`,
+and the `.gitattributes` stanza that pinned the pair file byte for byte.
+
+- **Withdrawn:** G11-1 (the pairs), G11-2 (the harness runs the gates), G11-3 (the agent's workspace holds no oracle),
+  G11-4 (the requirement is derived from the failing clauses), G11-5 (the metrics are counts), G11-6 (the pilot: one
+  pair, three arms) and G11-8 (the gate can fail). Each names the harness, the pair file or their gate, and none of
+  them can be checked any more.
+- **Still standing:** G11-7 (the series — the tool `.swarm/tools/corpus-series.mjs` is not withdrawn, and its own G12
+  amendment stands) and G11-9 (the records tell the truth — the report and the ledger row `global-design r16` are
+  what they were).
+- **The frozen interfaces below** — the pair file `.swarm/corpus-pairs.json` and the harness CLI
+  `node tools/corpus-bench.mjs` — are withdrawn with the harness; their shapes are kept here as the record of the
+  interfaces that were.
+- **What replaces it:** round G13's style measurement — `tools/style-check.mjs` with its two modules, the gate
+  `test/style-check.test.mjs`, and the design `.swarm/designs/g13-style-measurement.md`. It measures an
+  implementation against the corpus's own style rules; it scores nothing and grades nothing.
+
+The clauses below are kept as they were written: a requirement that was true when it was made stays true, and the
+withdrawal is this amendment, not a rewrite.
+
 ## G11-1 The pairs are generated from the diffs and calibrated by execution
 
 `.swarm/corpus-pairs.json` names, per candidate, the base commit, the oracle commit, the subject files, the test set
