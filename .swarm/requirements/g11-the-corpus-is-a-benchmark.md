@@ -1,0 +1,189 @@
+# G11 — The corpus is a benchmark: SWE-CI's method applied to `skills/swarm-engineering/`
+
+The requirement set of record for round G11 (ledger row `global-design r16`). The round design is
+`.swarm/designs/g11-the-corpus-is-a-benchmark.md`; the source of the method is the SWE-CI comparison the user asked
+for (m10484) and the user's instruction of 2026-12-09 (m11083): *"the new things about the evaluating is to focus on
+the `skills/swarm-engineering/*`, not the plugin itself"*.
+
+**Scope, decided by the user:** every file under `skills/swarm-engineering/` — `shared.md`, the five language files,
+`developer.md`, `tester.md`, `reviewer.md`, `swarm-engineering.md` — together with the declaration table
+`craft/craft-map.json`. **The pilot is one pair, end to end** (P1).
+
+## G11-1 The pairs are generated from the diffs and calibrated by execution
+
+`.swarm/corpus-pairs.json` names, per candidate, the base commit, the oracle commit, the subject files, the test set
+(the oracle's test files), the overlay (the oracle's `craft/` tree, when the gate reads it) and the calibration. The
+file is **derived from the diffs**, not hand-written, and a pair **qualifies** only when it is calibrated by execution:
+at the oracle commit every clause of the test set passes, and at the base commit at least one clause of it fails. A
+pair that fails either test is recorded as **not a pair**, with the reason — never dropped.
+
+**check:** the file names every candidate commit, each with its measured calibration; the pairs whose calibration
+fails are listed with their reason; re-running the calibration from the file reproduces the same verdicts.
+
+**source:** `.swarm/designs/g11-the-corpus-is-a-benchmark.md` §4; the candidates and their measured diffs in §4's
+table.
+
+## G11-2 The harness runs the gates; the agent cannot
+
+`tools/corpus-bench.mjs` materializes a pair's base corpus in a throwaway workspace, overlays the oracle's test tree
+(and its `craft/` tree when the gate reads it), runs the test set, and reports counts. It **never calls a model** and
+never lets the agent run the gates: the agent receives a workspace and a requirement, and the harness is what measures.
+The harness prints that it ran the gates.
+
+**check:** `node tools/corpus-bench.mjs pairs|prep|judge|oracle|noop` behaves as the design's CLI table says; a run
+shows the harness running the test set; the agent's workspace holds no runner.
+
+**source:** `.swarm/designs/g11-the-corpus-is-a-benchmark.md` §5; MD:342-343, MD:400-403 (the paper's agents may not
+run the tests).
+
+## G11-3 The agent's workspace holds no oracle
+
+The workspace holds the base corpus as **files without `.git`**. The oracle's diff, the oracle's report
+(`.swarm/reports/craft-truth-g1.md`) and the oracle commit are not in it, and the harness **asserts** this before the
+run.
+
+**check:** the harness refuses to start a run whose workspace contains `.git`, the oracle's report, or a reference to
+the oracle commit; the refusal is proved by attempting it.
+
+**source:** `.swarm/designs/g11-the-corpus-is-a-benchmark.md` §5, rule 3.
+
+## G11-4 The requirement is derived from the failing clauses
+
+The pair file stores the **task**, not the answer. The harness runs the test set at the base, collects the failing
+clauses, and the requirement is written from those clauses. The human's own account of the oracle's work is the
+oracle's answer: it is read by the coordinator to check the oracle arm, and it never reaches the agent.
+
+**check:** the pair file contains no requirement text derived from the oracle's diff; the requirement handed to the
+agent names only the failing clauses and their locations; the coordinator can state which document was withheld.
+
+**amended 2026-12-09, after the pilot's first prep, by execution:** the clause list has two variants, and the round
+measures both. The **default** requirement carries, for each failing clause, the text the gate itself reported when the
+clause failed at the base ("the label -> the detail"), because the gate pins exact sentences: a requirement that named
+only the label and the location left the agent with no way to satisfy the clause, and the pair was unsolvable for every
+candidate (measured: the no-op and the oracle arms green on the oracle's clauses, but the agent arm could not reach
+`solved` without the wording). The **blind** requirement — the labels and the locations alone, exactly as this check
+reads — is written by `prep <pairId> --no-detail` and is the control that measures what the detail is worth. Both are
+derived from the failing clauses and their gate-reported details, never from the oracle's diff; the check above is
+therefore met by the blind variant, and the amended default adds the gate's own words to the same clause list. The
+round report carries the two arms' numbers side by side.
+
+**source:** `.swarm/designs/g11-the-corpus-is-a-benchmark.md` §5; MD:102, MD:106 (the requirement is the contract, the
+oracle is not shown to the implementer).
+
+## G11-5 The metrics are counts, and the report names what was not measured
+
+Every metric is a count over clauses: **solved**, **zero-regression**, **regressions**, **turns**, **topic coverage**,
+**delivery**. There is no score, no composite, no grade. The report names what was **not** measured: whether a rule is
+*true*, whether the prose is readable, and whether a lane does better because of it.
+
+**check:** the harness's output carries no score, grade or rating; the round report names the three unmeasured things;
+the word "EvoScore" does not appear as a metric.
+
+**source:** `.swarm/designs/g11-the-corpus-is-a-benchmark.md` §6 and §9; the G10 decision's refusals.
+
+## G11-6 The pilot: one pair, three arms
+
+The pilot runs **P1** (`593eee6`, the five language files, the new gate `test/craft-truth.test.mjs`) in three arms:
+the **agent**, the **oracle** (the human's corpus diff, applied) and the **no-op** (the base unchanged). The oracle
+must be green; the no-op must be red on the same clauses; the agent's result is counted and reported beside them.
+
+**check:** the pilot's three results are in the round report with the harness's own JSON; the oracle arm is green on
+the test set; the no-op arm is red on the clauses the oracle fixes.
+
+**source:** `.swarm/designs/g11-the-corpus-is-a-benchmark.md` §4 (P1) and §14, check 3.
+
+## G11-7 The series: the corpus's metrics at every commit that touched it
+
+`.swarm/tools/corpus-series.mjs` measures the corpus's metrics at every commit that touched
+`skills/swarm-engineering/` — bytes per file, rules per section, topics without an addressable rule, the examples, and
+the gates' clause counts where the gates exist — and writes `.swarm/reports/g11-corpus-series.md`. Every number is
+measured on the tree at that commit. The HEAD row must equal the instrument's numbers for the same day.
+
+**check:** the series covers every commit in the corpus's history; each row's numbers are reproducible from that
+commit; the HEAD row agrees with `node tools/health.mjs`.
+
+**source:** `.swarm/designs/g11-the-corpus-is-a-benchmark.md` §8; MD:9 (maintainability is visible over time).
+
+## G11-8 The gate can fail, and its failures are proved
+
+`test/corpus-bench.test.mjs` proves, each on a copy outside the repository: (1) the calibration refuses a pair whose
+oracle is not green or whose base is not red; (2) `solved` goes false when the requirement's clause is removed;
+(3) `zero-regression` goes true when a previously-passing clause is broken; (4) the harness's run shows the gates ran
+in the harness and the agent's workspace holds no runner; (5) the no-op arm fails and the oracle arm passes. Each
+proof must fail with exactly one check.
+
+**check:** five red proofs, each on a copy outside the repository, each quoted with its exact FAIL text.
+
+**source:** `.swarm/designs/g11-the-corpus-is-a-benchmark.md` §7.
+
+## G11-9 The records tell the truth, and the requirement of record is implemented, not amended
+
+`.swarm/reports/g11-round-report.md` carries `VERIFIED BY EXECUTION: N of M claims`, the pairs that qualified and the
+ones that did not, the pilot's three arms, the series' summary, and the statement that **the numbers carry no
+statistical power** (N is small — three crisp pairs at most). The ledger row `global-design r16` names the lanes, the
+files, the verdicts and the evidence. **The requirement of record (`.swarm/requirements/global-design.md`) is
+implemented, not amended**: this round measures the corpus those requirements describe; it changes no rule and no cap.
+
+**check:** the report carries the line and the count, and states the power limit; the ledger row exists; no requirement
+of record was edited.
+
+**source:** `.swarm/requirements/g10-measure-the-plugin.md` G10-7 and G10-9 (the house pattern this round follows).
+
+---
+
+## The frozen interfaces (both lanes code to these)
+
+**The pair file** `.swarm/corpus-pairs.json`:
+
+```json
+{
+  "version": 1,
+  "subject": "skills/swarm-engineering/** + craft/craft-map.json",
+  "pairs": [
+    {
+      "id": "P1",
+      "base": "<sha>",
+      "oracle": "<sha>",
+      "subjectFiles": ["skills/swarm-engineering/languages/python.md", "..."],
+      "testSet": { "files": ["test/craft-truth.test.mjs"] },
+      "overlay": [],
+      "calibration": {
+        "oracleGreen": true,
+        "baseRedClauses": ["..."],
+        "measuredAt": "2026-12-09"
+      },
+      "status": "qualified"
+    }
+  ],
+  "rejected": [ { "id": "P7", "reason": "the oracle is not green on its own test set" } ]
+}
+```
+
+**The harness CLI** `node tools/corpus-bench.mjs`:
+
+| Command | Contract |
+| --- | --- |
+| `pairs` | prints every pair and its calibration; exit 0 |
+| `prep <pairId>` | materializes the base corpus in a throwaway workspace, overlays the test tree, runs the test set at the base, writes the failing clauses and the derived requirement into the workspace, prints the workspace path and the requirement; exit 0 |
+| `prep <pairId> --no-detail` | the same, with the requirement's clause list carrying the labels alone: the blind arm's requirement, added 2026-12-09 so the round can measure what the default requirement's detail is worth |
+| `judge <pairId> --workspace <path>` | runs the test set on the agent's workspace; prints one JSON object `{pair, arm, basePass, baseFail, finalPass, solved, regressed, turns, workspace}` |
+| `oracle <pairId>` | applies the oracle's subject diff to a fresh workspace and measures it; prints the same JSON with `arm: "oracle"` |
+| `noop <pairId>` | measures the base unchanged; prints the same JSON with `arm: "noop"` |
+
+**The series' columns** (`.swarm/reports/g11-corpus-series.md`): commit · date · subject · corpus bytes · rules per
+file · topics without an addressable rule · examples · gate clauses at that commit · what the commit did.
+
+## The lanes
+
+| Lane | Owns | Task |
+| --- | --- | --- |
+| corpus-writer | `.swarm/corpus-pairs.json` | G11-1 — the pairs, generated and calibrated |
+| path-fixer | `tools/corpus-bench.mjs`, `test/corpus-bench.test.mjs` | G11-2, G11-3, G11-5, G11-8 — the harness and its gate |
+| edge-maker | `.swarm/tools/corpus-series.mjs`, `.swarm/reports/g11-corpus-series.md` | G11-7 — the series |
+| the coordinator | `test/run.mjs`, this requirement set, `.swarm/ledger.md`, `.swarm/reports/g11-round-report.md` | G11-4, G11-6, G11-9 — the requirement, the pilot, the records |
+
+## What this round cannot prove
+
+That the corpus is **good**. The benchmark measures structure and regression; the truth of a rule is a lane's
+re-verification, and the effect of the corpus on a lane's output waits on the deferred `tools/policy-ab.mjs` decision.
+With three pairs the numbers carry **no statistical power**: this round demonstrates a method, and it says so.

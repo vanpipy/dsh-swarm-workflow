@@ -456,6 +456,7 @@ README.md                     this file: what the bundle does, how it is install
 test/                         the suite that travels with the bundle
 tools/task-graph/             the task-graph derivation the `swarm_graph` tool runs: `derive.mjs` reads the artefacts, `ops.mjs` answers the five questions, `index.mjs` is the entry point, `cli.mjs` and `build.mjs` are the command line
 tools/health.mjs              the instrument the bundle uses on itself: it counts the shipped modules, the craft corpus and the craft rules, and it names what it did not measure
+tools/corpus-bench.mjs         the corpus benchmark's harness: it materialises a corpus pair, writes the requirement the failing clauses ask for, runs the gates outside the agent's turn and reports counts — no score, no grade
 GRAPH-CAPABILITY.md           the task graph written down: every node and edge type, the rule behind each edge, the five questions, the id conventions, and what is a cache
 ```
 
@@ -467,7 +468,7 @@ npm test
 
 The runner starts every suite in its own process and exits non-zero when one
 fails, and its last line names how many suites ran and how many checks they
-made (`ALL SUITES PASSED (17 suites, N checks)`). The suites under `test/` cover
+made (`ALL SUITES PASSED (18 suites, N checks)`). The suites under `test/` cover
 the prompt composition and gating (`render-prompt.test.mjs`), the primitives
 against stub host services (`swarm-tools.test.mjs`), the derived task graph and
 its own tool (`swarm-graph.test.mjs`), the parsing and
@@ -504,7 +505,13 @@ frozen corpus fixture is built in a throwaway workspace, the five answers are
 compared in full against a golden file — the whole JSON, not a field — and
 exactly two things are normalised before the comparison: the volatile
 timestamps and the absolute workspace root, which differs on every run
-(`task-graph-ops.test.mjs`). The method
+(`task-graph-ops.test.mjs`). And the corpus benchmark's harness is held still
+itself: that it materialises a base corpus pair and writes the requirement the
+failing clauses ask for, that it refuses a pair whose oracle is not green or
+whose base is not red, that a clause which passed at the base and broke is
+reported as a regression, that the agent's workspace holds no oracle and no
+runner, that the no-op arm fails and the oracle arm passes, and that the harness
+reports counts and no score (`corpus-bench.test.mjs`). The method
 suite also reads the craft files
 themselves: it asserts that each of the nine still carries the sections its
 design names — the three checks and the twelve shared pieces in the shared
