@@ -15,8 +15,7 @@
   },
   "files": ["index.js", "client.js", "cordis.patch.yml", "locale/*.json", "icon.svg", "prompt-overlay.md", "swarm-prompt.md", "skills/", "craft/", "test/", "tools/", "GRAPH-CAPABILITY.md"],
   "scripts": {
-    "test": "node test/run.mjs",
-    "health": "node tools/health.mjs"
+    "test": "node test/run.mjs"
   },
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },

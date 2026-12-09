@@ -9,10 +9,11 @@
  *   3. no module's longest function exceeds its recorded span.
  *
  * The gate reads two things: the tree, and the recorded spans in
- * `test/fixtures/health-baseline.json`. It never runs the instrument and never
- * imports it — the instrument is the instrument, the gate is the gate, so a bug
- * in the printer cannot make this gate green. The counts below are measured here,
- * from the same rules the instrument states in its own METHODS header.
+ * `test/fixtures/health-baseline.json`. It measures the tree itself and imports
+ * nothing under `tools/`, so a bug in a printer cannot make this gate green.
+ * The instrument that used to print these numbers (`tools/health.mjs`) was
+ * removed on 2026-12-09; the counts below are measured here, from the rules
+ * this file states.
  *
  * A data fixture under `test/fixtures/` is not a reference: the baseline records
  * every shipped module's path by construction, so a fixture that names a module
@@ -35,11 +36,16 @@ import { fileURLToPath } from 'node:url'
 /** the repository root: the parent of the directory this file lives in */
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
-/** the recorded spans: the fixture the gate reads instead of running the instrument */
+/** the recorded spans: the fixture the gate compares the tree against */
 const BASELINE_PATH = 'test/fixtures/health-baseline.json'
 
-/** the instrument: named here so the reference is visible; never imported, never run */
-const INSTRUMENT_PATH = 'tools/health.mjs'
+/**
+ * The gate's own rule: it measures the tree itself and imports nothing under
+ * `tools/`. The instrument that used to print these numbers
+ * (`tools/health.mjs`) was removed on 2026-12-09; the rule stays, and the
+ * numbers the instrument produced are recorded in the baseline.
+ */
+const TOOL_DIR = 'tools/'
 
 const checks = []
 let failures = 0
@@ -275,18 +281,20 @@ check(
 )
 
 check(
-  'the baseline names the instrument and the method it measured with',
-  typeof baseline?.instrument === 'string' &&
-    baseline.instrument === INSTRUMENT_PATH &&
-    typeof baseline?.method === 'object' &&
-    baseline.method !== null,
-  'the baseline does not name the instrument and its method',
+  'the baseline names the method its spans were measured with',
+  typeof baseline?.method === 'object' &&
+    baseline.method !== null &&
+    typeof baseline.method.source === 'string' &&
+    baseline.method.source.trim() !== '',
+  'the baseline does not name the method its spans were measured with',
 )
 
+const METHOD_RULES = ['shippedSet', 'lineCount', 'functionSpan', 'reference']
 check(
-  'the instrument the baseline names is in the tree',
-  existsSync(join(ROOT, INSTRUMENT_PATH)),
-  `${INSTRUMENT_PATH} is missing`,
+  'the baseline records the rules the gate applies',
+  Array.isArray(baseline?.method?.appliesToTheGate) &&
+    METHOD_RULES.every((rule) => baseline.method.appliesToTheGate.includes(rule)),
+  `the baseline does not name every rule the gate applies: ${METHOD_RULES.join(', ')}`,
 )
 
 check(
@@ -302,13 +310,14 @@ check(
 )
 
 const gateSource = readFileSync(fileURLToPath(import.meta.url), 'utf8')
-const importsInstrument =
-  /(?:^|[\s;])(?:import|export)\b[^;'"\n]*['"][^'"]*health\.mjs['"]/.test(gateSource) ||
-  /import\s*\(\s*['"][^'"]*health\.mjs['"]/.test(gateSource)
+const importedSpecifiers = [...gateSource.matchAll(/(?:from|import)\s*['"]([^'"]+)['"]/g)].map(
+  (match) => match[1],
+)
+const importedTools = importedSpecifiers.filter((specifier) => specifier.startsWith(TOOL_DIR))
 check(
-  'the gate does not import the instrument it measures against',
-  !importsInstrument,
-  'the gate imports the instrument; the gate must measure the tree itself',
+  'the gate measures the tree itself and imports no tool',
+  importedTools.length === 0,
+  `the gate imports ${importedTools.join(', ')}; the gate must measure the tree itself`,
 )
 
 // --- the report -------------------------------------------------------------------

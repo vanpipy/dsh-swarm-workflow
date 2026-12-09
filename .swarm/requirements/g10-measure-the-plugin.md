@@ -5,6 +5,14 @@ round design is `.swarm/designs/g10-measure-the-plugin.md`; the source of the ta
 is the SWE-CI comparison the user asked for (m10484), and the design of record's
 round G4 (`plugin-global-design.md:462-472`) is what G10 implements and extends.
 
+**Amended 2026-12-09 (round G12, ledger row `global-design r17`): the instrument's clauses are withdrawn.** The
+user directed that `tools/health.mjs` be removed and it is removed. The clauses that named that file — G10-1, G10-2
+and the parts of G10-5 and G10-6 that measured through it — are kept here as the record of what was withdrawn, and
+are not re-opened. What stands is the gate's: `test/module-coverage.test.mjs` still holds three clauses — every
+shipped module is named by a test, no module exceeds its recorded line span, no module's longest function exceeds its
+recorded span — it measures the tree itself, it imports nothing under `tools/`, and the baseline fixture stays, minus
+its `instrument` field, naming the gate's own header as the method.
+
 ## G10-1 The plugin can print its own counts
 
 `tools/health.mjs` runs on the repository, writes nothing, and prints nine sections:

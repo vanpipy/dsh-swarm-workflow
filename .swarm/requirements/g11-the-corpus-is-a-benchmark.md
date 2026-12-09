@@ -97,10 +97,16 @@ the test set; the no-op arm is red on the clauses the oracle fixes.
 `.swarm/tools/corpus-series.mjs` measures the corpus's metrics at every commit that touched
 `skills/swarm-engineering/` — bytes per file, rules per section, topics without an addressable rule, the examples, and
 the gates' clause counts where the gates exist — and writes `.swarm/reports/g11-corpus-series.md`. Every number is
-measured on the tree at that commit. The HEAD row must equal the instrument's numbers for the same day.
+measured on the tree at that commit. The HEAD row must equal the series' own re-measurement of that commit.
 
 **check:** the series covers every commit in the corpus's history; each row's numbers are reproducible from that
-commit; the HEAD row agrees with `node tools/health.mjs`.
+commit; the HEAD row reproduces itself.
+
+**Amended 2026-12-09 (round G12, ledger row `global-design r17`):** the cross-check against `node tools/health.mjs` is
+withdrawn — the instrument was removed on the user's instruction. The series measures these numbers itself, so the
+check that stands is that the series reproduces its own rows; the tool no longer runs any other instrument
+(`.swarm/tools/corpus-series.mjs` lost `runInstrument()` and its `summariseWorkingTree()` helper, and its report
+section "The HEAD row and the instrument" now reads "The HEAD row").
 
 **source:** `.swarm/designs/g11-the-corpus-is-a-benchmark.md` §8; MD:9 (maintainability is visible over time).
 

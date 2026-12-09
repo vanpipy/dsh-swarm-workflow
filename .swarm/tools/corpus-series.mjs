@@ -28,7 +28,6 @@ const REPORT_PATH = path.join(ROOT, '.swarm', 'reports', 'g11-corpus-series.md')
 const CORPUS_DIR = 'skills/swarm-engineering'
 const SHARED_FILE = `${CORPUS_DIR}/shared.md`
 const MAP_FILE = 'craft/craft-map.json'
-const INSTRUMENT = 'tools/health.mjs'
 
 /** The gates that hold the corpus, in the order the report lists them. */
 const GATE_FILES = [
@@ -87,7 +86,7 @@ function capture(command, args, outFile, options = {}) {
 }
 
 /**
- * The file's text with CRLF normalised, as the instrument reads it.
+ * The file's text with CRLF normalised, as this series reads it.
  * @param {string} file the absolute path.
  * @returns {string} the text.
  */
@@ -146,7 +145,7 @@ function parseSections(text) {
 /**
  * The worked examples a craft file carries: a meta line and the fenced block
  * below it. The character count is the block as the file carries it, the same
- * way the instrument counts it.
+ * way this series counts it.
  * @param {string} text the file's text.
  * @returns {{meta: string, tag: string, code: string[], chars: number}[]} the examples.
  */
@@ -506,56 +505,6 @@ function buildRows() {
   return rows
 }
 
-/**
- * The instrument's own numbers for the tree as it is, parsed from the output
- * it prints.
- * @returns {object|null} the instrument's numbers, or null when it did not run.
- */
-function runInstrument() {
-  const absolute = path.join(ROOT, INSTRUMENT)
-  if (!fs.existsSync(absolute)) return null
-  const outFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'corpus-series-')), 'instrument.txt')
-  const run = capture(process.execPath, [absolute], outFile, { cwd: ROOT })
-  const output = fs.existsSync(outFile) ? fs.readFileSync(outFile, 'utf8') : ''
-  fs.rmSync(path.dirname(outFile), { recursive: true, force: true })
-  if (run.exitCode !== 0) return null
-  const corpus = {}
-  const corpusLine = /^\s*(\w+)\s+(\d+)\s+(\d+)\/(\d+)\s+(\d+)\/(\d+)\s+(\d+)c\s+(\d+)l/gm
-  for (const match of output.matchAll(corpusLine)) {
-    corpus[match[1]] = {
-      bytes: Number(match[2]),
-      examples: Number(match[3]),
-      exampleChars: Number(match[5]),
-      longestExampleChars: Number(match[7]),
-      longestExampleLines: Number(match[8]),
-    }
-  }
-  const total = /corpus total:\s*(\d+)\s*bytes/i.exec(output)
-  const sections = {}
-  const thinnest = {}
-  let current = null
-  for (const line of output.split('\n')) {
-    const file = /^\s*(\w+)\s+sections:\s+(\d+)\s+\((\d+)\s+rule sections\),\s+bullets:\s+(\d+)/.exec(line)
-    if (file) {
-      current = file[1]
-      sections[current] = { sections: Number(file[2]), ruleSections: Number(file[3]), bullets: Number(file[4]) }
-      continue
-    }
-    const thin = /^\s*thinnest:\s*§(\d+)\s+(.+?)\s+—\s+(\d+)\s+bullets/.exec(line)
-    if (thin && current && !thinnest[current]) {
-      thinnest[current] = { number: Number(thin[1]), title: thin[2], rules: Number(thin[3]) }
-    }
-  }
-  const topics = /CRAFT TOPICS WITHOUT AN ADDRESSABLE RULE:\s*(\d+)\s+of\s+(\d+)/i.exec(output)
-  return {
-    corpus,
-    corpusTotal: total ? Number(total[1]) : null,
-    sections,
-    thinnest,
-    topics: topics ? { without: Number(topics[1]), total: Number(topics[2]) } : null,
-  }
-}
-
 // --------------------------------------------------------------- the report
 
 /**
@@ -677,10 +626,8 @@ function rowsAsJson(rows) {
 /**
  * Write the report.
  * @param {object[]} rows the rows.
- * @param {object} instrument the instrument's numbers, or null.
- * @param {object} working the measurement of the working tree, or null.
  */
-function writeReport(rows, instrument, working) {
+function writeReport(rows) {
   const measuredOn = new Date().toISOString().slice(0, 10)
   const lines = []
   lines.push('# G11 — the series: the craft corpus’s metrics at every commit that touched it')
@@ -700,8 +647,8 @@ function writeReport(rows, instrument, working) {
   lines.push('| date | the commit’s author date, short format |')
   lines.push('| subject | the commit’s subject line |')
   lines.push('| corpus bytes | the bytes on disk of every file under `skills/swarm-engineering/` at that commit, and the five language files’ subtotal — the number the corpus cap governs |')
-  lines.push('| rules per file | the rule bullets in each corpus file (a `* ` at the start of a line, outside fenced blocks), the count `tools/health.mjs` prints as *bullets*. `swarm-engineering.md` states its rules as labelled paragraphs rather than bullets; the per-file detail counts both |')
-  lines.push('| topics without an addressable rule | the delivery-table topics of `craft/craft-map.json` plus the numbered sections of `shared.md` that do not resolve to a section carrying a rule — the instrument’s §8 count. Where no map exists at that commit the delivery topics cannot be measured, and the cell says so |')
+  lines.push('| rules per file | the rule bullets in each corpus file (a `* ` at the start of a line, outside fenced blocks), the count counted the way this series counts them. `swarm-engineering.md` states its rules as labelled paragraphs rather than bullets; the per-file detail counts both |')
+  lines.push('| topics without an addressable rule | the delivery-table topics of `craft/craft-map.json` plus the numbered sections of `shared.md` that do not resolve to a section carrying a rule — the count this series makes. Where no map exists at that commit the delivery topics cannot be measured, and the cell says so |')
   lines.push('| examples | the worked examples each corpus file carries (`<!-- example: … -->` meta lines), per file and in total |')
   lines.push('| gate clauses at that commit | the clauses the corpus gates run at that commit, measured by running each gate in that commit’s throwaway tree |')
   lines.push('| what the commit did | the commit’s subject and the measured delta against the previous commit |')
@@ -741,71 +688,13 @@ function writeReport(rows, instrument, working) {
   lines.push('lane’s work improved; what it carries is the size of the corpus and the strength of the gates at each point')
   lines.push('in the corpus’s history, so a later reader can see what changed, and when.')
   lines.push('')
-  lines.push('## The HEAD row and the instrument')
+  lines.push('## The HEAD row')
   lines.push('')
-  if (instrument && working) {
-    lines.push('The requirement: the HEAD row must equal the instrument’s numbers for the same day — the series and')
-    lines.push('the instrument are two measurements of one tree and must agree. The instrument prints the five language')
-    lines.push('files; the corpus’s other files — the shared craft, the three role methods and the skill’s own file —')
-    lines.push('are not among them, so the rows below cover what the instrument measures.')
-    lines.push('')
-    const head = rows[rows.length - 1]
-    const headFiles = Object.fromEntries(head.files.map((file) => [path.basename(file.path, '.md'), file]))
-    lines.push(`| Measurement | The series’ HEAD row (\`${head.commit}\`) | \`node tools/health.mjs\` | Agree |`)
-    lines.push('| --- | --- | --- | --- |')
-    const names = Object.keys(instrument.corpus ?? {})
-    for (const name of names) {
-      const theirs = instrument.corpus[name]
-      const mine = headFiles[name]
-      lines.push(
-        `| bytes — ${name} | ${mine ? mine.bytes : 'not measured'} | ${theirs.bytes} | ${mine && mine.bytes === theirs.bytes ? 'yes' : 'NO'} |`,
-      )
-    }
-    lines.push(
-      `| corpus total (the five language files) | ${head.languageBytes} | ${instrument.corpusTotal ?? 'not printed'} | ${instrument.corpusTotal === head.languageBytes ? 'yes' : 'NO'} |`,
-    )
-    for (const name of names) {
-      const theirs = instrument.sections?.[name]
-      const mine = headFiles[name]
-      lines.push(
-        `| rule bullets — ${name} | ${mine ? mine.bullets : 'not measured'} | ${theirs ? theirs.bullets : 'not printed'} | ${theirs && theirs.bullets === mine?.bullets ? 'yes' : 'NO'} |`,
-      )
-      const theirThin = instrument.thinnest?.[name]
-      const myThin = mine?.thinnest
-      lines.push(
-        `| the thinnest rule section — ${name} | ${myThin ? `§${myThin.number} ${myThin.title} (${myThin.rules} rules)` : 'not measured'} | ${theirThin ? `§${theirThin.number} ${theirThin.title} (${theirThin.rules} rules)` : 'not printed'} | ${theirThin && myThin && theirThin.number === myThin.number && theirThin.rules === myThin.rules ? 'yes' : 'NO'} |`,
-      )
-    }
-    for (const name of names) {
-      const theirs = instrument.corpus[name]
-      const mine = headFiles[name]
-      lines.push(
-        `| examples — ${name} | ${mine ? mine.examples : 'not measured'} | ${theirs.examples} | ${mine && mine.examples === theirs.examples ? 'yes' : 'NO'} |`,
-      )
-      lines.push(
-        `| example chars — ${name} | ${mine ? mine.exampleChars : 'not measured'} | ${theirs.exampleChars} | ${mine && mine.exampleChars === theirs.exampleChars ? 'yes' : 'NO'} |`,
-      )
-      lines.push(
-        `| longest example (chars) — ${name} | ${mine ? mine.longestExampleChars : 'not measured'} | ${theirs.longestExampleChars} | ${mine && mine.longestExampleChars === theirs.longestExampleChars ? 'yes' : 'NO'} |`,
-      )
-    }
-    const instrumentExamples = Object.values(instrument.corpus ?? {}).reduce((n, file) => n + file.examples, 0)
-    lines.push(
-      `| examples (total) | ${head.examples.total} | ${instrumentExamples} | ${instrumentExamples === head.examples.total ? 'yes' : 'NO'} |`,
-    )
-    lines.push(
-      `| topics without an addressable rule | ${head.topics.without.length} of ${head.topics.total} | ${instrument.topics ? `${instrument.topics.without} of ${instrument.topics.total}` : 'not printed'} | ${instrument.topics && instrument.topics.without === head.topics.without.length && instrument.topics.total === head.topics.total ? 'yes' : 'NO'} |`,
-    )
-    lines.push('')
-    const same = head.corpusBytes === working.corpusBytes && head.languageBytes === working.languageBytes
-    lines.push(
-      `The instrument measures the tree as it is; the HEAD row measures the commit. The working tree and the commit ${same ? 'agree on the corpus bytes, so the two columns above are one tree measured twice' : 'differ: the working tree carries changes the commit does not'}.`,
-    )
-    lines.push('')
-  } else {
-    lines.push('The instrument did not run, so no cross-check was made.')
-    lines.push('')
-  }
+  lines.push('The HEAD row is the corpus at the last commit, measured in that commit\u2019s own throwaway tree. The')
+  lines.push('cross-check that compared it with the instrument\u2019s numbers for the same day is gone: the instrument')
+  lines.push('(`tools/health.mjs`) was removed on 2026-12-09, on the user\u2019s instruction. The series now stands on')
+  lines.push('its own measurement, and the per-file detail below is that measurement.')
+  lines.push('')
   lines.push('## The gates, commit by commit')
   lines.push('')
   lines.push('Each gate is run in the commit’s throwaway tree. The clause count is the gate’s own count when it prints one')
@@ -835,8 +724,8 @@ function writeReport(rows, instrument, working) {
   lines.push('')
   lines.push('## The sections of each file, commit by commit')
   lines.push('')
-  lines.push('The rules per section, the way the instrument reports them: how many sections a file carries, how many of')
-  lines.push('them carry a rule, and the thinnest of them. The preamble is excluded, as the instrument excludes it.')
+  lines.push('The rules per section, the way this series reports them: how many sections a file carries, how many of')
+  lines.push('them carry a rule, and the thinnest of them. The preamble is excluded, as this series excludes it.')
   lines.push('')
   lines.push('| commit | file | sections | rule sections | the thinnest rule section | its rules |')
   lines.push('| --- | --- | --- | --- | --- | --- |')
@@ -876,40 +765,7 @@ function writeReport(rows, instrument, working) {
  */
 function collect() {
   const rows = buildRows()
-  const instrument = runInstrument()
-  const working = instrument ? summariseWorkingTree() : null
-  return { rows, instrument, working }
-}
-
-/**
- * The working tree measured the way a commit is measured.
- * @returns {object|null} the measurement.
- */
-function summariseWorkingTree() {
-  const measured = measureTree(ROOT)
-  const filesByName = {}
-  const bulletsByName = {}
-  const examplesByName = {}
-  for (const file of measured.files) {
-    const name = path.basename(file.path, '.md')
-    filesByName[name] = file.bytes
-    bulletsByName[name] = file.bullets
-    examplesByName[name] = { count: file.examples, chars: file.exampleChars, longest: file.longestExampleChars }
-  }
-  return {
-    filesByName,
-    bulletsByName,
-    examplesByName,
-    files: Object.fromEntries(measured.files.map((file) => [shortName(file.path), file.bytes])),
-    bulletsByFile: bulletsByFile(measured.files),
-    corpusBytes: measured.corpusBytes,
-    languageBytes: measured.languageBytes,
-    topics: measured.topics,
-    examples: {
-      total: measured.files.reduce((n, file) => n + file.examples, 0),
-      byFile: Object.fromEntries(measured.files.map((file) => [shortName(file.path), file.examples])),
-    },
-  }
+  return { rows }
 }
 
 /**
@@ -1012,8 +868,8 @@ if (mode === '--verify') {
   console.error('usage: node .swarm/tools/corpus-series.mjs [--verify|--json]')
   process.exit(2)
 } else {
-  const { rows, instrument, working } = collect()
-  writeReport(rows, instrument, working)
+  const { rows } = collect()
+  writeReport(rows)
   console.log(renderTable(rows))
   console.log('')
   console.log(`the report: ${path.relative(ROOT, REPORT_PATH)}`)

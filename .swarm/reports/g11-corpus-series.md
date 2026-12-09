@@ -15,8 +15,8 @@ to re-measure every commit and check that each recorded row still reproduces.
 | date | the commit’s author date, short format |
 | subject | the commit’s subject line |
 | corpus bytes | the bytes on disk of every file under `skills/swarm-engineering/` at that commit, and the five language files’ subtotal — the number the corpus cap governs |
-| rules per file | the rule bullets in each corpus file (a `* ` at the start of a line, outside fenced blocks), the count `tools/health.mjs` prints as *bullets*. `swarm-engineering.md` states its rules as labelled paragraphs rather than bullets; the per-file detail counts both |
-| topics without an addressable rule | the delivery-table topics of `craft/craft-map.json` plus the numbered sections of `shared.md` that do not resolve to a section carrying a rule — the instrument’s §8 count. Where no map exists at that commit the delivery topics cannot be measured, and the cell says so |
+| rules per file | the rule bullets in each corpus file (a `* ` at the start of a line, outside fenced blocks), the count counted the way this series counts them. `swarm-engineering.md` states its rules as labelled paragraphs rather than bullets; the per-file detail counts both |
+| topics without an addressable rule | the delivery-table topics of `craft/craft-map.json` plus the numbered sections of `shared.md` that do not resolve to a section carrying a rule — the count this series makes. Where no map exists at that commit the delivery topics cannot be measured, and the cell says so |
 | examples | the worked examples each corpus file carries (`<!-- example: … -->` meta lines), per file and in total |
 | gate clauses at that commit | the clauses the corpus gates run at that commit, measured by running each gate in that commit’s throwaway tree |
 | what the commit did | the commit’s subject and the measured delta against the previous commit |
@@ -52,50 +52,12 @@ Ten rows are a record, not a trend. The series carries no correlation, no signif
 lane’s work improved; what it carries is the size of the corpus and the strength of the gates at each point
 in the corpus’s history, so a later reader can see what changed, and when.
 
-## The HEAD row and the instrument
+## The HEAD row
 
-The requirement: the HEAD row must equal the instrument’s numbers for the same day — the series and
-the instrument are two measurements of one tree and must agree. The instrument prints the five language
-files; the corpus’s other files — the shared craft, the three role methods and the skill’s own file —
-are not among them, so the rows below cover what the instrument measures.
-
-| Measurement | The series’ HEAD row (`2ab31d6`) | `node tools/health.mjs` | Agree |
-| --- | --- | --- | --- |
-| bytes — python | 12964 | 12964 | yes |
-| bytes — java | 13730 | 13730 | yes |
-| bytes — go | 15407 | 15407 | yes |
-| bytes — typescript | 14178 | 14178 | yes |
-| bytes — rust | 14422 | 14422 | yes |
-| corpus total (the five language files) | 70701 | 70701 | yes |
-| rule bullets — python | 99 | 99 | yes |
-| the thinnest rule section — python | §9 The shell and the outside world (3 rules) | §9 The shell and the outside world (3 rules) | yes |
-| rule bullets — java | 123 | 123 | yes |
-| the thinnest rule section — java | §1 The surface: layout, packaging, the version floor (5 rules) | §1 The surface: layout, packaging, the version floor (5 rules) | yes |
-| rule bullets — go | 150 | 150 | yes |
-| the thinnest rule section — go | §1 The surface: layout, packaging, the version floor (5 rules) | §1 The surface: layout, packaging, the version floor (5 rules) | yes |
-| rule bullets — typescript | 131 | 131 | yes |
-| the thinnest rule section — typescript | §8 Files and paths (5 rules) | §8 Files and paths (5 rules) | yes |
-| rule bullets — rust | 115 | 115 | yes |
-| the thinnest rule section — rust | §6 Errors and the Result type (4 rules) | §6 Errors and the Result type (4 rules) | yes |
-| examples — python | 6 | 6 | yes |
-| example chars — python | 1879 | 1879 | yes |
-| longest example (chars) — python | 402 | 402 | yes |
-| examples — java | 6 | 6 | yes |
-| example chars — java | 1897 | 1897 | yes |
-| longest example (chars) — java | 379 | 379 | yes |
-| examples — go | 6 | 6 | yes |
-| example chars — go | 1927 | 1927 | yes |
-| longest example (chars) — go | 417 | 417 | yes |
-| examples — typescript | 6 | 6 | yes |
-| example chars — typescript | 2026 | 2026 | yes |
-| longest example (chars) — typescript | 413 | 413 | yes |
-| examples — rust | 6 | 6 | yes |
-| example chars — rust | 1904 | 1904 | yes |
-| longest example (chars) — rust | 462 | 462 | yes |
-| examples (total) | 30 | 30 | yes |
-| topics without an addressable rule | 0 of 24 | 0 of 24 | yes |
-
-The instrument measures the tree as it is; the HEAD row measures the commit. The working tree and the commit agree on the corpus bytes, so the two columns above are one tree measured twice.
+The HEAD row is the corpus at the last commit, measured in that commit’s own throwaway tree. The
+cross-check that compared it with the instrument’s numbers for the same day is gone: the instrument
+(`tools/health.mjs`) was removed on 2026-12-09, on the user’s instruction. The series now stands on
+its own measurement, and the per-file detail below is that measurement.
 
 ## The gates, commit by commit
 
@@ -243,8 +205,8 @@ Each gate is run in the commit’s throwaway tree. The clause count is the gate�
 
 ## The sections of each file, commit by commit
 
-The rules per section, the way the instrument reports them: how many sections a file carries, how many of
-them carry a rule, and the thinnest of them. The preamble is excluded, as the instrument excludes it.
+The rules per section, the way this series reports them: how many sections a file carries, how many of
+them carry a rule, and the thinnest of them. The preamble is excluded, as this series excludes it.
 
 | commit | file | sections | rule sections | the thinnest rule section | its rules |
 | --- | --- | --- | --- | --- | --- |

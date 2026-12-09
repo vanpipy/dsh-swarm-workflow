@@ -111,12 +111,24 @@ while the table carries all five languages.
 
 ## T7 — The plugin reports its own health in counts, and names what it did not measure
 
+**Amended 2026-12-09 (round G12, ledger row `global-design r17`): the instrument is withdrawn; the gate stands.**
+The user directed that `tools/health.mjs` be removed, and it is removed. The requirement below is kept as the record
+of what was withdrawn, and its substance now lives in the gate: `test/module-coverage.test.mjs` measures the tree
+itself, reports counts, and states the method of every number in its own header — so the clause "does not invent a
+score, and does not claim health improved unless the evidence moved" holds for the gate's output. No longer measured
+anywhere: the corpus bytes and their advisory cap, the dependency edges, the shipped JavaScript line total, the rules
+and sections per craft file, and the craft topics with no addressable rule. The corpus cap was advisory in G10
+(ledger r13 records the corpus going 191 bytes over it), so no gate enforced it and nothing regressed by its loss.
+
 requirement: The health instrument reports what it measured and marks the rest unknown. It does not invent a
 score, and it does not claim health improved unless the evidence moved.
 
 check: The instrument's output carries counts (module lines, longest function spans, dependency edges, shipped
 modules without a test reference, craft topics with no addressable rule, known-wrong rules still shipped) and
-an explicit "not measured" line; no number in it is a composite score.
+an explicit "not measured" line; no number in it is a composite score. **Withdrawn with the instrument.** The check
+that stands is `test/module-coverage.test.mjs`'s three clauses — every shipped module is named by a test, no module
+exceeds its recorded line span, no module's longest function exceeds its recorded span — and the gate states the
+method of each number in its own header.
 
 source: `prompt-overlay.md:334-346` (§7.3 — distinguish observed, measured, inferred and unknown; report
 unavailable metrics as unknown; do not invent scores) and `:369-377` (§7.6 — do not claim improvement without

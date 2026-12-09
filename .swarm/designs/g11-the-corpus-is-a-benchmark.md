@@ -7,6 +7,10 @@
 - **Relation to G10:** G10 measured the **plugin**. It stays as it is. This round takes the **evaluation method** from
   the SWE-CI comparison and points it at the **craft corpus** — the files a lane reads.
 - **Ledger row:** to be written on acceptance (`global-design r16`).
+- **Amended 2026-12-09 (round G12, ledger row `global-design r17`):** the instrument cross-check this design asked for
+  is withdrawn — `tools/health.mjs` was removed on the user's instruction, so the series measures the corpus's
+  metrics itself and the HEAD row is checked against the series' own measurement. The amended clause is
+  `.swarm/requirements/g11-the-corpus-is-a-benchmark.md` G11-7.
 
 ---
 

@@ -9,6 +9,15 @@ Decision of record: `.swarm/decisions/2026-12-08-the-global-design-of-the-plugin
 Instrument: the plugin's own Code Health and Change Risk policy, `prompt-overlay.md` §7.0 and
 `skills/swarm-engineering/swarm-engineering.md` §2.7.
 
+**Amended 2026-12-09 (round G12, ledger row `global-design r17`): the health instrument is withdrawn.** The user
+directed that `tools/health.mjs` be removed, and it is removed. The checks stay — they live in the gate
+`test/module-coverage.test.mjs`, which measures the tree itself — and so do the recorded baselines in
+`test/fixtures/health-baseline.json`. What goes with the instrument: the corpus byte count and its advisory cap of
+72 403, the dependency-edge list, the shipped JavaScript line total, the rules and sections per craft file, and the
+craft topics with no addressable rule. The corpus cap was advisory in G10 (ledger r13 records the corpus going 191
+bytes over it), so no gate ever enforced it and nothing regressed by its loss. Every mention of the instrument below
+is history from this date, except where a dated amendment says otherwise.
+
 ---
 
 ## 0. Why this document exists
@@ -364,9 +373,15 @@ and after. That is the same proof the graph's own design uses, and it is the onl
 | `task-graph-build` | the cache writer writes an unlabelled cache |
 | `craft-examples` | a declared example is missing from its file or its section; an example block is undeclared; an example carries an unknown language tag, a placeholder, an unbalanced delimiter, or a rule id that resolves to no rule |
 
-The health instrument (`tools/health.mjs`) is the report behind those checks: it prints module lines, longest
+The health instrument (`tools/health.mjs`) was the report behind those checks: it printed module lines, longest
 function spans, dependency edges, shipped modules without a test reference, craft topics without an addressable
-rule, known-wrong rules still shipped, and a "not measured" line. **Counts, not scores** (§7.3).
+rule, known-wrong rules still shipped, and a "not measured" line. **Counts, not scores** (§7.3). **Amended
+2026-12-09 (round G12, ledger row `global-design r17`):** the instrument was removed on the user's instruction. The
+report behind the checks is now the gate's own output — `test/module-coverage.test.mjs` states the method of every
+number it prints in its header — and the counts the instrument printed beyond the gate's three clauses (the corpus
+bytes and their cap, the dependency edges, the shipped line total, the sections and bullets per craft file, the
+thinnest section per file, the topics without an addressable rule, the known-wrong-rule list) are no longer reported
+anywhere.
 
 ### 3.6 The craft's third layer: worked examples
 
@@ -470,15 +485,18 @@ fails when §4 grows a paragraph that restates a language rule.
 
 ### G4 — The plugin measures itself *(Medium risk)*
 
-Owns: `tools/health.mjs` (new), `test/module-coverage.test.mjs` (new), `package.json` (one script).
+Owns: `tools/health.mjs` (new — **removed 2026-12-09, round G12**), `test/module-coverage.test.mjs` (new),
+`package.json` (one script — **removed 2026-12-09, round G12**).
 
 The recorded baselines are the current measurements: module lines, longest function spans, the dependency edge
 list, the shipped-module-to-test-reference map, the craft topic coverage, the known-wrong-rule list. The
 thresholds are **recorded numbers, not invented scores** — the check fails when a number moves from its
-recorded value, and the design says so in the tool's output.
+recorded value, and the design says so in the gate's own header.
 
 Accepts: the instrument runs and prints counts plus a "not measured" line; the check fails when a module loses
-its test reference (proved by removing one and re-running).
+its test reference (proved by removing one and re-running). **Amended 2026-12-09 (round G12):** the first clause
+is withdrawn with the instrument; the check that stands is the module-coverage gate's, which reads the tree itself
+and fails when a module loses its test reference.
 
 **Implemented as round G10** (2026-12-09, ledger row `global-design r15`), at the user's instruction and ahead of
 G2 and G3 — see §4.1 for the override. G10 adds what the SWE-CI comparison found and this design of record did
