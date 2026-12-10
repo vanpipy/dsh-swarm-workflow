@@ -6,12 +6,15 @@ stdio, evaluate first"*.
 
 **What this is.** An evaluation, not a design and not a build. It answers one question — *should the swarm plugin's
 code front end be the native DeepSeek Harness LSP stack?* — against the measure the plugin already has: the corpus's
-own style rules in `tools/code-style/rules.mjs`. It opens no round, creates no requirement, and changes no code.
+own style rules in `tools/code-style/rules.mjs`. It creates no requirement and changes no shipped code; the round it
+belongs to is recorded in `.swarm/ledger.md` as `global-design r19`, and a dated amendment in the design of record
+says what it does and does not change.
 
 **Where the facts come from.** The npm packages `@deepseek-ai/dsh-lsp`, `@deepseek-ai/dsh-lsp-stdio` and
 `@deepseek-ai/dsh-tool-lsp` (registry metadata), the harness monorepo's `packages/lsp/**` read through
 `api.github.com` (`raw.githubusercontent.com` refused), the `@deepseek-ai/dsh-lsp` tarball unpacked to
-`%TEMP%/dsh-lsp-pkg`, the installed DSH at `D:\software\dsh\resources\app.asar` (296 packages, header read), the
+`%TEMP%/dsh-lsp-pkg`, the installed DSH at `D:\software\dsh\resources\app.asar` (307 packages in the `@deepseek-ai`
+scope, 296 of them `dsh-*`; header read), the
 DSH profile at `C:\Users\leroy\.dsh\profiles\desktop`, and this machine's PATH. There is no public GitHub repository
 at `github.com/deepseek-ai/dsh-lsp-stdio` — it answers 404; the package lives inside the harness monorepo at
 `packages/lsp/lsp-stdio`.
@@ -61,12 +64,89 @@ state survives a query.
 
 | Thing | State | Consequence |
 | --- | --- | --- |
-| `ctx.lsp` in the installed DSH | **absent** — the asar's 296 packages hold no `dsh-lsp`, `dsh-lsp-stdio` or `dsh-tool-lsp`; the unpacked `@deepseek-ai` scope holds only `dsh-session-log-export` and the LibreOffice kit | the seam is not a capability of this runtime today |
+| `ctx.lsp` in the installed DSH | **absent** — none of the asar's 296 `dsh-*` packages is `dsh-lsp`, `dsh-lsp-stdio` or `dsh-tool-lsp`; the unpacked `@deepseek-ai` scope holds only `dsh-session-log-export` and the LibreOffice kit | the seam is not a capability of this runtime today (section 2.1 measures why, and what turning it on would cost) |
 | language servers | **none** — `gopls`, `rust-analyzer`, `jdtls`, `pyright`, `tsserver`, `typescript-language-server`, `clangd` are all absent from PATH | the stdio provider has nothing to drive |
 | compilers | `javac`/`java` 17.0.19 (OpenLogic JDK) present; Python 3.12.14 present (the DSH runtime's own); **no `go`, no `rustc`/`cargo`, no `tsc`** | a compiler-backed provider could cover Java and Python here, and would have to say "not measured" for Go, Rust and TypeScript |
 | the plugin's install | `link:D:/project/dsh-plugins/dsh-swarm-workflow` in the profile's `pnpm-workspace.yaml` (`nodeLinker: hoisted`, `autoInstallPeers: false`); the profile's bundles list `dsh-swarm-workflow` | the plugin **can** take npm dependencies — the profile's pnpm installs them |
 | the plugin's dependencies today | **none**: all 114 import sites in the repo are `node:` builtins or relative paths | the first npm dependency is a new risk class for this plugin, not an extension of an existing one |
 | the clone at `D:\project\deepseek-harness` | empty (`git init` done, no objects) | the local source was read through the API instead; the clone adds nothing this evaluation did not already have |
+
+### 2.1 Is the LSP capability enabled here? — measured, 2026-12-11
+
+Asked after this evaluation was written: *"the dsh-lsp has enabled or not?"* The answer is **no**, and the
+reason is sharper than "the packages are missing": the capability is **built and published but never composed**.
+Three measurements, each independent of the other:
+
+**1. The runtime does not carry the group.** The installed DSH 44.7.0 (`app.asar`, 182 766 714 B, written
+2026-10-29 22:02:52) holds 307 packages in the `@deepseek-ai` scope, of which 296 are `dsh-*`. None of them is
+`dsh-lsp`, `dsh-lsp-stdio` or `dsh-tool-lsp`; the only path in the whole archive matching `/lsp/i` is
+`@smithy/core/…/CredentialsProviderError.js`, a false positive. So `ctx.lsp` does not exist here and the
+model-facing `lsp` tool is not registered.
+
+**2. The source tree had it, and no bundle asks for it.** The build's own timestamp is 2026-10-29 22:02:52 China
+time, so the commit to compare against is the last one before it: `afde188c6f83b6e8e2167ca8def50e9fa8a44bcc`
+(2026-10-29 13:58:51Z, four minutes earlier). At that commit `packages/` lists 58 entries — 52 package directories plus
+6 files (`AGENTS.md`, `CLAUDE.md`, `README.md`, `README.zh.md`, `README.i18n.yaml`, `tsdown.worker.ts`) — and **one of
+the 52 directories is `lsp`**, holding `lsp/`, `lsp-stdio/` and `tool-lsp/`. The group predates the installed build.
+But no bundle depends on it. Measured at master: `base` (103 deps), `web-app` (164), `headless` (6), `sdk-app` (26),
+`sdk-minimal` (37), `acp-app` (3) — **zero lsp dependencies in every one**, and the newest published
+`@deepseek-ai/dsh-web-app@0.2.3-alpha.4` likewise. The meta package `@deepseek-ai/dsh` has 91 dependencies, none of
+them an lsp package. The harness's own subsystem doc (`docs/subsystems/lsp.md`) says it plainly: *"LSP is **one
+optional capability**, not part of the agent-loop spine."* Opt-in means opt-in everywhere — there is no bundle to
+copy and no flag to flip.
+
+**3. The profile cannot turn it on either.** `C:\Users\leroy\.dsh\profiles\desktop\package.json` composes
+`@deepseek-ai/dsh-base`, `@deepseek-ai/dsh-web-app`, `billion-context`, `dsh-swarm-workflow`, `graph-memory` and
+`@deepseek-ai/dsh-experimental-agent-team-profile` — no lsp package, and `cordis.patch.yml`'s 100 lines configure
+llm, ui, model, session-log, theme, mnemon and permission, with no lsp insert. The profile's own
+`node_modules\@deepseek-ai` scope is **empty**: `@deepseek-ai/dsh-base` resolves from the app's asar, not from the
+profile, so the profile can only add what it installs itself. The installed plugin market index mentions no lsp
+package either, and the third-party packs (`988hj7tczd-oss/dsh-lsp-packs`, `windwhiterain/dsh-lsp-rust`) are
+GitHub-only — 404 on npm.
+
+**What is on npm, then — the packages are public.** `@deepseek-ai/dsh-lsp` was first published 2026-08-10 (50
+versions, latest `0.2.3-alpha.4` on 2026-12-05), `@deepseek-ai/dsh-lsp-stdio` on 2026-08-12 (48 versions), and
+`@deepseek-ai/dsh-tool-lsp` on 2026-08-10 (50 versions). There is no `dsh-lsp-bundle` and no `dsh-lsp-profile`
+(both 404). Enabling it here therefore means **installing three packages into the profile and composing them by
+hand** — `dsh-lsp` (the seam), `dsh-lsp-stdio` (the provider) and `dsh-tool-lsp` (the model-facing tool) — plus
+writing the provider's `servers` table, whose schema is `command` (required), `extensionToLanguage` (required),
+`args`, `env`, `initializationOptions`, `configuration` and the host bounds `maxMessageBytes` (16 000 000),
+`maxStderrBytes` (1 000 000), `maxDocumentBytes` (4 000 000), `shutdownTimeoutMs` (5 000), `killGraceMs` (2 000).
+
+**And the cost of the last mile is this host's own emptiness.** Even with the packages installed, the provider has
+nothing to drive: `gopls`, `rust-analyzer`, `jdtls`, `pyright`, `tsserver`, `typescript-language-server` and
+`clangd` are all absent from PATH, as are `go`, `cargo` and `tsc`. The group ships none — "Deployments must supply
+and configure their language servers" — so enabling it means installing a language server per language first.
+
+One risk is named by the numbers rather than by guesswork: the published packages **pin their peers**, and the
+profile's pnpm runs `autoInstallPeers: false` with `nodeLinker: hoisted`. A profile-level install can therefore land a
+**second** instance of cordis or `dsh-llm` beside the host's, and a seam registered against the wrong instance is a
+seam nobody sees. That is the same spike section 5's option B names, and it is the first thing to run, not a detail.
+
+**But the spike is smaller than it looks — the peer set moves with the release line, and one published line matches
+this host exactly.** The peer list is not fixed: the `0.0.1-rc.5` packages peer on `@deepseek-ai/cordis ^4.0.1-rc.4`
+and the `dsh-*` set at `^0.0.1-rc.5`; the `0.2.3-alpha.4` packages peer on `@deepseek-ai/cordis ~4.2.0-alpha.3` and
+the `dsh-*` set at `0.2.3-alpha.4`. Measured against the host's own copies — read out of the asar's `@deepseek-ai`
+scope, not from npm — the host runs **cordis 4.0.5** and `dsh-llm`, `dsh-fs`, `dsh-subprocess`, `dsh-tools`,
+`dsh-timeout`, `dsh-brand`, `dsh-system-prompt`, `dsh-working-directory`, `dsh-util-values` all at **`0.2.1-rc.5`**
+(`dsh-error` is absent). And `0.2.1-rc.5` of all three lsp packages peers on **exactly that set**: cordis `~4.0.5` and
+the `dsh-*` peers at `0.2.1-rc.5`. So the duplicate-instance risk is not inherent — it is a version-matching problem
+with a known answer: **pin the three packages to `0.2.1-rc.5` and every peer resolves to the host's own instance.**
+The `0.2.1-rc.x` line is the only published line whose peer set this host can accept.
+
+The other half of the risk is already settled by the profile's own plugins: a profile-installed plugin **can** reach
+the host's packages by bare specifier. `billion-context` imports `@deepseek-ai/dsh` and `@deepseek-ai/dsh-web-app`
+directly (`dist/agent/dsh-native.js`, `dist/chunks/bili-KKNVCWT4.js`) and `graph-memory` imports
+`@deepseek-ai/dsh-typert-protocol` (`dist/pro/remote-host.js`). Neither is installed into the profile's
+`node_modules\@deepseek-ai` scope — that scope holds **nothing** — because the host's packages resolve from the app's
+asar. So the seam the plugin would take would be the *host's* seam, provided the versions line up; the spike remains
+worth running, but it is now a version check with a stated answer rather than an open unknown.
+
+**What this adds to the evaluation.** Nothing in section 3, 4 or 6 changes: the stack still decides 0 of 15 decided
+rules, a grammar still decides 15, and the verdict still stands. What changes is the cost of options B and C —
+from "add a dependency" to "install three packages, compose them by hand against the host's instances, and install a
+language server per language" — and the fact that the group is a *published, working* capability that this
+deployment has simply never composed.
 
 ## 3 The measure: what the corpus's style rules actually need
 
@@ -148,8 +228,11 @@ The plugin takes `@deepseek-ai/dsh-lsp` (110 lines), owns the seam instance, reg
 *compiler* rather than from a language server — Python `ast`/`symtable` first, then `javac` (present, JDK 17), then
 `go/packages` and `rustc` and the TypeScript compiler API where they exist, saying "not measured" where they do not.
 Cost: the plugin's first npm dependency, with `dsh-lsp`'s peer set (`@deepseek-ai/cordis`, `dsh-llm`, `dsh-brand`,
-`dsh-invariants`) pinned to prerelease `0.0.1-rc.5` and resolved through a profile whose pnpm runs with
+`dsh-invariants`) pinned to a prerelease line and resolved through a profile whose pnpm runs with
 `autoInstallPeers: false` — a duplicate host instance of cordis or `dsh-llm` is the risk to spike first, not a detail.
+Section 2.1 measures that spike's size: the peer set moves with the release line, and `0.2.1-rc.5` of all three
+packages peers exactly on this host's own copies (cordis `4.0.5`; the `dsh-*` at `0.2.1-rc.5`), so the duplicate is
+avoidable by version choice rather than inherent.
 Effect: the lanes gain compiler-grade navigation, which they have no tool for today; the style measurement is not
 improved by it (section 4).
 

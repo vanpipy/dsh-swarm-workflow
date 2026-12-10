@@ -42,6 +42,22 @@ names inside the directory drop the `style-` prefix, because the directory carri
 plugin gains and loses in this round is unchanged, the gate is still `test/style-check.test.mjs`, and the module-coverage
 baseline still carries the three modules — now under their new paths.
 
+**Amended 2026-12-11 (the user's instruction, m13603 and m13690: *"I think we try to make a customed compiler
+frontier, but stop and take a look @deepseek-ai/dsh-lsp-stdio first"*, then *"I just think we should use the native dsh
+native tools, like the dsh lsp stdio, evaluate first"*): an evaluation of the native LSP stack as this plugin's front
+end — no code changed, and nothing below changes because of it.** The evaluation is
+`.swarm/reports/lsp-frontier-evaluation.md`; the round is `global-design r19` in `.swarm/ledger.md`. Its verdict:
+the native stack (`@deepseek-ai/dsh-lsp`, `dsh-lsp-stdio`, `dsh-tool-lsp`) is the right tool for a *lane's navigation*
+and the wrong tool for the *style measurement* — the corpus's fifteen decided rules are statements about sets of
+declarations, and the seam's four point operations carry no set-of-declarations answer, so they decide 0 of 15; a
+grammar decides all 15. The style measurement's front end, if it changes at all, changes to a grammar (option A in the
+report); the "customed compiler frontier" as an agent capability is a different, later round (option B), and the
+stdlib provider as shipped is option C. The measurement also records that the capability is **built and published but
+never composed**: the installed DSH 44.7.0 carries no lsp package, no harness bundle depends on one, the profile
+composes none, and this host has no language server — so "use the native tools" means three installs, a `servers`
+table and a language server per language, not a flag. The style measurement's own text detectors stay exactly as they
+are; their design of record still stands.
+
 ---
 
 ## 0. Why this document exists
