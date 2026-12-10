@@ -13,8 +13,11 @@
   `.gitattributes` stanza that pinned the pair file byte for byte. What this report records stays as it was written:
   the ten candidates and their measured calibrations, the seven qualified and the three rejected with their reasons,
   the byte-identity claim, the schema, the discrepancy of §5, and the file's size. The commands in §7 have nothing
-  left to run. What replaces the pair file is round G13's style measurement (`tools/style-check.mjs`, design
+  left to run. What replaces the pair file is round G13's style measurement (`tools/code-style/check.mjs`, design
   `.swarm/designs/g13-style-measurement.md`), which measures an implementation against the corpus's own style rules.
+
+- **Amended 2026-12-10 (the user's instruction, m12990: *"collect them as tools/code-style/*"*):** the replacement named
+  above is `tools/code-style/check.mjs`. The collection moves three files and changes nothing this report records.
 
 ---
 

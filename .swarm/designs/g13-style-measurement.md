@@ -2,7 +2,9 @@
 
 Status: design of record, 2026-12-09 (round G13, ledger row `global-design r18`).
 
-**Amended 2026-12-09 (round G13, after the rule-table lane read the corpus): three corpus texts in §2 and §2.1 are corrected to the corpus's own words.** The table had dropped the code-span backticks and an `and` in `java#15#1`, had missed the sentence's final period in `go#15#3`, and had written a sentence of its own for `rust#15#2` that the corpus does not carry. The corpus is the text the tool anchors to, so the corpus wins in all three, and the tool's rule table (`tools/style-rules.mjs`) holds the corpus's words already. The decided clauses and the reasons stay as they were written.
+**Amended 2026-12-09 (round G13, after the rule-table lane read the corpus): three corpus texts in §2 and §2.1 are corrected to the corpus's own words.** The table had dropped the code-span backticks and an `and` in `java#15#1`, had missed the sentence's final period in `go#15#3`, and had written a sentence of its own for `rust#15#2` that the corpus does not carry. The corpus is the text the tool anchors to, so the corpus wins in all three, and the tool's rule table (`tools/code-style/rules.mjs`) holds the corpus's words already. The decided clauses and the reasons stay as they were written.
+
+**Amended 2026-12-10 (the user's instruction, m12990: *"collect them as tools/code-style/*"*): the three modules live in one directory.** The paths in this design are the paths the modules now stand at: `tools/code-style/rules.mjs`, `tools/code-style/detectors.mjs`, `tools/code-style/check.mjs`. The names inside the directory drop the `style-` prefix, because the directory already carries the subject — the same shape the task-graph tools follow (`tools/task-graph/derive.mjs`, `tools/task-graph/cli.mjs`). The collection moves three files and changes no line of any of them: the rule table's texts, the detectors' decisions, the command line's report and exit codes are exactly as §2, §3 and §4 wrote them. The suite keeps its own name (`test/style-check.test.mjs`), because the user named the tools directory and the suite is not a tool.
 
 Instruction: the user's, m12240: *"remove tools/corpus-bench.mjs too, and we need a tool to
 measure the code style of an implementation created by a developer/lane."*
@@ -140,35 +142,35 @@ the drift path.
 
 ## 4. The tool
 
-Three shipped modules, one reason to change each:
+Three shipped modules, one reason to change each, all three under `tools/code-style/`:
 
 | module | what it holds |
 | --- | --- |
-| `tools/style-rules.mjs` | the rule table (ids, corpus texts, the decided clause of each), the not-decided list, the language map, and the anchoring check |
-| `tools/style-detectors.mjs` | the per-language detectors: a file's text and path in, findings out |
-| `tools/style-check.mjs` | the command line: arguments, target discovery, the report, the exit code |
+| `tools/code-style/rules.mjs` | the rule table (ids, corpus texts, the decided clause of each), the not-decided list, the language map, and the anchoring check |
+| `tools/code-style/detectors.mjs` | the per-language detectors: a file's text and path in, findings out |
+| `tools/code-style/check.mjs` | the command line: arguments, target discovery, the report, the exit code |
 
 The interface between them is fixed:
 
 ```js
-// tools/style-rules.mjs
+// tools/code-style/rules.mjs
 export const RULES          // [{ id, language, text, decides }]
 export const NOT_DECIDED    // [{ id, text, reason }]
 export const LANGUAGES      // { python: { extensions: ['.py'], craft: 'python.md', section: 15 }, … }
 export function loadCorpus(craftDir)   // -> Map<ruleId, text>
 export function verifyAnchors(corpus, rules) // -> { ok: true } | { ok: false, drift: [{ id, expected, found }] }
 
-// tools/style-detectors.mjs
+// tools/code-style/detectors.mjs
 export function detect(language, fileText, filePath) // -> [{ ruleId, line, column, message }]
 
-// tools/style-check.mjs
+// tools/code-style/check.mjs
 export function main(argv, { root } = {})   // -> exit code
 ```
 
 ### 4.1 The command line
 
 ```
-node tools/style-check.mjs <path> [<path>…] [options]
+node tools/code-style/check.mjs <path> [<path>…] [options]
 
   <path>        a file or a directory to measure. A directory is walked; the files
                 whose extension the corpus covers are measured, and the rest are

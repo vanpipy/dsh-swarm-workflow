@@ -455,7 +455,7 @@ package.json                   the manifest: the name, the version, and the `fil
 README.md                     this file: what the bundle does, how it is installed, and how it is checked
 test/                         the suite that travels with the bundle
 tools/task-graph/             the task-graph derivation the `swarm_graph` tool runs: `derive.mjs` reads the artefacts, `ops.mjs` answers the five questions, `index.mjs` is the entry point, `cli.mjs` and `build.mjs` are the command line
-tools/style-check.mjs, tools/style-rules.mjs, tools/style-detectors.mjs   the style measurement: `style-check.mjs` takes an implementation and reports, `style-rules.mjs` holds the corpus's own rule texts and the anchoring check that refuses to measure a rule that has moved, `style-detectors.mjs` decides — counts and places, no score, no grade (`node tools/style-check.mjs <path>`)
+tools/code-style/               the style measurement: `check.mjs` takes an implementation and reports, `rules.mjs` holds the corpus's own rule texts and the anchoring check that refuses to measure a rule that has moved, `detectors.mjs` decides — counts and places, no score, no grade (`node tools/code-style/check.mjs <path>`)
 GRAPH-CAPABILITY.md           the task graph written down: every node and edge type, the rule behind each edge, the five questions, the id conventions, and what is a cache
 ```
 

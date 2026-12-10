@@ -6,7 +6,7 @@
  * (`<language>#<section>#<ordinal>`), so a report can point at the rule
  * without a second lookup.  A detector decides the one clause its rule
  * carries and no other: the clauses the corpus leaves open are listed by
- * `style-rules.mjs` and reported as not measured, never guessed at here.
+ * `rules.mjs` and reported as not measured, never guessed at here.
  *
  * The detectors read text.  A rule that needs a parse tree is not decided by
  * this tool, so nothing here parses a program: every rule below is a

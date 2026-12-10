@@ -21,8 +21,11 @@
   that stands. §8's series and every number the design measured stay as they were written; the series tool
   `.swarm/tools/corpus-series.mjs` is not withdrawn. What replaces the benchmark is round G13's style measurement
   (`.swarm/designs/g13-style-measurement.md`): the corpus's own style rules — section 15 of the five language files —
-  are measured against an implementation by `tools/style-check.mjs`, instead of the corpus being measured against
+  are measured against an implementation by `tools/code-style/check.mjs`, instead of the corpus being measured against
   clauses.
+- **Amended 2026-12-10 (the user's instruction, m12990: *"collect them as tools/code-style/*"*):** the replacement named
+  above is `tools/code-style/check.mjs`, with `tools/code-style/rules.mjs` and `tools/code-style/detectors.mjs` beside
+  it. The collection moves three files and changes no clause of this design.
 
 ---
 

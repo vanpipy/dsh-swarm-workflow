@@ -36,7 +36,7 @@ have carried — but Part B has a design, so it has one.
 - **G13-4** — The style measurement exists: it takes an implementation, decides a named set of
   the corpus's style rules, and reports counts and locations. It scores nothing and grades
   nothing.
-  - **check:** `node tools/style-check.mjs <path>` on a file that violates a decided rule
+  - **check:** `node tools/code-style/check.mjs <path>` on a file that violates a decided rule
   prints the rule id, the file and the line, and exits 1; on a file that violates nothing it
   exits 0; the report carries a `FINDINGS:` count and a `NOT MEASURED` section, and no score
   and no grade.
@@ -72,7 +72,7 @@ have carried — but Part B has a design, so it has one.
   names the new tool.
   - **check:** `test/module-coverage.test.mjs` exits 0; `test/fixtures/health-baseline.json`
   holds one entry per shipped module, including the new tool's, and no entry for the withdrawn
-  harness; `README.md`'s file tree names `tools/style-check.mjs`.
+  harness; `README.md`'s file tree names `tools/code-style/check.mjs`.
   - **source:** the module-coverage gate (`test/module-coverage.test.mjs`); the G12 precedent
     for the baseline record.
 
@@ -83,6 +83,19 @@ have carried — but Part B has a design, so it has one.
     deleted.
   - **source:** the G12 precedent (`.swarm/decisions/2026-12-09-the-instrument-is-removed.md`,
     `.swarm/reports/g12-remove-the-instrument.md`).
+
+- **G13-10** — The three style modules are collected under one directory, `tools/code-style/`,
+  and the command line is `node tools/code-style/check.mjs <path>`.
+  - **check:** `tools/code-style/rules.mjs`, `tools/code-style/detectors.mjs` and
+    `tools/code-style/check.mjs` exist and no module of the measurement stands anywhere else in
+    the tree; `node tools/code-style/check.mjs --help` prints the usage and exits 0; the
+    module-coverage baseline records the three paths and the suite names all three.
+  - **source:** the user's instruction, m12990: *"collect them as tools/code-style/*"*.
+
+**Amended 2026-12-10 (the user's instruction, m12990):** the three modules are collected under
+`tools/code-style/`, and G13-10 states the collection. The paths named in G13-4, G13-7 and
+G13-8 are the paths the modules now stand at; the claims themselves are unchanged, because the
+collection moves three files and changes no line of any of them.
 
 ## What this round does not claim
 

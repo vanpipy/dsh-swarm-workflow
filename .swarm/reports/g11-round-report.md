@@ -21,9 +21,13 @@ JSONs, the five red proofs, the series' ten rows, the CRLF proof and the byte-id
 and byte size. Two rows already point at a tool that is gone: §2's G11-7 row and §5's agreement with
 `node tools/health.mjs` were superseded by round G12 (ledger row `global-design r17`), which withdrew the
 instrument; the numbers they record were true when they were measured. What replaces the harness is round G13's
-style measurement (`tools/style-check.mjs`, design `.swarm/designs/g13-style-measurement.md`), which measures an
+style measurement (`tools/code-style/check.mjs`, design `.swarm/designs/g13-style-measurement.md`), which measures an
 implementation against the corpus's own style rules. This report is amended, not rewritten: no claim in it is
 withdrawn.
+
+**Amended 2026-12-10 (the user's instruction, m12990: *"collect them as tools/code-style/*"*):** the replacement named
+above is `tools/code-style/check.mjs`, with `tools/code-style/rules.mjs` and `tools/code-style/detectors.mjs` beside
+it. The collection moves three files and changes no claim in this report.
 
 ---
 

@@ -1,5 +1,5 @@
 /**
- * Behavioural suite for tools/style-check.mjs — the style measurement.
+ * Behavioural suite for tools/code-style/check.mjs — the style measurement.
  *
  * The tool measures a tree against the style rules the corpus carries
  * (skills/swarm-engineering/languages/*.md, section 15) and reports what it
@@ -21,9 +21,9 @@
  * copy through STYLE_CHECK_CRAFT_DIR.
  *
  * The shipped modules this suite covers:
- *   tools/style-rules.mjs
- *   tools/style-detectors.mjs
- *   tools/style-check.mjs
+ *   tools/code-style/rules.mjs
+ *   tools/code-style/detectors.mjs
+ *   tools/code-style/check.mjs
  *
  * Run it with the host's own binary as Node:
  *   $env:ELECTRON_RUN_AS_NODE="1"
@@ -44,7 +44,7 @@ import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { LANGUAGES, NOT_DECIDED, RULES } from '../tools/style-rules.mjs'
+import { LANGUAGES, NOT_DECIDED, RULES } from '../tools/code-style/rules.mjs'
 
 const checks = []
 let failures = 0
@@ -62,7 +62,7 @@ function check(name, ok, detail = '') {
 }
 
 /** the tool under test */
-const CLI_PATH = fileURLToPath(new URL('../tools/style-check.mjs', import.meta.url))
+const CLI_PATH = fileURLToPath(new URL('../tools/code-style/check.mjs', import.meta.url))
 /** the repository root, where the corpus lives */
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url))
 

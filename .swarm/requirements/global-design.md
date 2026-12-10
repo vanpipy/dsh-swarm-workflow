@@ -31,13 +31,19 @@ source: `prompt-overlay.md:294-377` (§7.0, the policy this set is written again
 2026-12-08 (`tools/task-graph/cli.mjs:28-42`, `parseArgs`).
 
 **Amended 2026-12-09 (round G13, ledger row `global-design r18`): one instrument outside the six layers.** Round G13
-adds `tools/style-check.mjs`, with `tools/style-rules.mjs` and `tools/style-detectors.mjs`: it measures an
+adds `tools/code-style/check.mjs`, with `tools/code-style/rules.mjs` and `tools/code-style/detectors.mjs`: it measures an
 implementation against the corpus's own style rules and reports counts and places, no score and no grade. It measures
 no layer of this plugin — it measures code the plugin does not ship — so the mapping above still holds, and it
 replaces no layer's instrument. What it succeeds was withdrawn in the same round: the corpus benchmark (G11), the
 plugin's only instrument that measured the corpus against clauses. The craft's truth is still held by the
 craft-truth and craft-examples gates; the style rules are now also decidable against an implementation, one rule at a
 time, with the rule id and the place named.
+
+**Amended 2026-12-10 (the user's instruction, m12990: *"collect them as tools/code-style/*"*): the instrument's three
+modules stand under one directory.** The instrument of the amendment above is `tools/code-style/check.mjs`, with
+`tools/code-style/rules.mjs` and `tools/code-style/detectors.mjs`; the collection changes no claim of this set — the
+instrument still measures no layer of this plugin, still decides the corpus's style rules mechanically, and still names
+every rule it did not decide.
 
 ## T2 — The cross-language engineering practices have a home, and a delivery path to the lane
 

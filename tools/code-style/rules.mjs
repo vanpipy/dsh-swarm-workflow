@@ -14,7 +14,7 @@
  *
  * This module holds data and one check. It reads no argument, prints
  * nothing, writes nothing and decides nothing about an implementation:
- * `tools/style-detectors.mjs` decides, `tools/style-check.mjs` reports.
+ * `detectors.mjs` decides, `check.mjs` reports.
  *
  * The texts are the parser's bullet text — a bullet that the corpus wraps
  * over several lines is one bullet, and the parser joins the continuation
@@ -26,13 +26,13 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { parseSections } from '../craft/parse-craft.mjs'
+import { parseSections } from '../../craft/parse-craft.mjs'
 
-/** The directory this module sits in: `<plugin root>/tools`. */
+/** The directory this module sits in: `<plugin root>/tools/code-style`. */
 const HERE = dirname(fileURLToPath(import.meta.url))
 
-/** The plugin root, two levels above `tools/`: the corpus's own directory. */
-const DEFAULT_CRAFT_DIR = join(HERE, '..')
+/** The plugin root, two levels above `tools/code-style/`: the corpus's own directory. */
+const DEFAULT_CRAFT_DIR = join(HERE, '..', '..')
 
 /** The corpus directory's own layout, below the craft root the tool is given. */
 const CRAFT_SUBPATH = ['skills', 'swarm-engineering', 'languages']

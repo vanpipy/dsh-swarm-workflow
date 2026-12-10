@@ -24,7 +24,8 @@ everything that existed only to feed it: the gate `test/corpus-bench.test.mjs`, 
 `.swarm/corpus-pairs.json`, its generator `.swarm/tools/corpus-pairs.mjs`, and the `.gitattributes` stanza that pinned
 the pair file byte for byte. What the plugin loses: the only instrument that measured *the corpus* against clauses.
 The corpus is still the craft's text, and the craft's own gates still hold it true. What the plugin gains: a new
-instrument, `tools/style-check.mjs` with its two modules `tools/style-rules.mjs` and `tools/style-detectors.mjs`,
+instrument, `tools/code-style/check.mjs` with its two modules `tools/code-style/rules.mjs` and
+`tools/code-style/detectors.mjs`,
 which measures *an implementation* against the corpus's own style rules — section 15 of the five language files — and
 reports counts and places, no score and no grade. It decides fifteen rules, names the sixteen it leaves open, refuses
 to measure (exit 2) when a rule it implements has moved in the corpus, and writes nothing; its gate is
@@ -32,6 +33,14 @@ to measure (exit 2) when a rule it implements has moved in the corpus, and write
 is `.swarm/requirements/g13-style-measurement.md`. The shipped set moves with it: the module-coverage baseline in
 `test/fixtures/health-baseline.json` carries the three new modules and no longer carries the harness. Every mention of
 the harness below is history from this date, except where a dated amendment says otherwise.
+
+**Amended 2026-12-10 (the user's instruction, m12990: *"collect them as tools/code-style/*"*): the style measurement's
+three modules are collected under one directory.** `tools/code-style/rules.mjs`, `tools/code-style/detectors.mjs` and
+`tools/code-style/check.mjs` replace `tools/style-rules.mjs`, `tools/style-detectors.mjs` and `tools/style-check.mjs`; the
+names inside the directory drop the `style-` prefix, because the directory carries the subject, the way
+`tools/task-graph/` carries its own. The collection moves three files and changes no line of any of them: what the
+plugin gains and loses in this round is unchanged, the gate is still `test/style-check.test.mjs`, and the module-coverage
+baseline still carries the three modules — now under their new paths.
 
 ---
 
@@ -300,7 +309,7 @@ records get true (T6), the plugin gains a health instrument that reports counts 
 layer — worked examples, bounded and gated (T8).
 
 **Amended 2026-12-09 (round G13, ledger row `global-design r18`): one instrument sits outside this table.**
-`tools/style-check.mjs` measures an implementation against the corpus's own style rules — section 15 of the five
+`tools/code-style/check.mjs` measures an implementation against the corpus's own style rules — section 15 of the five
 language files — and reports counts and places, no score and no grade. It measures no layer of this plugin: it
 measures code the plugin does not ship, which is why it has no row here, and it replaces nothing in the table. The
 instrument it succeeds measured the same question the hard way: the corpus benchmark (G11), withdrawn in this round,

@@ -3,12 +3,12 @@
  * The style measurement: it measures a tree against the style rules the
  * corpus carries, and it reports what it did not measure.
  *
- * The rules are not this file's.  `style-rules.mjs` holds the table, and the
+ * The rules are not this file's.  `rules.mjs` holds the table, and the
  * corpus under `skills/swarm-engineering/languages/` holds the sentences the
  * table quotes.  Every run re-reads the corpus and refuses to measure
  * anything if a rule has moved (design §3).
  *
- *   node tools/style-check.mjs <path> [<path>…] [--json] [--help]
+ *   node tools/code-style/check.mjs <path> [<path>…] [--json] [--help]
  *
  *   exit 0  measured, and nothing was found
  *   exit 1  measured, and something was found
@@ -22,11 +22,11 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { LANGUAGES, NOT_DECIDED, RULES, loadCorpus, verifyAnchors } from './style-rules.mjs'
-import { detect } from './style-detectors.mjs'
+import { LANGUAGES, NOT_DECIDED, RULES, loadCorpus, verifyAnchors } from './rules.mjs'
+import { detect } from './detectors.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
-const DEFAULT_ROOT = resolve(HERE, '..')
+const DEFAULT_ROOT = resolve(HERE, '..', '..')
 const CORPUS_LABEL = 'skills/swarm-engineering'
 
 /** The languages the corpus does not carry, for the not-measured report. */
@@ -66,7 +66,7 @@ function stdout(text) {
 function usage() {
   stderr(
     [
-      'usage: node tools/style-check.mjs <path> [<path>…] [--json] [--help]',
+      'usage: node tools/code-style/check.mjs <path> [<path>…] [--json] [--help]',
       '',
       '  <path>     a file or a directory to measure',
       '  --json     print one JSON document instead of the text report',

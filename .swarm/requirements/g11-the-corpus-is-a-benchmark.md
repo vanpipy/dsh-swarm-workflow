@@ -24,9 +24,13 @@ and the `.gitattributes` stanza that pinned the pair file byte for byte.
 - **The frozen interfaces below** — the pair file `.swarm/corpus-pairs.json` and the harness CLI
   `node tools/corpus-bench.mjs` — are withdrawn with the harness; their shapes are kept here as the record of the
   interfaces that were.
-- **What replaces it:** round G13's style measurement — `tools/style-check.mjs` with its two modules, the gate
+- **What replaces it:** round G13's style measurement — `tools/code-style/check.mjs` with its two modules, the gate
   `test/style-check.test.mjs`, and the design `.swarm/designs/g13-style-measurement.md`. It measures an
   implementation against the corpus's own style rules; it scores nothing and grades nothing.
+
+**Amended 2026-12-10 (the user's instruction, m12990: *"collect them as tools/code-style/*"*):** the replacement named
+above is `tools/code-style/check.mjs`, with `tools/code-style/rules.mjs` and `tools/code-style/detectors.mjs` beside
+it. The collection moves three files and withdraws no requirement below.
 
 The clauses below are kept as they were written: a requirement that was true when it was made stays true, and the
 withdrawal is this amendment, not a rewrite.

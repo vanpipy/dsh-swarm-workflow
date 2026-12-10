@@ -12,9 +12,12 @@ and everything that existed only to feed it: the gate `test/corpus-bench.test.mj
 `.swarm/corpus-pairs.json`, its generator `.swarm/tools/corpus-pairs.mjs`, and the `.gitattributes` stanza that
 pinned the pair file byte for byte. §4's statement that the corpus benchmark and its pairs are unchanged now reads as
 the state at G12 and no longer holds; the sentence is left as it was written. What replaces the benchmark is round
-G13's style measurement (`tools/style-check.mjs`, design `.swarm/designs/g13-style-measurement.md`), which measures
+G13's style measurement (`tools/code-style/check.mjs`, design `.swarm/designs/g13-style-measurement.md`), which measures
 an implementation against the corpus's own style rules. Everything else in this report — the removal of the
 instrument, the measurements it took with it and the gap it leaves — stands as written.
+
+**Amended 2026-12-10 (the user's instruction, m12990: *"collect them as tools/code-style/*"*):** the replacement named
+above is `tools/code-style/check.mjs`. The collection moves three files and changes nothing this report records.
 
 ## 1 What changed
 
