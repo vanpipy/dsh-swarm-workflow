@@ -1,16 +1,16 @@
 {
   "version": 1,
-  "updatedBy": "G13 — round G13 (\"the style measurement\"), the module-coverage baseline",
-  "updatedAt": "2026-12-09",
+  "updatedBy": "G20 — round r20 (\"the compiler-backed LSP provider\"), the module-coverage baseline",
+  "updatedAt": "2026-12-11",
   "previous": {
-    "round": "G12",
-    "updatedBy": "G12 — round G12 (\"the instrument is removed\"), the module-coverage baseline",
+    "round": "G13",
+    "updatedBy": "G13 — round G13 (\"the style measurement\"), the module-coverage baseline",
     "updatedAt": "2026-12-09",
-    "shippedModules": 10,
-    "shippedJavaScriptLines": 7168,
-    "note": "The G12 record, kept so the movement is visible: it removed one shipped module — the instrument that printed these numbers — and moved no other recorded span; the reasons are in this file's previousNote and in the round report for G12."
+    "shippedModules": 12,
+    "shippedJavaScriptLines": 7657,
+    "note": "The G13 record, kept so the movement is visible: it recorded 12 shipped modules and 7 657 shipped JavaScript lines; the reasons are in this file's previousNote and in the round report for G13."
   },
-  "previousNote": "This round (G13, 2026-12-09) removed one shipped module and added three, on the user's instruction. tools/corpus-bench.mjs (978 lines) — the corpus benchmark's harness — is gone, with the pair file and the generator that fed it; tools/code-style/rules.mjs (319 lines), tools/code-style/detectors.mjs (775 lines) and tools/code-style/check.mjs (373 lines) take its place as the style measurement. The shipped set moves from 10 modules and 7 168 lines to 12 modules and 7 657 lines. No other recorded span moved: the removal touches no other file and the three new modules are new files, so every other entry reads the same tree as G12 did. What the removal takes with it: the pilot — its four arms, its ten series rows, and the counts of the corpus's clauses across a developer's work — is no longer run by anything. What takes its place is narrower and mechanical: the style measurement decides fifteen of the corpus's style rules against an implementation, one file at a time, names the sixteen it leaves open, and refuses to measure if a rule it implements has moved in the corpus. It is not a replacement for the pilot: no clause of the corpus is counted across a developer's work any more. The gate still holds the same clauses and still measures the tree itself, so the numbers below remain checkable. A later instruction (2026-12-10) collected the three style modules under tools/code-style/, so the paths recorded below are the paths those modules now stand at; no recorded span moved, because the collection moves three files and changes no line in any of them. This round (G12, 2026-12-09) removed one shipped module: tools/health.mjs, the instrument that printed these numbers, on the user's instruction. The shipped set falls from 11 modules and 7 629 lines to 10 modules and 7 168 lines (the instrument's own 461 lines); no other recorded span moved, because the removal touches no other file and the gate measures the tree itself. The instrument field is gone with it, and the method below now names the rules in test/module-coverage.test.mjs's own header instead of the instrument's METHODS header. What the removal takes with it: nothing now measures the corpus bytes or the advisory cap of 72 403, the dependency edges, the shipped JavaScript line total, the sections and bullets per craft file, the thinnest section per file, or the topics without an addressable rule. The corpus cap was advisory in G10 — nothing failed when the corpus went 191 bytes over it (ledger r13) — so no gate ever enforced it; after this round it is not even reported. The example caps are the craft gate's and that gate still enforces them; only the instrument's report of them is gone. What stays: the gate still holds three clauses — every shipped module is named by a test, no module exceeds its recorded line span, and no module's longest function exceeds its recorded span — and it still measures the tree itself, so the numbers below remain checkable. The G11 record follows. This round (G11) added one shipped module and moved one recorded span three times. tools/corpus-bench.mjs — 899 lines → 931 lines → 950 lines → 978 lines; longest function runGates 65 → 79 lines from line 253 (unchanged since the second move), measured by the instrument (tools/health.mjs) on 2026-12-09. The first move's reason: the harness now keeps the detail a failing clause reports and writes it into the requirement, so the acceptance list names the text the corpus has to carry, not only the clause's label. The second move's reason: the harness grew a second requirement variant, the blind arm — `prep <pairId> --no-detail` writes the requirement the round's requirement set first described (the clause labels alone, no wording), so the pilot can measure what the requirement's detail is worth. The third move's reason: the blind variant gets its own workspace. The two variants shared one workspace, so the second prep rewrote the requirement file under the agent that held it and a detailed requirement could land in a blind agent's workspace — a brief that changes mid-measurement, and a leak that would have invalidated the blind arm. `blindWorkspace()` copies the calibration's workspace aside for the blind variant and the state holds it, so a cleanup can remove it. The shipped set grew from 10 modules and 6 651 lines to 11 modules and 7 629 lines; the reason is round G11's harness, the corpus benchmark. The G10 record is copied above, and every other per-module span is unchanged. The design of record's numbers are kept below under `designOfRecord`; they are a different measurement, not this file's predecessor (the differences are findings, reported in .swarm/reports/g10-lane-health.md). The next round that moves a number records the old value, the new value and the reason here, in the round report and in the ledger row.",
+  "previousNote": "This round (G20, 2026-12-11) added the compiler-backed LSP capability. One shipped module is new: tools/lsp/index.mjs (430 lines), which finds a Python interpreter, drives the interpreter's own front end, and answers the seam's four operations. The analyzer it drives, tools/lsp/python-semantics.py (805 lines), is a Python file, so it is not a module the gate measures; it ships because tools/ is shipped, and the provider finds it beside itself. index.js grew by 304 lines (2234 -> 2538): the LSP tool's definition, its registration on the host's seam, the wiring that waits for that seam, and the render that prints the places one-based and grouped by file, the way the host's own consumer of the same seam prints them. The shipped set moves from 12 modules and 7 657 lines to 13 modules and 8 391 lines. No other recorded span moved: the round touched one new file and one existing file, and every other module reads the same tree the G13 record read. The reasons and the evidence are in the round report for G20 (.swarm/reports/lsp-compiler-provider.md) and in this file's previous record.",
   "designOfRecord": {
     "source": ".swarm/designs/plugin-global-design.md §5 (the design of record), read 2026-12-09",
     "enforced": false,
@@ -79,11 +79,11 @@
     },
     {
       "path": "index.js",
-      "lineSpan": 2234,
+      "lineSpan": 2538,
       "longestFunction": {
         "name": "buildSwarmToolDefinitions",
-        "span": 676,
-        "start": 1286
+        "span": 856,
+        "start": 1309
       }
     },
     {
@@ -156,6 +156,15 @@
         "name": "loadCorpus",
         "span": 40,
         "start": 262
+      }
+    },
+    {
+      "path": "tools/lsp/index.mjs",
+      "lineSpan": 430,
+      "longestFunction": {
+        "name": "runProcess",
+        "span": 47,
+        "start": 270
       }
     }
   ]

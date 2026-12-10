@@ -43,6 +43,7 @@ const suites = [
   'module-coverage.test.mjs',
   'task-graph-ops.test.mjs',
   'style-check.test.mjs',
+  'lsp-provider.test.mjs',
 ]
 
 /** The prefix a suite prints the checks it executed behind. */

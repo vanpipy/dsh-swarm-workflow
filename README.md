@@ -61,6 +61,7 @@ file never drift apart.
 | `swarm_task` | reads and updates the shared team board — the authoritative board interface for this bundle |
 | `swarm_graph` | answers five questions about the work in progress: coverage, conflicts, critical path, frontier, expansion |
 | `swarm_child` | lists, steers and stops the delegated child lanes |
+| `swarm_lsp` | answers the four navigation operations from a compiler's semantic model, through the host's LSP seam |
 | `/swarm` | prints what the swarm can do in this session (when the host has a command registry) |
 
 The table lists what the bundle ships. Each surface appears in a session only
@@ -71,6 +72,11 @@ exception: it needs the tool registry alone, because it derives the graph from
 the workspace's own artefacts and reads the board only as a bonus — a host
 without a board still gets the tool, and the answer says the board was
 unavailable.
+
+`swarm_lsp` is the one tool here that needs a service nobody else needs: the host's
+**LSP seam** (`@deepseek-ai/dsh-lsp`), which the plugin waits for and registers its
+provider on. A host without the seam loses nothing — the plugin still activates and
+registers no LSP tool.
 
 The plugin waits for that service instead of sampling availability once: each
 primitive is registered when its service arrives, so a host that provides
@@ -134,6 +140,52 @@ edge type, the rule behind each edge, the five questions, the id conventions
 and which of them the current reader honours, and what under `.swarm/graph/`
 is a cache — are written down in [`GRAPH-CAPABILITY.md`](GRAPH-CAPABILITY.md),
 with the `file:line` that implements each name.
+
+### `swarm_lsp`
+
+`swarm_lsp` answers the four navigation operations — `goToDefinition`,
+`findReferences`, `goToImplementation`, `hover` — for a file the host's LSP
+seam can route. It takes the model's own coordinates (one-based line and
+character) and returns the seam's result shape; the seam's failure codes
+(`LSP_UNAVAILABLE`, `LSP_INVALID_PROVIDER`, `LSP_CONFLICT`) are surfaced as
+they are, not renamed.
+
+The answers come from a compiler. For Python the provider drives the
+interpreter's own front end — `ast` for the tree, `symtable` for the scopes
+the compiler resolved — so a name that is shadowed, bound in an enclosing
+scope, or resolved through an annotation is answered by the compiler's
+binding and not by a text search. Where the two disagree, they do: the suite
+holds a fixture whose module-level name is shadowed inside a function, and the
+answer must be the function's own binding.
+
+The provider never guesses. When no interpreter is found the call **fails** with
+the code `LSP_COMPILER_UNAVAILABLE`, and the failure names what is missing
+(`DSH_PYTHON`) and every candidate that was tried. It does not return an empty
+answer: an answer with no places reads as "there is nothing here", which is a
+claim the compiler never made. The interpreter is looked for in this order: the
+explicit setting, the runtime beside the running node, the Python the DSH
+runtime shipped, then the names on `PATH`. The last of those is a promise the
+machine may not keep, so it is the last one tried.
+
+The provider ships at `tools/lsp/index.mjs` and the analyzer it drives at
+`tools/lsp/python-semantics.py`; both are in the package, so an installed
+plugin carries its own front end.
+
+The seam itself is the host's, not the plugin's: the host mounts
+`@deepseek-ai/dsh-lsp`, and a profile that wants the capability mounts it
+alongside the plugin —
+
+```yaml
+# in the profile's cordis.patch.yml
+- insert:
+    - id: lsp
+      name: '@deepseek-ai/dsh-lsp'
+```
+
+— with `@deepseek-ai/dsh-lsp` in the profile's dependencies. The package
+declares no `dsh.bundle` of its own, so the insert is what mounts it; a
+profile that lists the plugin alone gets the plugin's other four tools and no
+`swarm_lsp`.
 
 ## How a prompt is composed
 
@@ -456,6 +508,7 @@ README.md                     this file: what the bundle does, how it is install
 test/                         the suite that travels with the bundle
 tools/task-graph/             the task-graph derivation the `swarm_graph` tool runs: `derive.mjs` reads the artefacts, `ops.mjs` answers the five questions, `index.mjs` is the entry point, `cli.mjs` and `build.mjs` are the command line
 tools/code-style/               the style measurement: `check.mjs` takes an implementation and reports, `rules.mjs` holds the corpus's own rule texts and the anchoring check that refuses to measure a rule that has moved, `detectors.mjs` decides — counts and places, no score, no grade (`node tools/code-style/check.mjs <path>`)
+tools/lsp/                     the compiler-backed LSP provider: `index.mjs` finds an interpreter and answers the seam's four operations, `python-semantics.py` is the analyzer that reads the interpreter's own front end (`ast` and `symtable`)
 GRAPH-CAPABILITY.md           the task graph written down: every node and edge type, the rule behind each edge, the five questions, the id conventions, and what is a cache
 ```
 
@@ -467,7 +520,7 @@ npm test
 
 The runner starts every suite in its own process and exits non-zero when one
 fails, and its last line names how many suites ran and how many checks they
-made (`ALL SUITES PASSED (18 suites, N checks)`). The suites under `test/` cover
+made (`ALL SUITES PASSED (19 suites, N checks)`). The suites under `test/` cover
 the prompt composition and gating (`render-prompt.test.mjs`), the primitives
 against stub host services (`swarm-tools.test.mjs`), the derived task graph and
 its own tool (`swarm-graph.test.mjs`), the parsing and
@@ -509,7 +562,16 @@ that it decides each of the fifteen corpus rules it names and cites the rule id
 and the place, that it refuses to measure when a rule it implements has moved in
 the corpus, that a file the corpus has no rule set for is named as not measured
 rather than guessed at, that it writes nothing, and that it reports counts and
-no score (`style-check.test.mjs`). The method
+no score (`style-check.test.mjs`). And the LSP provider is held still against the seam and
+against the compiler: that the plugin registers exactly one provider and the
+seam routes a Python query to it, that a host without the seam still activates
+and registers no LSP tool, that the tool turns the model's one-based
+coordinates into the seam's zero-based positions and surfaces the seam's own
+failure codes, that the provider refuses to answer — claiming no location —
+when there is no interpreter to answer from, and that, where an interpreter
+exists, the answers are the compiler's and not a text search's: a shadowed name
+resolves to the binding the compiler resolved, a builtin claims no location,
+and an import names the imported module's own file (`lsp-provider.test.mjs`). The method
 suite also reads the craft files
 themselves: it asserts that each of the nine still carries the sections its
 design names — the three checks and the twelve shared pieces in the shared

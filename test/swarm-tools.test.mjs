@@ -104,13 +104,20 @@ const subagentsService = {
   sendMessage: async () => 'message-1',
   interrupt: () => {},
 }
+// The host's LSP seam. The LSP tool is built only on a host that has it, so
+// the counts below are counts of a host that has one.
+const lspService = {
+  registerProvider: () => () => {},
+  query: async () => ({ kind: 'locations', locations: [], resolvedWorkspaceUri: '' }),
+}
 
 const fullTools = buildSwarmTools(hostCtx({
   worktrees: worktreesService,
   agentTeams: teamsService,
   subagents: subagentsService,
+  lsp: lspService,
 }))
-check('four tools are built', fullTools.length === 4, `got ${fullTools.length}`)
+check('five tools are built', fullTools.length === 5, `got ${fullTools.length}`)
 check('the tool names are the declared ones',
   JSON.stringify(fullTools.map((entry) => entry.name)) === JSON.stringify(SWARM_TOOL_NAMES),
   JSON.stringify(fullTools.map((entry) => entry.name)))
@@ -126,18 +133,22 @@ for (const definition of fullTools) {
 // prompt never advertises a primitive this host can only fail at. The graph is
 // the exception: it derives itself from the workspace's own artefacts and reads
 // the board only as a bonus, so it waits for the tool registry alone and a host
-// without the teams service still gets it.
-check('a host without the worktrees service builds three tools',
-  buildSwarmTools(hostCtx({ agentTeams: teamsService, subagents: subagentsService })).length === 3)
+// without the teams service still gets it. The LSP tool waits for the seam,
+// so a host without it gets four tools and not five.
+check('a host without the worktrees service builds four tools',
+  buildSwarmTools(hostCtx({ agentTeams: teamsService, subagents: subagentsService, lsp: lspService })).length === 4)
 check('a host without the teams service still builds the graph tool',
-  buildSwarmTools(hostCtx({ worktrees: worktreesService, subagents: subagentsService })).length === 3)
-check('a host without the subagents service builds three tools',
-  buildSwarmTools(hostCtx({ worktrees: worktreesService, agentTeams: teamsService })).length === 3)
+  buildSwarmTools(hostCtx({ worktrees: worktreesService, subagents: subagentsService, lsp: lspService })).length === 4)
+check('a host without the subagents service builds four tools',
+  buildSwarmTools(hostCtx({ worktrees: worktreesService, agentTeams: teamsService, lsp: lspService })).length === 4)
 check('a host without any of the three services still builds the graph tool',
   buildSwarmTools(hostCtx()).length === 1)
 check('the graph tool is the one that survives a host with no service at all',
   buildSwarmTools(hostCtx()).map((entry) => entry.name).join(',') === 'swarm_graph',
   buildSwarmTools(hostCtx()).map((entry) => entry.name).join(','))
+check('a host without the lsp service builds no LSP tool',
+  buildSwarmTools(hostCtx({ worktrees: worktreesService, agentTeams: teamsService, subagents: subagentsService }))
+    .some((entry) => entry.name === 'swarm_lsp') === false)
 
 // --- swarm_worktree ---------------------------------------------------------
 

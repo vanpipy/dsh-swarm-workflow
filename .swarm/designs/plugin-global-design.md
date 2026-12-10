@@ -58,6 +58,32 @@ composes none, and this host has no language server — so "use the native tools
 table and a language server per language, not a flag. The style measurement's own text detectors stay exactly as they
 are; their design of record still stands.
 
+**Amended 2026-12-11 (round r20, the user's instruction m14028: *"I think we should follow the B because the base should
+be from the a compiler, the clone has been done, please check D:\project\deepseek-harness to finish the config first"*):
+option B becomes a real capability — a compiler-backed provider on the host's own LSP seam — and the host's side of it is
+configured and measured.** The evaluation's option B said the plugin would *take* `@deepseek-ai/dsh-lsp` and own the seam
+instance; the measurement corrected that shape. The plugin ships **zero npm dependencies** and cannot grow one here: a
+`link:` dependency's own dependencies are never installed for it, and the host's resolver routes a bare import to the host's
+copy only when the importer declares it as a peer. So the seam is **composed by the profile** and the plugin **consumes
+the service**. What the plugin owns is the *provider* — the part that answers — and the model-facing tool that calls the
+seam. The seam itself stays the host's, which is what keeps the duplicate-instance risk out of the design instead of
+managing it. The configuration, landed and measured in the installed host: the seam is installed as
+`@deepseek-ai/dsh-lsp@0.2.1-rc.5` (the only published line whose peer set matches this host's own — cordis 4.0.5 and the
+`dsh-*` set at 0.2.1-rc.5), and it is composed by a **patch insert** in the profile's `cordis.patch.yml`, because the
+package declares no `dsh.bundle` manifest and a name in `dsh.profile.bundles` composes nothing. Four facts were measured
+in the running host, not assumed: the seam mounts from that insert; a consumer that waits with `ctx.inject(['lsp'], fiber)`
+receives it **even when the seam mounts after it** (the deployment order: the plugin's own patch is a bundle layer, the
+profile's patch layer comes later); `registerProvider` succeeds, which is only possible when the seam is bound to the
+host's own Cordis instance — there is no second instance to reconcile; and the seam routes a query by the file's final
+extension and releases the extension when the provider is disposed. The provider answers from a **compiler's** semantic
+model (the Python front end's own `ast` and `symtable`), never from a text search, and it names the compiler it could not
+find instead of guessing. The plugin's own behaviour changes only by gaining one tool (`swarm_lsp`) and, when the host has
+no seam, by nothing at all: the plugin still activates and registers no LSP tool. **Nothing below changes because of
+this**: the style measurement's front end is still a grammar, its detectors are untouched, and its design of record still
+stands — the evaluation's verdict (the seam decides 0 of the 15 style rules) is untouched too. The round is
+`global-design r20` in `.swarm/ledger.md`; the requirement set is `.swarm/requirements/lsp-compiler-provider.md`; the
+report is `.swarm/reports/lsp-compiler-provider.md`.
+
 ---
 
 ## 0. Why this document exists
