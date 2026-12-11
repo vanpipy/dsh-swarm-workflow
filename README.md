@@ -166,6 +166,17 @@ the plugin ships none: the compiler is the front end. The two front ends are
 separate programs behind one provider, and the seam's own routing decides
 which one a query reaches by the file's extension.
 
+Go is answered the same way, from the Go toolchain's own type checker — the
+`go/types` model the compiler builds for itself — so a name that is shadowed by
+a local, promoted out of an embedded type, or declared by an interface and
+implemented elsewhere is answered by the compiler's own binding and not by a
+text search. A field and a local that share a name are two objects to the
+compiler, and the answers keep them apart: the field is found at the sites the
+field is read at, the local at the sites the local is read at, and a text
+search over the same file finds one word where the compiler finds two things.
+The three front ends are separate programs behind one provider, and the seam's
+own routing decides which one a query reaches by the file's extension.
+
 The provider never guesses. When no interpreter is found the call **fails** with
 the code `LSP_COMPILER_UNAVAILABLE`, and the failure names what is missing
 (`DSH_PYTHON`) and every candidate that was tried. It does not return an empty
@@ -183,10 +194,25 @@ this path answers only where the machine carries one. A Java query costs a JVM:
 the front end runs in the compiler's source-file mode, which needs the JDK and
 writes nothing, so nothing is cached and nothing is left behind.
 
-The provider ships at `tools/lsp/index.mjs`, and the two analyzers it drives
-at `tools/lsp/python-semantics/python-semantics.py` and
-`tools/lsp/java-semantics/JavaSemantics.java` — one directory per language, so
-the two front ends have the same shape; all three are in the package, so an
+Go is held to the same rule, and its compiler is the machine's: the toolchain
+is looked for in `DSH_GO_HOME`, then `GOROOT`, then `go` on `PATH`, and a
+machine without one gets the same refusal — the same code, and a failure that
+names the Go toolchain it did not find. The last candidate is the machine's own
+`PATH`, read from the registry, because a process that was started before the
+toolchain was installed keeps the old one: the process's `PATH` is a promise
+the machine may have broken. The DSH runtime ships no Go toolchain, so this
+path answers only where the machine carries one. A Go query costs a compile of
+the front end: it runs in the toolchain's file-list mode, which needs the
+toolchain and writes nothing into the workspace, so nothing is cached and
+nothing is left behind. The front end is standard library only — no module of
+its own and no dependency to fetch — so it runs on a machine with no module
+cache and no network.
+
+The provider ships at `tools/lsp/index.mjs`, and the three analyzers it drives
+at `tools/lsp/python-semantics/python-semantics.py`,
+`tools/lsp/java-semantics/JavaSemantics.java` and
+`tools/lsp/go-semantics/go-semantics.go` — one directory per language, so
+the three front ends have the same shape; all four are in the package, so an
 installed plugin carries its own front ends. The Java one is run in the
 compiler's source-file mode, which needs a JDK and writes nothing, so no
 cache and no class files are left behind.
@@ -528,7 +554,7 @@ README.md                     this file: what the bundle does, how it is install
 test/                         the suite that travels with the bundle
 tools/task-graph/             the task-graph derivation the `swarm_graph` tool runs: `derive.mjs` reads the artefacts, `ops.mjs` answers the five questions, `index.mjs` is the entry point, `cli.mjs` and `build.mjs` are the command line
 tools/code-style/               the style measurement: `check.mjs` takes an implementation and reports, `rules.mjs` holds the corpus's own rule texts and the anchoring check that refuses to measure a rule that has moved, `detectors.mjs` decides — counts and places, no score, no grade (`node tools/code-style/check.mjs <path>`)
-tools/lsp/                     the compiler-backed LSP provider: `index.mjs` finds an interpreter or a JDK and answers the seam's four operations for Python and for Java, `python-semantics/python-semantics.py` is the analyzer that reads the interpreter's own front end (`ast` and `symtable`), and `java-semantics/JavaSemantics.java` is the analyzer that reads javac's own semantic model (`com.sun.source`)
+tools/lsp/                     the compiler-backed LSP provider: `index.mjs` finds an interpreter, a JDK or a Go toolchain and answers the seam's four operations for Python, for Java and for Go, `python-semantics/python-semantics.py` is the analyzer that reads the interpreter's own front end (`ast` and `symtable`), `java-semantics/JavaSemantics.java` is the analyzer that reads javac's own semantic model (`com.sun.source`), and `go-semantics/go-semantics.go` is the analyzer that reads the Go toolchain's own type checker (`go/types`)
 GRAPH-CAPABILITY.md           the task graph written down: every node and edge type, the rule behind each edge, the five questions, the id conventions, and what is a cache
 ```
 
@@ -584,19 +610,24 @@ the corpus, that a file the corpus has no rule set for is named as not measured
 rather than guessed at, that it writes nothing, and that it reports counts and
 no score (`style-check.test.mjs`). And the LSP provider is held still against the seam and
 against the compilers: that the plugin registers exactly one provider, that the
-provider claims `.py` and `.java` and the seam routes each query to it with the
+provider claims `.py`, `.java` and `.go` and the seam routes each query to it with the
 language id it mapped, that a host without the seam still activates and
 registers no LSP tool, that the tool turns the model's one-based coordinates
 into the seam's zero-based positions and surfaces the seam's own failure codes,
 that the provider refuses to answer — claiming no location — when there is no
 interpreter to answer from, names the JDK to set when there is no Java compiler
-to answer from, and that, where a compiler exists, the answers are the
+to answer from, names the Go toolchain to set when there is no Go toolchain to
+answer from, and that, where a compiler exists, the answers are the
 compiler's and not a text search's: for Python a shadowed name resolves to the
 binding the compiler resolved, a builtin claims no location, and an import
 names the imported module's own file; for Java a name shadowed by a local
 resolves to the local, an overloaded name resolves to the overload the argument
 type chooses, an inherited member resolves to the superclass's own file, and an
-interface method resolves to the implementation (`lsp-provider.test.mjs`). The method
+interface method resolves to the implementation; for Go a field shadowed by a
+local resolves to the one under the cursor, the field and the local keep their
+own reference sets, a promoted member resolves to the field it was promoted
+from, and an interface method resolves to the method that implements it
+(`lsp-provider.test.mjs`). The method
 suite also reads the craft files
 themselves: it asserts that each of the nine still carries the sections its
 design names — the three checks and the twelve shared pieces in the shared

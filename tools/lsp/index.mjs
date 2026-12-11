@@ -2,7 +2,7 @@
  * The compiler-backed provider for the host's LSP seam.
  *
  * The host's seam routes a navigation question to a provider by file
- * extension. This provider answers for two languages, from two compilers,
+ * extension. This provider answers for three languages, from three compilers,
  * through one registration:
  *
  *   - Python: the interpreter that is on the machine reads the file with the
@@ -11,12 +11,14 @@
  *     way the compiler binds it and not the way the next piece of text that
  *     happens to spell it happens to sit;
  *   - Java: the JDK's own compiler answers the same way, through a front end
- *     that asks javac's semantic model (`java-semantics/JavaSemantics.java`).
+ *     that asks javac's semantic model (`java-semantics/JavaSemantics.java`);
+ *   - Go: the Go toolchain's own compiler answers the same way, through a
+ *     front end that asks go/types (`go-semantics/go-semantics.go`).
  *
  * The seam hands the provider the language id its own routing derived, so the
  * provider dispatches on that id: a `.java` question reaches the Java front
- * end and a `.py` question reaches the Python front end, through one
- * registration.
+ * end, a `.go` question reaches the Go front end and a `.py` question reaches
+ * the Python front end, through one registration.
  *
  * The seam's protocol is one JSON request in and one JSON answer out. This
  * module is the half that speaks to the compiler and hands the answer back
@@ -31,10 +33,13 @@
  *
  * Nothing here guesses. A machine with no Python interpreter is a named
  * failure that lists every candidate that was tried, never a silent empty
- * answer; a machine with no JDK is the same story with the JDK's name; and a
- * file the compiler cannot parse is reported as exactly that.
+ * answer; a machine with no JDK is the same story with the JDK's name; a
+ * machine with no Go toolchain is the same story with the toolchain's name,
+ * and the toolchain is found even when the process's own PATH has gone stale,
+ * because the machine's own PATH is read from the registry; and a file the
+ * compiler cannot parse is reported as exactly that.
  */
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -43,7 +48,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 export const SWARM_LSP_PROVIDER_ID = 'swarm-compiler'
 
 /** The extensions the provider answers for, and the language each one names. */
-export const EXTENSION_TO_LANGUAGE = Object.freeze({ '.py': 'python', '.java': 'java' })
+export const EXTENSION_TO_LANGUAGE = Object.freeze({ '.py': 'python', '.java': 'java', '.go': 'go' })
 
 /** The questions the provider answers. */
 export const LSP_OPERATIONS = Object.freeze([
@@ -65,11 +70,39 @@ const JAVA_BINARY = process.platform === 'win32' ? 'java.exe' : 'java'
 /** The javac launcher, as the machine names it. */
 const JAVAC_BINARY = process.platform === 'win32' ? 'javac.exe' : 'javac'
 
+/** The front end that reads a Go file with the Go compiler's own semantics. */
+export const GO_SEMANTICS_SCRIPT = fileURLToPath(new URL('./go-semantics/go-semantics.go', import.meta.url))
+
+/** The go launcher, as the machine names it. */
+const GO_BINARY = process.platform === 'win32' ? 'go.exe' : 'go'
+
+/**
+ * The registry keys that hold the machine's own PATH, in the order the machine
+ * builds its own PATH from them: the machine's PATH first, the user's own PATH
+ * second.
+ */
+const REGISTRY_PATH_KEYS = Object.freeze([
+  'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment',
+  'HKCU\\Environment',
+])
+
+/** The name the PATH value carries inside those keys. */
+const REGISTRY_PATH_VALUE = 'Path'
+
+/** The shape reg.exe prints a value in: its name, its type, its value. */
+const REGISTRY_VALUE_LINE = /^\s*(\S+)\s+(REG_[A-Z_]+)\s*(.*)$/
+
 /** The interpreter that was found, so the search happens once per session. */
 let cachedInterpreter = null
 
 /** The java launcher that was found, so the search happens once per session. */
 let cachedJavaLauncher = null
+
+/** The go launcher that was found, so the search happens once per session. */
+let cachedGoLauncher = null
+
+/** The machine's own PATH values, read from the registry once per session. */
+let cachedMachinePathValues = null
 
 /**
  * Forget the compilers this module found.
@@ -77,12 +110,17 @@ let cachedJavaLauncher = null
  * Only the test suite needs this: a suite that runs the search twice — once
  * with a compiler and once without — must see both answers. It forgets the
  * Python interpreter and the Java launcher alike, because the suite asks both
- * front ends the same question: what happens on a machine that has none.
+ * front ends the same question: what happens on a machine that has none. It
+ * forgets the Go launcher and the machine's own PATH the same way, because a
+ * suite that asks about a machine with no Go toolchain must not see the
+ * toolchain an earlier search found.
  * @returns {void}
  */
 export function resetInterpreterCache() {
   cachedInterpreter = null
   cachedJavaLauncher = null
+  cachedGoLauncher = null
+  cachedMachinePathValues = null
 }
 
 /**
@@ -161,6 +199,40 @@ export function javaCandidates(options = {}) {
 }
 
 /**
+ * The Go toolchains this machine may have, in the order they are tried.
+ *
+ * The explicit setting comes first, because a person who set it meant it. The
+ * machine's own GOROOT comes next, because the toolchain says where it is. The
+ * names on PATH come next, because a name on PATH is a promise the machine may
+ * or may not keep. The machine's OWN PATH comes last, and only on Windows: a
+ * process that started before the toolchain was installed cannot see it through
+ * its own PATH, and the registry is where the machine says where its PATH is.
+ *
+ * What runs the front end is the toolchain's go launcher, so a candidate that
+ * names a toolchain home names the launcher inside it.
+ * @param {object} [options] - where to look.
+ * @param {object} [options.env] - the environment to read.
+ * @returns {object[]} the candidates, each with the command and where it came from.
+ */
+export function goCandidates(options = {}) {
+  const env = options.env ?? process.env
+  const candidates = []
+  const explicit = firstNonEmpty(env.DSH_GO_HOME)
+  if (explicit !== null) {
+    candidates.push({ command: goLauncherIn(explicit), kind: 'path', source: 'DSH_GO_HOME' })
+  }
+  const goroot = firstNonEmpty(env.GOROOT)
+  if (goroot !== null) {
+    candidates.push({ command: goLauncherIn(goroot), kind: 'path', source: 'GOROOT' })
+  }
+  candidates.push({ command: 'go', kind: 'name', source: 'PATH' })
+  for (const directory of machinePathDirectories(options)) {
+    candidates.push({ command: path.join(directory, GO_BINARY), kind: 'path', source: 'the machine PATH' })
+  }
+  return candidates
+}
+
+/**
  * The interpreters the DSH runtime shipped, when this machine has one.
  *
  * The runtime lays its tools out side by side: `dependencies/node/bin/node`
@@ -215,6 +287,23 @@ function javaLauncherIn(home) {
 }
 
 /**
+ * The go launcher inside a Go toolchain.
+ *
+ * A toolchain keeps its launcher in `bin`, beside the rest of the toolchain,
+ * and a toolchain home is often named `go` itself, so a home is always a home.
+ * A setting that names the launcher by its full file name is taken at its word,
+ * because that is what it says.
+ * @param {string} home - the toolchain's own directory.
+ * @returns {string} the launcher.
+ */
+function goLauncherIn(home) {
+  const trimmed = home.trim()
+  const base = path.basename(trimmed).toLowerCase()
+  if (base === GO_BINARY && path.extname(base) !== '') return trimmed
+  return path.join(trimmed, 'bin', GO_BINARY)
+}
+
+/**
  * The directories PATH names.
  * @param {object} env - the environment to read.
  * @returns {string[]} the directories, in PATH's own order.
@@ -225,6 +314,145 @@ function pathDirectories(env) {
     .split(path.delimiter)
     .map((entry) => entry.trim().replace(/^"|"$/g, ''))
     .filter((entry) => entry.length > 0)
+}
+
+/**
+ * The directories the machine's own PATH names.
+ *
+ * A process that started before the machine's PATH last changed keeps the PATH
+ * it was started with, and a toolchain installed after that is invisible to
+ * it. The registry is where the machine's own PATH lives, so it is read there:
+ * the machine's PATH first, the user's own PATH second, the way the machine
+ * builds its own PATH from the two.
+ *
+ * The registry is read once per session: it does not change in the middle of
+ * one, and asking it again for every question would cost a process per
+ * question. Only Windows keeps a PATH in the registry.
+ * @param {object} [options] - where to look.
+ * @param {object} [options.env] - the environment to read.
+ * @returns {string[]} the directories, in the machine's own order.
+ */
+function machinePathDirectories(options = {}) {
+  const env = options.env ?? process.env
+  const directories = []
+  for (const value of machinePathValues()) {
+    for (const directory of registryPathEntries(value, env)) {
+      directories.push(directory)
+    }
+  }
+  return directories
+}
+
+/**
+ * The PATH values the registry holds, read once per session.
+ * @returns {string[]} the values, in the machine's own order.
+ */
+function machinePathValues() {
+  if (cachedMachinePathValues !== null) return cachedMachinePathValues
+  const values = []
+  if (process.platform === 'win32') {
+    for (const key of REGISTRY_PATH_KEYS) {
+      const value = readRegistryPathValue(key)
+      if (value !== null) values.push(value)
+    }
+  }
+  cachedMachinePathValues = values
+  return cachedMachinePathValues
+}
+
+/**
+ * The PATH value one registry key holds.
+ *
+ * reg.exe prints a value as its name, its type and its value, and prints a
+ * value too long for one line on a line of its own after it. Both are read
+ * here, and nothing else is.
+ * @param {string} key - the registry key to read.
+ * @returns {string | null} the value, or null when the key holds none.
+ */
+function readRegistryPathValue(key) {
+  const result = spawnSync(regCommand(), ['query', key, '/v', REGISTRY_PATH_VALUE], {
+    encoding: 'utf8',
+    windowsHide: true,
+  })
+  if (result === null || result.error !== undefined || result.status !== 0) return null
+  return parseRegistryPathValue(typeof result.stdout === 'string' ? result.stdout : '')
+}
+
+/**
+ * The PATH value reg.exe printed.
+ *
+ * The value is what follows the type on the Path line. A line after it that is
+ * not another value is the rest of the same value, because a value too long
+ * for one line is printed on a line of its own.
+ * @param {string} output - what reg.exe printed.
+ * @returns {string | null} the value, or null when the output names none.
+ */
+export function parseRegistryPathValue(output) {
+  const lines = typeof output === 'string' ? output.split(/\r?\n/) : []
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]
+    const match = REGISTRY_VALUE_LINE.exec(line)
+    if (match === null) continue
+    if (match[1].toLowerCase() !== REGISTRY_PATH_VALUE.toLowerCase()) continue
+    const value = match[3].trim()
+    const continuation = lines[index + 1]
+    if (continuation === undefined) return value
+    if (continuation.trim().length === 0) return value
+    if (REGISTRY_VALUE_LINE.test(continuation)) return value
+    return `${value} ${continuation.trim()}`.trim()
+  }
+  return null
+}
+
+/**
+ * The reg.exe this machine has.
+ *
+ * The full path comes first, because a process whose PATH has gone stale may
+ * not find reg.exe at all, and the registry is the answer to a stale PATH. The
+ * bare name is the fallback, for a machine that keeps reg.exe on its PATH.
+ * @returns {string} the command to run.
+ */
+function regCommand() {
+  const systemRoot = typeof process.env.SystemRoot === 'string' && process.env.SystemRoot.length > 0
+    ? process.env.SystemRoot
+    : 'C:\\Windows'
+  const full = path.join(systemRoot, 'System32', 'reg.exe')
+  return existsSync(full) ? full : 'reg'
+}
+
+/**
+ * The directories one PATH value names.
+ *
+ * The value is a list of directories separated by `;`, and it may carry the
+ * machine's own variables: `%USERPROFILE%` names the user's own directory and
+ * `%PATH%` names the PATH this process was started with. Both are expanded
+ * here, because the registry holds the value as the machine wrote it. Every
+ * other variable is left as it is: the provider does not know what the machine
+ * meant by it, and a directory named `%SOMETHING%\bin` is not a directory this
+ * process can look in.
+ * @param {string} value - the PATH value.
+ * @param {object} env - the environment to read.
+ * @returns {string[]} the directories, in the value's own order.
+ */
+function registryPathEntries(value, env) {
+  return expandRegistryVariables(value, env)
+    .split(';')
+    .map((entry) => entry.trim().replace(/^"|"$/g, ''))
+    .filter((entry) => entry.length > 0)
+}
+
+/**
+ * The variables one PATH value carries, expanded.
+ * @param {string} value - the PATH value.
+ * @param {object} env - the environment to read.
+ * @returns {string} the value, with the variables it carries expanded.
+ */
+function expandRegistryVariables(value, env) {
+  const profile = firstNonEmpty(env.USERPROFILE, env.HOME) ?? ''
+  const processPath = typeof env.PATH === 'string' ? env.PATH : ''
+  return value
+    .replace(/%USERPROFILE%/gi, profile)
+    .replace(/%PATH%/gi, processPath)
 }
 
 /**
@@ -287,6 +515,9 @@ const PYTHON_PROBE = Object.freeze(['-c', 'import sys'])
 
 /** The arguments that ask a JDK whether it runs. */
 const JAVA_PROBE = Object.freeze(['-version'])
+
+/** The arguments that ask a Go toolchain whether it runs. */
+const GO_PROBE = Object.freeze(['version'])
 
 /**
  * Whether a candidate compiler runs.
@@ -401,6 +632,63 @@ async function javaLauncherFrom(candidates, options = {}) {
 }
 
 /**
+ * The go launcher this machine has.
+ *
+ * The search happens once and the answer is kept: a navigation question is
+ * asked many times in a session and the toolchain does not change in the
+ * middle of one.
+ *
+ * A caller that already knows which launcher to use says so, and a caller
+ * that wants the search to fail on purpose says so too: `goCandidates`
+ * replaces the list this machine offers, and so does `candidates` — the same
+ * list the Python path reads — so the question asked of "a machine with no Go
+ * toolchain" is asked exactly, on every machine. An explicitly offered list is
+ * searched every time: it is the caller's question, and a launcher found by an
+ * earlier search would answer a different one.
+ * @param {object} [options] - where to look.
+ * @param {string} [options.goPath] - the launcher the caller already knows.
+ * @param {object[]} [options.goCandidates] - the candidates to try, instead of the ones this machine offers.
+ * @param {object[]} [options.candidates] - the shared candidate list, used when no Go list is given.
+ * @param {object} [options.env] - the environment to read.
+ * @returns {Promise<string>} the launcher to run.
+ */
+export async function resolveGoLauncher(options = {}) {
+  if (typeof options.goPath === 'string' && options.goPath.trim().length > 0) {
+    return options.goPath.trim()
+  }
+  const offered = Array.isArray(options.goCandidates)
+    ? options.goCandidates
+    : (Array.isArray(options.candidates) ? options.candidates : null)
+  if (offered !== null) return goLauncherFrom(offered, { cache: false })
+  if (cachedGoLauncher !== null) return cachedGoLauncher
+  return goLauncherFrom(goCandidates(options))
+}
+
+/**
+ * The launcher the first candidate that runs offers.
+ *
+ * An explicitly offered list is searched every time and its result is not
+ * remembered: it is the caller's question, and a launcher found by an earlier
+ * search would answer a different one.
+ * @param {object[]} candidates - the candidates to try.
+ * @param {object} [options] - how the result is kept.
+ * @param {boolean} [options.cache] - whether a launcher found here is remembered for the session.
+ * @returns {Promise<string>} the launcher to run.
+ */
+async function goLauncherFrom(candidates, options = {}) {
+  const remember = options.cache !== false
+  const tried = []
+  for (const candidate of candidates) {
+    tried.push(candidate.command)
+    if (!(await canRun(candidate, GO_PROBE))) continue
+    if (!remember) return candidate.command
+    cachedGoLauncher = candidate.command
+    return cachedGoLauncher
+  }
+  throw compilerMissing('Go toolchain', 'Set DSH_GO_HOME to the toolchain to use', tried)
+}
+
+/**
  * The file the question is about, as an absolute path.
  *
  * A relative path is resolved against the workspace root the seam was given,
@@ -426,11 +714,14 @@ export function resolveFilePath(request) {
  * @param {string[]} args - its arguments.
  * @param {string} payload - what to write to its standard input.
  * @param {AbortSignal} [signal] - the signal that stops it.
+ * @param {object} [options] - how to run it.
+ * @param {string} [options.cwd] - the directory to run it in.
  * @returns {Promise<{ code: number, stdout: string, stderr: string }>} what it said.
  */
-function runProcess(command, args, payload, signal) {
+function runProcess(command, args, payload, signal, options = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
+    const cwd = typeof options.cwd === 'string' && options.cwd.length > 0 ? options.cwd : undefined
+    const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, cwd })
     let stdout = ''
     let stderr = ''
     let settled = false
@@ -572,6 +863,84 @@ export async function runJavaAnalysis(request, options = {}) {
 }
 
 /**
+ * Ask the Go compiler one question.
+ *
+ * The front end runs in the toolchain's file-list mode — `go run <file> <flags>`
+ * — so the toolchain compiles it and runs it, and nothing is written into the
+ * workspace. The request travels in the flags, because the Go idiom for a
+ * simple program is `flag`, and the answer comes back as one JSON object on
+ * stdout, in the same shape the Java front end answers in.
+ *
+ * The front end runs in its own directory, so the module context it works in
+ * is its own and never the user's project. A front end that is not installed
+ * has no directory of its own, and the question runs in the provider's own
+ * directory instead: the toolchain then names the front end it could not find,
+ * which is the failure the caller needs to hear.
+ *
+ * @param {object} request - the seam's request.
+ * @param {object} [options] - how to ask.
+ * @param {string} [options.goPath] - the toolchain to run.
+ * @param {string} [options.goScriptPath] - the front end to run.
+ * @param {AbortSignal} [options.signal] - the signal that stops the question.
+ * @returns {Promise<object>} the front end's answer, as JSON.
+ */
+export async function runGoAnalysis(request, options = {}) {
+  const launcher = await resolveGoLauncher(options)
+  const script = typeof options.goScriptPath === 'string' ? options.goScriptPath : GO_SEMANTICS_SCRIPT
+  const position = request?.position ?? {}
+  const args = [
+    'run',
+    script,
+    '-operation', typeof request?.operation === 'string' ? request.operation : '',
+    '-file', resolveFilePath(request),
+    '-line', String(Number.isInteger(position.line) ? position.line : 0),
+    '-character', String(Number.isInteger(position.character) ? position.character : 0),
+    '-workspace', typeof request?.workspaceRoot === 'string' ? request.workspaceRoot : '',
+    '-go', launcher,
+  ]
+  const answer = await runProcess(launcher, args, '', options.signal, { cwd: goWorkingDirectory(script) })
+  if (answer.code !== 0) {
+    const reason = answer.stderr.trim().length > 0 ? answer.stderr.trim() : `the toolchain exited with ${answer.code}`
+    const error = new Error(`the Go compiler could not answer: ${reason}`)
+    error.code = 'LSP_COMPILER_FAILED'
+    throw error
+  }
+  let parsed = null
+  try {
+    parsed = JSON.parse(answer.stdout)
+  } catch (error) {
+    const failure = new Error(`the Go compiler answered with something that is not JSON: ${error?.message ?? String(error)}`)
+    failure.code = 'LSP_MALFORMED_RESPONSE'
+    throw failure
+  }
+  if (parsed !== null && typeof parsed === 'object' && typeof parsed.error === 'string') {
+    // The front end named the failure itself: a file that is not in a module,
+    // a file it cannot read. The name is carried on, and nothing is guessed in
+    // its place.
+    const failure = new Error(parsed.error)
+    failure.code = 'LSP_COMPILER_ERROR'
+    throw failure
+  }
+  return parsed
+}
+
+/**
+ * The directory the Go front end runs in.
+ *
+ * The front end runs in its own directory, so the module context it works in
+ * is its own and never the user's project. A front end that is not installed
+ * has no directory of its own, and the question runs in the provider's own
+ * directory instead: the toolchain then names the front end it could not find.
+ * @param {string} script - the front end's own file.
+ * @returns {string} the directory to run it in.
+ */
+function goWorkingDirectory(script) {
+  const directory = path.dirname(script)
+  if (existsSync(directory)) return directory
+  return path.dirname(fileURLToPath(import.meta.url))
+}
+
+/**
  * A range the way the seam carries one.
  * @param {object} range - the analyzer's range.
  * @returns {object} the range.
@@ -654,17 +1023,19 @@ function languageFor(request) {
  * The table is the dispatch: one registration, one answer per language, and
  * the front ends are the same shape — a question in, an answer out.
  */
-const FRONT_ENDS = Object.freeze({ python: runAnalysis, java: runJavaAnalysis })
+const FRONT_ENDS = Object.freeze({ python: runAnalysis, java: runJavaAnalysis, go: runGoAnalysis })
 
 /**
  * The provider the plugin registers on the seam.
  *
  * The seam routes by extension, so the provider answers for the languages its
- * own table names — Python and Java — and for nothing else. A question about
- * a file this provider does not handle is the seam's to refuse, not this one's.
+ * own table names — Python, Java and Go — and for nothing else. A question
+ * about a file this provider does not handle is the seam's to refuse, not this
+ * one's.
  *
  * The candidate list is the one the question's own language reads: a Python
- * question reads it as interpreters, a Java question reads it as JDKs.
+ * question reads it as interpreters, a Java question reads it as JDKs, a Go
+ * question reads it as toolchains.
  * @param {object} [options] - how to ask the compiler.
  * @returns {object} the provider.
  */

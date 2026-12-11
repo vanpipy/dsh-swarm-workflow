@@ -1,16 +1,16 @@
 {
   "version": 1,
-  "updatedBy": "G21 — round r21 (\"the Java front end for the LSP seam\"), the module-coverage baseline",
+  "updatedBy": "G22 — round r22 (\"the Go front end for the LSP seam\"), the module-coverage baseline",
   "updatedAt": "2026-12-11",
   "previous": {
-    "round": "G20",
-    "updatedBy": "G20 — round r20 (\"the compiler-backed LSP provider\"), the module-coverage baseline",
+    "round": "G21",
+    "updatedBy": "G21 — round r21 (\"the Java front end for the LSP seam\"), the module-coverage baseline",
     "updatedAt": "2026-12-11",
     "shippedModules": 13,
-    "shippedJavaScriptLines": 8391,
-    "note": "The G20 record, kept so the movement is visible: it recorded 13 shipped modules and 8 391 shipped JavaScript lines; the reasons are in this file's previousNote and in the round report for G20 (.swarm/reports/lsp-compiler-provider.md)."
+    "shippedJavaScriptLines": 8651,
+    "note": "The G21 record, kept so the movement is visible: it recorded 13 shipped modules and 8 651 shipped JavaScript lines; the reasons are in this file's previousNote and in the round report for G21 (.swarm/reports/lsp-java-provider.md)."
   },
-  "previousNote": "This round (G21, 2026-12-11) added the Java front end for the LSP seam. No shipped module is new: tools/lsp/java-semantics/JavaSemantics.java is a Java file, so the gate does not measure it; it ships because tools/ is shipped, and the provider finds it beside itself. tools/lsp/index.mjs grew from 430 lines to 689 (the provider became a per-language registry that dispatches on the seam's language id, the JDK's lookup, the Java front end's runner, and the refusal helper both languages share). index.js grew by one line (2538 -> 2539): the LSP tool's description names Java beside Python, and the module header no longer calls the provider a Python provider. The shipped set moves from 13 modules and 8 391 lines to 13 modules and 8 651 lines. One recorded function span moved for a reason that is not a bigger body: the gate measures a span from a top-level declaration to the line before the next one, so runAnalysis's span now absorbs runJavaAnalysis's doc comment (47 -> 58, the declaration now starting at line 478). The reasons and the evidence are in the round report for G21 (.swarm/reports/lsp-java-provider.md) and in this file's previous record.",
+  "previousNote": "This round (G22, 2026-12-11) added the Go front end for the LSP seam. No shipped module is new: tools/lsp/go-semantics/go-semantics.go is a Go file, so the gate does not measure it; it ships because tools/ is shipped, and the provider finds it beside itself. tools/lsp/index.mjs grew from 689 lines to 1 060 (the registry gained a third language: the .go extension, the Go toolchain's lookup that reads the machine's own PATH from the registry when the process's PATH is stale, the Go front end's runner, and the refusal helper the three languages share). index.js did not move (2 539 lines): the LSP tool's description and the module header name Go beside Python and Java in the two places they already named Java, so the count is unchanged. The shipped set moves from 13 modules and 8 651 lines to 13 modules and 9 022 lines. One recorded function span moved for a reason that is not a bigger body: the gate measures a span from a top-level declaration to the line before the next one, so runJavaAnalysis's span is now 60 (the declaration now starting at line 827, with runGoAnalysis following it) — the Java runner's own body did not change. The reasons and the evidence are in the round report for G22 (.swarm/reports/lsp-go-provider.md) and in this file's previous record.",
   "designOfRecord": {
     "source": ".swarm/designs/plugin-global-design.md §5 (the design of record), read 2026-12-09",
     "enforced": false,
@@ -160,11 +160,11 @@
     },
     {
       "path": "tools/lsp/index.mjs",
-      "lineSpan": 689,
+      "lineSpan": 1060,
       "longestFunction": {
-        "name": "runAnalysis",
-        "span": 58,
-        "start": 478
+        "name": "runJavaAnalysis",
+        "span": 60,
+        "start": 827
       }
     }
   ]

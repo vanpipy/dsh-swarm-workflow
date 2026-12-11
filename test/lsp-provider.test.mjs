@@ -6,13 +6,13 @@
  * compiler resolved — so a name is bound the way the compiler binds it and not
  * the way the next piece of text that happens to spell it happens to sit.
  *
- * This suite proves six things, and each of them can fail:
+ * This suite proves seven things, and each of them can fail:
  *
  *   1. the plugin registers exactly ONE provider on the host's seam, that one
- *      registration is a registry — it claims `.py` as `python` and `.java`
- *      as `java` — and the seam's own routing reaches the provider's `query`
- *      with the language id it derived (a fake seam, modelled on the host's
- *      `@deepseek-ai/dsh-lsp`, does the routing);
+ *      registration is a registry — it claims `.py` as `python`, `.java` as
+ *      `java` and `.go` as `go` — and the seam's own routing reaches the
+ *      provider's `query` with the language id it derived (a fake seam, modelled
+ *      on the host's `@deepseek-ai/dsh-lsp`, does the routing);
  *   2. a host WITHOUT the seam loses nothing: the other four primitives still
  *      register, and no LSP tool is registered at all;
  *   3. the tool speaks the model's coordinates — one-based in, the seam's
@@ -33,18 +33,26 @@
  *      are the field's own sites and not the local's, a hover names the
  *      element the compiler resolved, a position that holds no name is
  *      answered empty, and a file the front end cannot read is a NAMED
- *      failure — never an empty answer, and never a bare exception.
+ *      failure — never an empty answer, and never a bare exception;
+ *   7. the Go front end answers from the Go compiler's own model: the field a
+ *      local shadows and the local that shadows it are told apart, each keeps
+ *      its own set of references, a member promoted out of an embedded struct
+ *      is answered where it is declared, an interface method is answered with
+ *      the implementation that overrides it, and a hover names the kind, the
+ *      name and the type the compiler gives the object — a struct field is a
+ *      field, not a variable.
  *
- * The fourth group needs a Python interpreter and the sixth a JDK. A machine
- * without one runs every other check and reports the arm as SKIPPED — a run
- * that skipped an arm never reads as a run that verified it.
+ * The fourth group needs a Python interpreter, the sixth a JDK and the
+ * seventh a Go toolchain. A machine without one runs every other check and
+ * reports the arm as SKIPPED — a run that skipped an arm never reads as a run
+ * that verified it.
  *
  * Run it with the host's own binary as Node:
  *   $env:ELECTRON_RUN_AS_NODE="1"
  *   & "D:\software\dsh\DeepSeek Harness.exe" test/lsp-provider.test.mjs
  * or with any Node: npm test
  */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -52,7 +60,9 @@ import * as bundle from '../index.js'
 import { ModelContext } from './lib/cordis-model.mjs'
 import {
   createCompilerProvider,
+  GO_SEMANTICS_SCRIPT,
   resetInterpreterCache,
+  resolveGoLauncher,
   resolveJavaLauncher,
   resolvePythonInterpreter,
   SWARM_LSP_PROVIDER_ID,
@@ -284,10 +294,10 @@ function mountHost(options = {}) {
   check('the provider names the language the seam hands it',
     provider?.extensionToLanguage?.['.py'] === 'python', JSON.stringify(provider?.extensionToLanguage?.['.py']))
   // The registration is a registry of languages, not of one file type: it
-  // claims the two extensions the seam routes to a front end by, and nothing
-  // else (R-JAVA-1).
-  check('the provider claims no extension but Python and Java',
-    Object.keys(provider?.extensionToLanguage ?? {}).every((extension) => extension === '.py' || extension === '.java'),
+  // claims the extensions the seam routes to a front end by, and nothing else
+  // (R-JAVA-1, R-GO-1).
+  check('the provider claims no extension but Python, Java and Go',
+    Object.keys(provider?.extensionToLanguage ?? {}).every((extension) => extension === '.py' || extension === '.java' || extension === '.go'),
     JSON.stringify(Object.keys(provider?.extensionToLanguage ?? {})))
   check('the provider reserves an id of its own', provider?.id === SWARM_LSP_PROVIDER_ID, String(provider?.id))
   check('the LSP tool is registered alongside the provider', registered.includes('swarm_lsp'), registered.join(','))
@@ -561,8 +571,8 @@ if (interpreter === null) {
   // the whole of it, and the seam routes by it.
   check('the plugin registers exactly one provider on the seam',
     seam.providers.length === 1, `got ${seam.providers.length}`)
-  check('the one registration claims .py and .java, and nothing else',
-    JSON.stringify(Object.keys(claims).sort()) === JSON.stringify(['.java', '.py']),
+  check('the one registration claims .py, .java and .go, and nothing else',
+    JSON.stringify(Object.keys(claims).sort()) === JSON.stringify(['.go', '.java', '.py']),
     JSON.stringify(Object.keys(claims)))
   check('the registration maps .py to the python language id',
     claims['.py'] === 'python', String(claims['.py']))
@@ -701,7 +711,7 @@ function javaAt(lines, lineText, name, nth = 1, lineNo = 1) {
  * @param {object} at - where the name sits.
  * @returns {object} the zero-based range.
  */
-function javaNameRange(name, at) {
+function nameRange(name, at) {
   return {
     start: { line: at.line, character: at.character },
     end: { line: at.line, character: at.character + name.length },
@@ -726,7 +736,7 @@ function sameRange(range, expected) {
  * @param {object} answer - the answer, or the failure it raised.
  * @returns {string} the evidence.
  */
-function javaEvidence(answer) {
+function answerEvidence(answer) {
   const failure = typeof answer?.failure === 'string' ? answer.failure : ''
   const claimed = JSON.stringify((answer?.locations ?? []).map((entry) => ({ uri: entry.uri, range: entry.range })))
   return failure.length > 0 ? `${claimed} — ${failure}` : claimed
@@ -844,9 +854,9 @@ if (javaLauncher === null) {
     shadowedFailure.length === 0
       && shadowedLocations.length === 1
       && String(shadowedLocations[0].uri).endsWith('Shadowing.java')
-      && sameRange(shadowedLocations[0].range, javaNameRange('counter', javaLocal))
+      && sameRange(shadowedLocations[0].range, nameRange('counter', javaLocal))
       && claimedLines(shadowedAnswer).includes(javaField.line) === false,
-    shadowedFailure || javaEvidence(shadowedAnswer))
+    shadowedFailure || answerEvidence(shadowedAnswer))
 
   // The argument type names the overload: the compiler binds the call to the
   // one that takes an int, and a text search cannot tell the two apart.
@@ -855,9 +865,9 @@ if (javaLauncher === null) {
   check('the compiler picks the overload the argument type names',
     overloadLocations.length === 1
       && String(overloadLocations[0].uri).endsWith('Shadowing.java')
-      && sameRange(overloadLocations[0].range, javaNameRange('helper', javaIntOverload))
+      && sameRange(overloadLocations[0].range, nameRange('helper', javaIntOverload))
       && claimedLines(overload).includes(javaStringOverload.line) === false,
-    javaEvidence(overload))
+    answerEvidence(overload))
 
   // The inherited member is answered where it is DECLARED, in the other file.
   const inherited = await askJava('goToDefinition', javaInheritedUse)
@@ -865,8 +875,8 @@ if (javaLauncher === null) {
   check('the compiler answers an inherited member in the file that declares it',
     inheritedLocations.length === 1
       && String(inheritedLocations[0].uri).endsWith('Helper.java')
-      && sameRange(inheritedLocations[0].range, javaNameRange('total', javaInheritedField)),
-    javaEvidence(inherited))
+      && sameRange(inheritedLocations[0].range, nameRange('total', javaInheritedField)),
+    answerEvidence(inherited))
 
   // A position that holds no name is answered empty — not an error, and not a
   // guess at the nearest name.
@@ -875,7 +885,7 @@ if (javaLauncher === null) {
     empty?.kind === 'locations'
       && (empty?.locations ?? []).length === 0
       && typeof empty?.failure !== 'string',
-    javaEvidence(empty))
+    answerEvidence(empty))
 
   // The hover names the element the compiler resolved: the field the static
   // import brings in. The words are javac's own — the kind, the type and the
@@ -889,7 +899,7 @@ if (javaLauncher === null) {
     hover?.kind === 'hover'
       && hovered !== null
       && /field\s+double\s+PI\b/.test(String(hovered.contents))
-      && sameRange(hovered.range, javaNameRange('PI', javaStaticImportUse)),
+      && sameRange(hovered.range, nameRange('PI', javaStaticImportUse)),
     `kind=${hover?.kind} hover=${JSON.stringify(hovered)} `
       + `failure=${hover?.failure ?? ''} code=${hover?.failureCode ?? ''}`)
 
@@ -915,9 +925,9 @@ if (javaLauncher === null) {
       && referenceLines.join(',') === expectedLines.join(',')
       && sameRange(
         referenceLocations.find((entry) => entry.range?.start?.line === javaField.line)?.range,
-        javaNameRange('counter', javaField),
+        nameRange('counter', javaField),
       ),
-    javaEvidence(references))
+    answerEvidence(references))
 
   // The interface method resolves to the IMPLEMENTATION, in the other file —
   // and to nothing else. A text search would claim the declaration too.
@@ -926,9 +936,9 @@ if (javaLauncher === null) {
   check('the compiler answers an interface method with the implementation, not the declaration',
     implementationLocations.length === 1
       && String(implementationLocations[0].uri).endsWith('Shadowing.java')
-      && sameRange(implementationLocations[0].range, javaNameRange('describe', javaImplementation))
+      && sameRange(implementationLocations[0].range, nameRange('describe', javaImplementation))
       && claimedLines(implementation).includes(javaInterfaceMethod.line) === false,
-    javaEvidence(implementation))
+    answerEvidence(implementation))
 }
 
 // --- 8. the tool's coordinates are the Java file's own (R-JAVA-3) -----------------
@@ -988,6 +998,335 @@ if (javaLauncher === null) {
   await checkRejects('the failure names what was tried, and the list is never empty',
     () => withoutCompiler.query(javaQuestion),
     { needle: 'swarm-lsp-no-such-jdk' })
+}
+
+// --- 10. the Go front end answers from the compiler (R-GO-1, R-GO-2, R-GO-3) ----
+
+const goFixture = join(here, 'fixtures', 'lsp', 'go', 'counter.go')
+const goLines = readFileSync(goFixture, 'utf8').split(/\r?\n/)
+
+/**
+ * Where a name sits in the Go fixture, as the TEXT places it.
+ *
+ * The expectation is derived from the file's own bytes, never from the front
+ * end: the line is found by the text that names it, and the name is found in
+ * that line, so a change to the fixture moves the expectation with it. The
+ * line is matched on its trimmed text, so the indentation is never written
+ * out and never has to be guessed.
+ * @param {string} marker - the text that names the line.
+ * @param {string} name - the name to find on that line.
+ * @param {number} [nth] - which appearance of the name on that line.
+ * @returns {object} the zero-based position.
+ */
+function goAt(marker, name, nth = 1) {
+  const hits = []
+  for (let line = 0; line < goLines.length; line += 1) {
+    if (goLines[line].trim().startsWith(marker)) hits.push(line)
+  }
+  if (hits.length !== 1) {
+    throw new Error(`the fixture holds a line starting with "${marker}" ${hits.length} time(s); it must hold it once`)
+  }
+  const line = hits[0]
+  let character = -1
+  let from = 0
+  for (let count = 0; count < nth; count += 1) {
+    character = goLines[line].indexOf(name, from)
+    if (character === -1) throw new Error(`the line "${goLines[line]}" does not hold "${name}" ${nth} time(s)`)
+    from = character + name.length
+  }
+  return { line, character }
+}
+
+/**
+ * The type the fixture writes after a name, so the hover's words are derived
+ * from the fixture's own bytes too.
+ * @param {string} marker - the text that names the line.
+ * @param {string} name - the name the type follows.
+ * @returns {string} the type.
+ */
+function goTypeAfter(marker, name) {
+  const at = goAt(marker, name)
+  return goLines[at.line].slice(at.character + name.length).trim()
+}
+
+/**
+ * A position as the suite names it, so two positions can be compared.
+ * @param {object} at - the zero-based position.
+ * @returns {string} the position.
+ */
+function site(at) {
+  return `${at.line}:${at.character}`
+}
+
+// The names the fixture was written for, each located by its own text: the
+// field the local shadows, the local, the two uses of the same name on one
+// line, the field's other use, the promoted member with the declaration it
+// comes from, and the interface method with the implementation that answers
+// it.
+const goFieldDecl = goAt('total int', 'total')
+const goLocalDecl = goAt('total := n', 'total')
+const goFieldUse = goAt('return c.total + total', 'total', 1)
+const goLocalUse = goAt('return c.total + total', 'total', 2)
+const goFieldUseInDescribe = goAt('return fmt.Sprintf("counter %d", c.total)', 'total')
+const goPromotedDecl = goAt('Name string', 'Name')
+const goPromotedUse = goAt('return w.Name', 'Name')
+const goInterfaceMethod = goAt('Speak() string', 'Speak')
+const goImplementation = goAt('func (d Dog) Speak() string {', 'Speak')
+const goLocalAssignLeft = goAt('total = total + 1', 'total', 1)
+const goLocalAssignRight = goAt('total = total + 1', 'total', 2)
+
+check('the Go fixture is the one the checks are written against',
+  goFieldDecl.line < goLocalDecl.line
+    && goLocalDecl.line < goFieldUse.line
+    && goFieldUse.line === goLocalUse.line
+    && goFieldUse.character < goLocalUse.character
+    && goFieldUseInDescribe.line > goFieldUse.line
+    && goPromotedDecl.line < goPromotedUse.line
+    && goInterfaceMethod.line < goImplementation.line,
+  `field ${goFieldDecl.line}, local ${goLocalDecl.line}, uses ${goFieldUse.line} and ${goLocalUse.line}, promoted ${goPromotedDecl.line}, interface ${goInterfaceMethod.line}, implementation ${goImplementation.line}`)
+
+resetInterpreterCache()
+let goLauncher = null
+try {
+  goLauncher = await resolveGoLauncher()
+} catch {
+  goLauncher = null
+}
+
+if (goLauncher === null) {
+  console.log('SUITE ARM: the Go front end\'s answers = SKIPPED (no Go toolchain was found on this machine)')
+} else {
+  console.log(`SUITE ARM: the Go front end's answers = RAN (${goLauncher})`)
+  const goProvider = createCompilerProvider()
+
+  /**
+   * Ask the Go front end one question about the Go fixture.
+   *
+   * A raised failure comes back as an answer that claims nothing, with the
+   * reason and its NAME attached: a check reports a failure, it does not fall
+   * over on one.
+   * @param {string} operation - the operation.
+   * @param {object} position - the zero-based position.
+   * @param {string} [filePath] - the file to ask about.
+   * @returns {Promise<object>} the seam's answer.
+   */
+  async function askGo(operation, position, filePath = 'test/fixtures/lsp/go/counter.go') {
+    try {
+      return await goProvider.query({
+        operation,
+        filePath,
+        position,
+        workspaceRoot: root,
+        languageId: 'go',
+      })
+    } catch (error) {
+      return {
+        kind: 'locations',
+        locations: [],
+        failure: String(error?.message ?? error),
+        failureCode: String(error?.code ?? ''),
+      }
+    }
+  }
+
+  // The ROUTING: the seam routes a `.go` file to the one registration, and
+  // the registration hands the provider the language id the seam derived.
+  const goSeam = fakeSeam()
+  mountHost({ seam: goSeam })
+  await waitFor(() => goSeam.providers.length > 0)
+  const goRegistered = goSeam.providers[0]
+  check('the one registration maps .go to the go language id',
+    goRegistered?.extensionToLanguage?.['.go'] === 'go',
+    JSON.stringify(goRegistered?.extensionToLanguage))
+  try {
+    await goSeam.query({
+      operation: 'hover',
+      filePath: 'test/fixtures/lsp/go/counter.go',
+      position: { line: 0, character: 0 },
+      workspaceRoot: root,
+    })
+  } catch {
+    // The Go front end may be absent on this machine. The ROUTING is what
+    // this check is about, and the routing happens before the answer.
+  }
+  const goRoute = goSeam.routed.find((entry) => entry.extension === '.go')
+  check('the seam routes a Go question to the one registration',
+    goRoute?.provider === goRegistered,
+    JSON.stringify(goSeam.routed.map((entry) => entry.extension)))
+  check('the seam derives the go language id for a Go question',
+    goRoute?.languageId === 'go', String(goRoute?.languageId))
+
+  // The front end the provider runs is the Go file beside the provider:
+  // `tools/lsp/go-semantics/go-semantics.go`.
+  check('the Go front end the provider runs is the Go file beside the provider',
+    existsSync(GO_SEMANTICS_SCRIPT) && GO_SEMANTICS_SCRIPT.endsWith('go-semantics.go'),
+    GO_SEMANTICS_SCRIPT)
+
+  // The compiler binds the FIELD's use to the field's declaration, and the
+  // LOCAL's use — on the very same line — to the local's declaration. A text
+  // search cannot tell the two apart; the compiler can, and does.
+  const fieldAnswer = await askGo('goToDefinition', goFieldUse)
+  check('the compiler binds the field\'s use to the field\'s declaration',
+    fieldAnswer?.kind === 'locations'
+      && (fieldAnswer?.locations ?? []).length === 1
+      && String(fieldAnswer.locations[0].uri).endsWith('counter.go')
+      && sameRange(fieldAnswer.locations[0].range, nameRange('total', goFieldDecl)),
+    answerEvidence(fieldAnswer))
+
+  const localAnswer = await askGo('goToDefinition', goLocalUse)
+  check('the compiler binds the local\'s use to the local\'s declaration',
+    localAnswer?.kind === 'locations'
+      && (localAnswer?.locations ?? []).length === 1
+      && String(localAnswer.locations[0].uri).endsWith('counter.go')
+      && sameRange(localAnswer.locations[0].range, nameRange('total', goLocalDecl))
+      && claimedLines(localAnswer).includes(goFieldDecl.line) === false,
+    answerEvidence(localAnswer))
+
+  // The promoted member: `w.Name` is a field of the EMBEDDED struct, so the
+  // answer crosses the embedding and names the place the field is declared.
+  const promoted = await askGo('goToDefinition', goPromotedUse)
+  check('the compiler answers a promoted member where it is declared',
+    (promoted?.locations ?? []).length === 1
+      && String(promoted.locations[0].uri).endsWith('counter.go')
+      && sameRange(promoted.locations[0].range, nameRange('Name', goPromotedDecl)),
+    answerEvidence(promoted))
+
+  // The references are the FIELD's own sites and not the local's. The two
+  // names share a line, so every site is compared as a line AND a character.
+  const fieldReferences = await askGo('findReferences', goFieldDecl)
+  const observedFieldSites = (fieldReferences?.locations ?? []).map((entry) => site({
+    line: entry.range?.start?.line ?? -1,
+    character: entry.range?.start?.character ?? -1,
+  })).sort()
+  const expectedFieldSites = [site(goFieldDecl), site(goFieldUse), site(goFieldUseInDescribe)].sort()
+  check('every reference the compiler resolves to the field, and none to the local',
+    (fieldReferences?.locations ?? []).length === expectedFieldSites.length
+      && (fieldReferences?.locations ?? []).every((entry) => String(entry.uri).endsWith('counter.go'))
+      && JSON.stringify(observedFieldSites) === JSON.stringify(expectedFieldSites),
+    answerEvidence(fieldReferences))
+
+  // The LOCAL keeps its own sites: the declaration, the two sides of the
+  // assignment and the read on the return. The field's declaration is not one
+  // of them — the two names are two objects, and each has its own set.
+  const localReferences = await askGo('findReferences', goLocalDecl)
+  const observedLocalSites = (localReferences?.locations ?? []).map((entry) => site({
+    line: entry.range?.start?.line ?? -1,
+    character: entry.range?.start?.character ?? -1,
+  })).sort()
+  const expectedLocalSites = [
+    site(goLocalDecl),
+    site(goLocalAssignLeft),
+    site(goLocalAssignRight),
+    site(goLocalUse),
+  ].sort()
+  check('the references of the local are the local\'s own sites, and the field\'s are not among them',
+    (localReferences?.locations ?? []).length === expectedLocalSites.length
+      && (localReferences?.locations ?? []).every((entry) => String(entry.uri).endsWith('counter.go'))
+      && JSON.stringify(observedLocalSites) === JSON.stringify(expectedLocalSites)
+      && claimedLines(localReferences).includes(goFieldDecl.line) === false,
+    answerEvidence(localReferences))
+
+  // The promoted member is the EMBEDDED struct\'s field, so its own sites are
+  // the declaration it comes from and the use that reached it through the
+  // embedding.
+  const promotedReferences = await askGo('findReferences', goPromotedUse)
+  const observedPromotedSites = (promotedReferences?.locations ?? []).map((entry) => site({
+    line: entry.range?.start?.line ?? -1,
+    character: entry.range?.start?.character ?? -1,
+  })).sort()
+  const expectedPromotedSites = [site(goPromotedDecl), site(goPromotedUse)].sort()
+  check('the references of a promoted member are the field it was promoted from',
+    (promotedReferences?.locations ?? []).length === expectedPromotedSites.length
+      && (promotedReferences?.locations ?? []).every((entry) => String(entry.uri).endsWith('counter.go'))
+      && JSON.stringify(observedPromotedSites) === JSON.stringify(expectedPromotedSites),
+    answerEvidence(promotedReferences))
+
+  // The interface method resolves to the IMPLEMENTATION, and to nothing else.
+  const implementation = await askGo('goToImplementation', goInterfaceMethod)
+  check('the compiler answers an interface method with the implementation, not the declaration',
+    (implementation?.locations ?? []).length === 1
+      && String(implementation.locations[0].uri).endsWith('counter.go')
+      && sameRange(implementation.locations[0].range, nameRange('Speak', goImplementation))
+      && claimedLines(implementation).includes(goInterfaceMethod.line) === false,
+    answerEvidence(implementation))
+
+  // The hover names the kind, the name and the type the compiler resolved.
+  const hover = await askGo('hover', goLocalUse)
+  const hovered = hover?.hover ?? null
+  check('the hover names the kind, the name and the type the compiler resolved',
+    hover?.kind === 'hover'
+      && hovered !== null
+      && /\bvar\b/.test(String(hovered.contents))
+      && String(hovered.contents).includes('total')
+      && String(hovered.contents).includes('int')
+      && sameRange(hovered.range, nameRange('total', goLocalUse)),
+    `kind=${hover?.kind} hover=${JSON.stringify(hovered)} failure=${hover?.failure ?? ''} code=${hover?.failureCode ?? ''}`)
+
+  // The kind is the one the COMPILER gives the object: a struct field is a
+  // field, not a variable, and the local that shadows its name is a var. The
+  // type comes from the fixture\'s own line.
+  const fieldHover = await askGo('hover', goFieldUse)
+  const fieldHovered = fieldHover?.hover ?? null
+  check('the hover names a struct field a field, the way the compiler does',
+    fieldHover?.kind === 'hover'
+      && fieldHovered !== null
+      && String(fieldHovered.contents) === `field total ${goTypeAfter('total int', 'total')}`
+      && sameRange(fieldHovered.range, nameRange('total', goFieldUse)),
+    `kind=${fieldHover?.kind} hover=${JSON.stringify(fieldHovered)} failure=${fieldHover?.failure ?? ''} code=${fieldHover?.failureCode ?? ''}`)
+
+  const promotedHover = await askGo('hover', goPromotedUse)
+  const promotedHovered = promotedHover?.hover ?? null
+  check('the hover names a promoted member by the field it came from',
+    promotedHover?.kind === 'hover'
+      && promotedHovered !== null
+      && String(promotedHovered.contents) === `field Name ${goTypeAfter('Name string', 'Name')}`
+      && sameRange(promotedHovered.range, nameRange('Name', goPromotedUse)),
+    `kind=${promotedHover?.kind} hover=${JSON.stringify(promotedHovered)} failure=${promotedHover?.failure ?? ''} code=${promotedHover?.failureCode ?? ''}`)
+
+  // The answer's shape: the seam's own shape, not the front end's JSON.
+  check('a locations answer carries the seam\'s own shape',
+    fieldAnswer?.kind === 'locations'
+      && Array.isArray(fieldAnswer?.locations)
+      && String(fieldAnswer.locations[0]?.uri).startsWith('file://')
+      && String(fieldAnswer.locations[0]?.uri).endsWith('/counter.go')
+      && fieldAnswer.locations[0]?.range?.start?.line === goFieldDecl.line
+      && typeof fieldAnswer.resolvedWorkspaceUri === 'string',
+    JSON.stringify(fieldAnswer))
+  check('a hover answer carries the seam\'s own shape',
+    hover?.kind === 'hover'
+      && hovered !== null
+      && typeof hovered.contents === 'string'
+      && hovered.range?.start?.line === goLocalUse.line,
+    JSON.stringify(hover))
+}
+
+// --- 11. the Go toolchain's absence is a named refusal (R-GO-5) -----------------
+
+{
+  // A machine with no Go toolchain is a NAMED failure, and the name says what
+  // to change and what was tried. The candidate list is offered on purpose, so
+  // the question is asked exactly the same way on every machine: a host that
+  // HAS a toolchain cannot pass this by being a host that has a toolchain.
+  resetInterpreterCache()
+  const withoutToolchain = createCompilerProvider({
+    goCandidates: [{ command: 'swarm-lsp-no-such-go', kind: 'path', source: 'the suite' }],
+  })
+  const goQuestion = {
+    operation: 'goToDefinition',
+    filePath: 'test/fixtures/lsp/go/counter.go',
+    position: { line: 0, character: 0 },
+    workspaceRoot: root,
+    languageId: 'go',
+  }
+  await checkRejects('a Go question with no toolchain fails instead of answering',
+    () => withoutToolchain.query(goQuestion),
+    { code: 'LSP_COMPILER_UNAVAILABLE', needle: 'no Go toolchain was found' })
+  await checkRejects('the Go failure names the setting to change',
+    () => withoutToolchain.query(goQuestion),
+    { needle: 'DSH_GO_HOME' })
+  await checkRejects('the Go failure names what was tried, and the list is never empty',
+    () => withoutToolchain.query(goQuestion),
+    { needle: 'swarm-lsp-no-such-go' })
 }
 
 // --- the report -----------------------------------------------------------------
