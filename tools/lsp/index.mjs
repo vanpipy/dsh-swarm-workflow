@@ -2,15 +2,24 @@
  * The compiler-backed provider for the host's LSP seam.
  *
  * The host's seam routes a navigation question to a provider by file
- * extension. This provider answers for Python by asking the interpreter that
- * is on the machine: `tools/lsp/python-semantics.py` reads the file with the
- * compiler's own front end — `ast` for the tree and its positions,
- * `symtable` for the scopes the compiler resolved — so a name is bound the way
- * the compiler binds it and not the way the next piece of text that happens
- * to spell it happens to sit.
+ * extension. This provider answers for two languages, from two compilers,
+ * through one registration:
+ *
+ *   - Python: the interpreter that is on the machine reads the file with the
+ *     compiler's own front end — `ast` for the tree and its positions,
+ *     `symtable` for the scopes the compiler resolved — so a name is bound the
+ *     way the compiler binds it and not the way the next piece of text that
+ *     happens to spell it happens to sit;
+ *   - Java: the JDK's own compiler answers the same way, through a front end
+ *     that asks javac's semantic model (`java-semantics/JavaSemantics.java`).
+ *
+ * The seam hands the provider the language id its own routing derived, so the
+ * provider dispatches on that id: a `.java` question reaches the Java front
+ * end and a `.py` question reaches the Python front end, through one
+ * registration.
  *
  * The seam's protocol is one JSON request in and one JSON answer out. This
- * module is the half that speaks to the interpreter and hands the answer back
+ * module is the half that speaks to the compiler and hands the answer back
  * in the seam's own shape:
  *
  *   request  { operation, filePath, position: { line, character }, workspaceRoot }
@@ -18,11 +27,12 @@
  *            { kind: 'hover', hover: { contents, range } }
  *
  * The positions are zero-based on both sides: that is the convention the seam
- * speaks, and the analyzer answers in it.
+ * speaks, and the analyzers answer in it.
  *
  * Nothing here guesses. A machine with no Python interpreter is a named
  * failure that lists every candidate that was tried, never a silent empty
- * answer, and a file the compiler cannot parse is reported as exactly that.
+ * answer; a machine with no JDK is the same story with the JDK's name; and a
+ * file the compiler cannot parse is reported as exactly that.
  */
 import { spawn } from 'node:child_process'
 import { existsSync, readdirSync } from 'node:fs'
@@ -30,10 +40,10 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 /** The id the provider reserves on the seam. */
-export const SWARM_LSP_PROVIDER_ID = 'swarm-compiler-python'
+export const SWARM_LSP_PROVIDER_ID = 'swarm-compiler'
 
 /** The extensions the provider answers for, and the language each one names. */
-export const PYTHON_EXTENSIONS = Object.freeze({ '.py': 'python' })
+export const EXTENSION_TO_LANGUAGE = Object.freeze({ '.py': 'python', '.java': 'java' })
 
 /** The questions the provider answers. */
 export const LSP_OPERATIONS = Object.freeze([
@@ -43,21 +53,36 @@ export const LSP_OPERATIONS = Object.freeze([
   'hover',
 ])
 
-/** The analyzer that reads a file with the compiler's own front end. */
+/** The analyzer that reads a Python file with the compiler's own front end. */
 export const ANALYZER_SCRIPT = fileURLToPath(new URL('./python-semantics.py', import.meta.url))
+
+/** The front end that reads a Java file with the JDK's own compiler. */
+export const JAVA_SEMANTICS_SCRIPT = fileURLToPath(new URL('./java-semantics/JavaSemantics.java', import.meta.url))
+
+/** The java launcher, as the machine names it. */
+const JAVA_BINARY = process.platform === 'win32' ? 'java.exe' : 'java'
+
+/** The javac launcher, as the machine names it. */
+const JAVAC_BINARY = process.platform === 'win32' ? 'javac.exe' : 'javac'
 
 /** The interpreter that was found, so the search happens once per session. */
 let cachedInterpreter = null
 
+/** The java launcher that was found, so the search happens once per session. */
+let cachedJavaLauncher = null
+
 /**
- * Forget the interpreter this module found.
+ * Forget the compilers this module found.
  *
  * Only the test suite needs this: a suite that runs the search twice — once
- * with an interpreter and once without — must see both answers.
+ * with a compiler and once without — must see both answers. It forgets the
+ * Python interpreter and the Java launcher alike, because the suite asks both
+ * front ends the same question: what happens on a machine that has none.
  * @returns {void}
  */
 export function resetInterpreterCache() {
   cachedInterpreter = null
+  cachedJavaLauncher = null
 }
 
 /**
@@ -102,6 +127,36 @@ export function pythonCandidates(options = {}) {
   for (const name of ['python3', 'python']) {
     candidates.push({ command: name, kind: 'name', source: 'PATH' })
   }
+  return candidates
+}
+
+/**
+ * The JDKs this machine may have, in the order they are tried.
+ *
+ * The explicit setting comes first, because a person who set it meant it. The
+ * machine's own JAVA_HOME comes next. The names on PATH come last, because a
+ * name on PATH is a promise the machine may or may not keep.
+ *
+ * What runs the front end is the JDK's java launcher, so a candidate that
+ * names a JDK home names the launcher inside it. `javac` is offered too: a
+ * machine that has the compiler has the JDK, and the launcher sits beside it.
+ * @param {object} [options] - where to look.
+ * @param {object} [options.env] - the environment to read.
+ * @returns {object[]} the candidates, each with the command and where it came from.
+ */
+export function javaCandidates(options = {}) {
+  const env = options.env ?? process.env
+  const candidates = []
+  const explicit = firstNonEmpty(env.DSH_JAVA_HOME)
+  if (explicit !== null) {
+    candidates.push({ command: javaLauncherIn(explicit), kind: 'path', source: 'DSH_JAVA_HOME' })
+  }
+  const home = firstNonEmpty(env.JAVA_HOME)
+  if (home !== null) {
+    candidates.push({ command: javaLauncherIn(home), kind: 'path', source: 'JAVA_HOME' })
+  }
+  candidates.push({ command: 'java', kind: 'name', source: 'PATH' })
+  candidates.push({ command: 'javac', kind: 'name', source: 'PATH' })
   return candidates
 }
 
@@ -151,6 +206,47 @@ function firstNonEmpty(...values) {
 }
 
 /**
+ * The java launcher inside a JDK.
+ * @param {string} home - the JDK's own directory.
+ * @returns {string} the launcher.
+ */
+function javaLauncherIn(home) {
+  return path.join(home, 'bin', JAVA_BINARY)
+}
+
+/**
+ * The directories PATH names.
+ * @param {object} env - the environment to read.
+ * @returns {string[]} the directories, in PATH's own order.
+ */
+function pathDirectories(env) {
+  const raw = typeof env.PATH === 'string' ? env.PATH : ''
+  return raw
+    .split(path.delimiter)
+    .map((entry) => entry.trim().replace(/^"|"$/g, ''))
+    .filter((entry) => entry.length > 0)
+}
+
+/**
+ * The java launcher that sits beside the javac PATH names.
+ *
+ * A JDK's two launchers live in one directory, so the javac PATH names has the
+ * java beside it — even on a machine whose PATH names only the javac.
+ * @param {object} [options] - where to look.
+ * @param {object} [options.env] - the environment to read.
+ * @returns {string | null} the launcher, or null when PATH names no javac.
+ */
+function javaBesideJavac(options = {}) {
+  const env = options.env ?? process.env
+  for (const directory of pathDirectories(env)) {
+    if (!existsSync(path.join(directory, JAVAC_BINARY))) continue
+    const launcher = path.join(directory, JAVA_BINARY)
+    if (existsSync(launcher)) return launcher
+  }
+  return null
+}
+
+/**
  * The directory that holds this runtime's interpreters, when there is one.
  *
  * The runtime lays its tools out side by side: `dependencies/node/bin/node`
@@ -168,35 +264,44 @@ function runtimeDependencies(execPath) {
 }
 
 /**
- * The failure a machine without an interpreter gets.
+ * The failure a machine without a compiler gets.
  *
  * It names what was tried, because "no Python" is a fact the caller can act
  * on and "no answer" is not.
+ * @param {string} subject - what is missing, in the caller's words.
+ * @param {string} setting - what to set, and to what.
  * @param {string[]} tried - the candidates that were tried.
  * @returns {Error} the failure.
  */
-function interpreterMissing(tried) {
+function compilerMissing(subject, setting, tried) {
   const listed = tried.length > 0 ? tried.join(', ') : 'nothing: no candidate was offered'
   const error = new Error(
-    `no Python interpreter was found, so no answer can come from a compiler. Set DSH_PYTHON to one. Tried: ${listed}.`
+    `no ${subject} was found, so no answer can come from a compiler. ${setting}. Tried: ${listed}.`
   )
   error.code = 'LSP_COMPILER_UNAVAILABLE'
   return error
 }
 
+/** The arguments that ask an interpreter whether it runs. */
+const PYTHON_PROBE = Object.freeze(['-c', 'import sys'])
+
+/** The arguments that ask a JDK whether it runs. */
+const JAVA_PROBE = Object.freeze(['-version'])
+
 /**
- * Whether a candidate interpreter runs.
+ * Whether a candidate compiler runs.
  *
  * A candidate on disk that is not there is skipped without a process. A
  * candidate that is there is asked for its own version, so a launcher that
- * opens a window and exits is not mistaken for an interpreter.
+ * opens a window and exits is not mistaken for a compiler.
  * @param {object} candidate - the candidate to try.
+ * @param {string[]} probe - the arguments that ask the candidate for its version.
  * @returns {Promise<boolean>} whether it runs.
  */
-async function canRun(candidate) {
+async function canRun(candidate, probe) {
   if (candidate.kind === 'path' && !existsSync(candidate.command)) return false
   try {
-    const answer = await runProcess(candidate.command, ['-c', 'import sys'], '', undefined)
+    const answer = await runProcess(candidate.command, probe, '', undefined)
     return answer.code === 0
   } catch {
     return false
@@ -231,12 +336,68 @@ export async function resolvePythonInterpreter(options = {}) {
   const candidates = Array.isArray(options.candidates) ? options.candidates : pythonCandidates(options)
   for (const candidate of candidates) {
     tried.push(candidate.command)
-    if (await canRun(candidate)) {
+    if (await canRun(candidate, PYTHON_PROBE)) {
       cachedInterpreter = candidate.command
       return cachedInterpreter
     }
   }
-  throw interpreterMissing(tried)
+  throw compilerMissing('Python interpreter', 'Set DSH_PYTHON to one', tried)
+}
+
+/**
+ * The java launcher this machine has.
+ *
+ * The search happens once and the answer is kept: a navigation question is
+ * asked many times in a session and the JDK does not change in the middle of
+ * one.
+ *
+ * A caller that already knows which launcher to use says so, and a caller
+ * that wants the search to fail on purpose says so too: `javaCandidates`
+ * replaces the list this machine offers, and so does `candidates` — the same
+ * list the Python path reads — so the question asked of "a machine with no
+ * JDK" is asked exactly, on every machine. An explicitly offered list is
+ * searched every time: it is the caller's question, and a launcher found by
+ * an earlier search would answer a different one.
+ * @param {object} [options] - where to look.
+ * @param {string} [options.javaPath] - the launcher the caller already knows.
+ * @param {object[]} [options.javaCandidates] - the candidates to try, instead of the ones this machine offers.
+ * @param {object[]} [options.candidates] - the shared candidate list, used when no Java list is given.
+ * @param {object} [options.env] - the environment to read.
+ * @returns {Promise<string>} the launcher to run.
+ */
+export async function resolveJavaLauncher(options = {}) {
+  if (typeof options.javaPath === 'string' && options.javaPath.trim().length > 0) {
+    return options.javaPath.trim()
+  }
+  const offered = Array.isArray(options.javaCandidates)
+    ? options.javaCandidates
+    : (Array.isArray(options.candidates) ? options.candidates : null)
+  if (offered !== null) return javaLauncherFrom(offered, options)
+  if (cachedJavaLauncher !== null) return cachedJavaLauncher
+  return javaLauncherFrom(javaCandidates(options), options)
+}
+
+/**
+ * The launcher the first candidate that runs offers.
+ * @param {object[]} candidates - the candidates to try.
+ * @param {object} [options] - where to look.
+ * @returns {Promise<string>} the launcher to run.
+ */
+async function javaLauncherFrom(candidates, options = {}) {
+  const tried = []
+  for (const candidate of candidates) {
+    tried.push(candidate.command)
+    if (!(await canRun(candidate, JAVA_PROBE))) continue
+    // The javac is a JDK's proof, not the thing that runs the front end: the
+    // launcher that runs it sits beside the javac.
+    const launcher = path.basename(candidate.command).toLowerCase().startsWith('javac')
+      ? javaBesideJavac(options)
+      : candidate.command
+    if (launcher === null) continue
+    cachedJavaLauncher = launcher
+    return launcher
+  }
+  throw compilerMissing('Java compiler', 'Set DSH_JAVA_HOME to the JDK to use', tried)
 }
 
 /**
@@ -353,6 +514,64 @@ export async function runAnalysis(request, options = {}) {
 }
 
 /**
+ * Ask the Java compiler one question.
+ *
+ * The front end runs in source-file mode — `java <JavaSemantics.java> <args>`
+ * — so the JVM compiles it in memory and runs it, and nothing is written to
+ * disk. The request travels in the arguments, because Java has no JSON reader
+ * in its standard library, and the answer comes back as one JSON object on
+ * stdout, in the same shape the Python front end answers in.
+ *
+ * The positions are the seam's own: zero-based, exactly as the Python front
+ * end receives them. The one-based line map inside javac is the front end's
+ * own business, and not this module's.
+ *
+ * @param {object} request - the seam's request.
+ * @param {object} [options] - how to ask.
+ * @param {string} [options.javaPath] - the launcher to run.
+ * @param {string} [options.javaScriptPath] - the front end to run.
+ * @param {AbortSignal} [options.signal] - the signal that stops the question.
+ * @returns {Promise<object>} the front end's answer, as JSON.
+ */
+export async function runJavaAnalysis(request, options = {}) {
+  const launcher = await resolveJavaLauncher(options)
+  const script = typeof options.javaScriptPath === 'string' ? options.javaScriptPath : JAVA_SEMANTICS_SCRIPT
+  const position = request?.position ?? {}
+  const args = [
+    script,
+    typeof request?.operation === 'string' ? request.operation : '',
+    resolveFilePath(request),
+    String(Number.isInteger(position.line) ? position.line : 0),
+    String(Number.isInteger(position.character) ? position.character : 0),
+    typeof request?.workspaceRoot === 'string' ? request.workspaceRoot : '',
+  ]
+  const answer = await runProcess(launcher, args, '', options.signal)
+  if (answer.code !== 0) {
+    const reason = answer.stderr.trim().length > 0 ? answer.stderr.trim() : `the JVM exited with ${answer.code}`
+    const error = new Error(`the Java compiler could not answer: ${reason}`)
+    error.code = 'LSP_COMPILER_FAILED'
+    throw error
+  }
+  let parsed = null
+  try {
+    parsed = JSON.parse(answer.stdout)
+  } catch (error) {
+    const failure = new Error(`the Java compiler answered with something that is not JSON: ${error?.message ?? String(error)}`)
+    failure.code = 'LSP_MALFORMED_RESPONSE'
+    throw failure
+  }
+  if (parsed !== null && typeof parsed === 'object' && typeof parsed.error === 'string') {
+    // The front end named the failure itself: a file it cannot parse, a file
+    // it cannot read. The name is carried on, and nothing is guessed in its
+    // place.
+    const failure = new Error(parsed.error)
+    failure.code = 'LSP_COMPILER_ERROR'
+    throw failure
+  }
+  return parsed
+}
+
+/**
  * A range the way the seam carries one.
  * @param {object} range - the analyzer's range.
  * @returns {object} the range.
@@ -410,20 +629,60 @@ function workspaceUri(request) {
 }
 
 /**
+ * The language a question is about.
+ *
+ * The seam routes by extension and hands the provider the language id that
+ * routing derived, so the id is the answer. A caller that asks the provider
+ * directly names no language, and then the file's own extension says which
+ * one it is: the same table the seam routes by. A file this provider does not
+ * claim falls to Python, which is the only path it had before Java, so the
+ * old behaviour is kept exactly.
+ * @param {object} request - the seam's request.
+ * @returns {string} the language id.
+ */
+function languageFor(request) {
+  const languageId = typeof request?.languageId === 'string' ? request.languageId.trim() : ''
+  if (languageId.length > 0) return languageId
+  const filePath = typeof request?.filePath === 'string' ? request.filePath.trim() : ''
+  const extension = path.extname(filePath).toLowerCase()
+  return EXTENSION_TO_LANGUAGE[extension] ?? 'python'
+}
+
+/**
+ * The front end that answers each language.
+ *
+ * The table is the dispatch: one registration, one answer per language, and
+ * the front ends are the same shape — a question in, an answer out.
+ */
+const FRONT_ENDS = Object.freeze({ python: runAnalysis, java: runJavaAnalysis })
+
+/**
  * The provider the plugin registers on the seam.
  *
- * The seam routes by extension, so the provider answers for Python and for
- * nothing else. A question about a file this provider does not handle is the
- * seam's to refuse, not this one's.
+ * The seam routes by extension, so the provider answers for the languages its
+ * own table names — Python and Java — and for nothing else. A question about
+ * a file this provider does not handle is the seam's to refuse, not this one's.
+ *
+ * The candidate list is the one the question's own language reads: a Python
+ * question reads it as interpreters, a Java question reads it as JDKs.
  * @param {object} [options] - how to ask the compiler.
  * @returns {object} the provider.
  */
 export function createCompilerProvider(options = {}) {
   return {
     id: SWARM_LSP_PROVIDER_ID,
-    extensionToLanguage: { ...PYTHON_EXTENSIONS },
+    extensionToLanguage: { ...EXTENSION_TO_LANGUAGE },
     async query(request, signal) {
-      const answer = await runAnalysis(request, { ...options, signal: signal ?? options.signal })
+      const language = languageFor(request)
+      const frontEnd = FRONT_ENDS[language]
+      if (frontEnd === undefined) {
+        const failure = new Error(
+          `this provider answers for ${Object.keys(FRONT_ENDS).join(' and ')}, not for "${language}".`
+        )
+        failure.code = 'LSP_UNAVAILABLE'
+        throw failure
+      }
+      const answer = await frontEnd(request, { ...options, signal: signal ?? options.signal })
       return toSeamResult(answer, request)
     },
   }

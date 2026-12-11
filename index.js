@@ -58,7 +58,8 @@ import { craftMessage, createLedger, parseSections, selectCards } from './craft/
  * not pretend to know.
  *
  * The seam is answered by a provider this plugin registers on it: the
- * compiler-backed Python provider in tools/lsp/. The tool asks the seam and
+ * compiler-backed provider in tools/lsp/, which answers for Python and for
+ * Java from the compiler of each language. The tool asks the seam and
  * never the provider, so the seam's own routing and the seam's own codes are
  * what a lane sees.
  */
@@ -1969,7 +1970,7 @@ export function buildSwarmToolDefinitions(ctx) {
     {
       name: 'swarm_lsp',
       description:
-        "Ask the host's language server where a name in a file comes from. The answer comes from a compiler: for Python the interpreter on this machine resolves the name the way the compiler resolves it, so a shadowed name, an alias and a builtin each answer with the place they really come from. The coordinates are one-based: the line and the character of the name itself.",
+        "Ask the host's language server where a name in a file comes from. The answer comes from a compiler: for Python the interpreter on this machine resolves the name the way the compiler resolves it, and for Java the JDK's own compiler does the same, so a shadowed name, an alias and a builtin each answer with the place they really come from. The coordinates are one-based: the line and the character of the name itself.",
       parameters: {
         type: 'object',
         properties: {

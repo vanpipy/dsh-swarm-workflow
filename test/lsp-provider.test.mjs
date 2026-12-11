@@ -6,12 +6,13 @@
  * compiler resolved — so a name is bound the way the compiler binds it and not
  * the way the next piece of text that happens to spell it happens to sit.
  *
- * This suite proves four things, and each of them can fail:
+ * This suite proves six things, and each of them can fail:
  *
- *   1. the plugin registers exactly ONE provider on the host's seam, the
- *      provider claims the extension the seam routes by, and the seam's own
- *      routing reaches the provider's `query` (a fake seam, modelled on the
- *      host's `@deepseek-ai/dsh-lsp`, does the routing);
+ *   1. the plugin registers exactly ONE provider on the host's seam, that one
+ *      registration is a registry — it claims `.py` as `python` and `.java`
+ *      as `java` — and the seam's own routing reaches the provider's `query`
+ *      with the language id it derived (a fake seam, modelled on the host's
+ *      `@deepseek-ai/dsh-lsp`, does the routing);
  *   2. a host WITHOUT the seam loses nothing: the other four primitives still
  *      register, and no LSP tool is registered at all;
  *   3. the tool speaks the model's coordinates — one-based in, the seam's
@@ -21,9 +22,22 @@
  *      resolves to the local binding, a builtin resolves to no place in the
  *      file, and an annotation carries the call to the method it names.
  *
- * The fourth group needs a Python interpreter. A machine without one runs
- * every other check and reports the arm as SKIPPED — a run that skipped an arm
- * never reads as a run that verified it.
+ *   5. the provider dispatches on the language id the seam handed it: a Java
+ *      question reaches the Java front end, and a Python question still
+ *      reaches the Python one — through that one registration;
+ *   6. the Java front end answers from javac's own model: the shadowed name
+ *      resolves to the local that shadows the field, the argument type names
+ *      the overload, the inherited member is answered in the file that
+ *      declares it, an interface method is answered with the implementation
+ *      that overrides it and not with its declaration, the field's references
+ *      are the field's own sites and not the local's, a hover names the
+ *      element the compiler resolved, a position that holds no name is
+ *      answered empty, and a file the front end cannot read is a NAMED
+ *      failure — never an empty answer, and never a bare exception.
+ *
+ * The fourth group needs a Python interpreter and the sixth a JDK. A machine
+ * without one runs every other check and reports the arm as SKIPPED — a run
+ * that skipped an arm never reads as a run that verified it.
  *
  * Run it with the host's own binary as Node:
  *   $env:ELECTRON_RUN_AS_NODE="1"
@@ -39,6 +53,7 @@ import { ModelContext } from './lib/cordis-model.mjs'
 import {
   createCompilerProvider,
   resetInterpreterCache,
+  resolveJavaLauncher,
   resolvePythonInterpreter,
   SWARM_LSP_PROVIDER_ID,
 } from '../tools/lsp/index.mjs'
@@ -268,8 +283,11 @@ function mountHost(options = {}) {
     provider?.extensionToLanguage?.['.py'] !== undefined, JSON.stringify(provider?.extensionToLanguage))
   check('the provider names the language the seam hands it',
     provider?.extensionToLanguage?.['.py'] === 'python', JSON.stringify(provider?.extensionToLanguage?.['.py']))
-  check('the provider claims no extension but Python',
-    Object.keys(provider?.extensionToLanguage ?? {}).every((extension) => extension === '.py'),
+  // The registration is a registry of languages, not of one file type: it
+  // claims the two extensions the seam routes to a front end by, and nothing
+  // else (R-JAVA-1).
+  check('the provider claims no extension but Python and Java',
+    Object.keys(provider?.extensionToLanguage ?? {}).every((extension) => extension === '.py' || extension === '.java'),
     JSON.stringify(Object.keys(provider?.extensionToLanguage ?? {})))
   check('the provider reserves an id of its own', provider?.id === SWARM_LSP_PROVIDER_ID, String(provider?.id))
   check('the LSP tool is registered alongside the provider', registered.includes('swarm_lsp'), registered.join(','))
@@ -528,6 +546,448 @@ if (interpreter === null) {
   } finally {
     rmSync(bomDir, { recursive: true, force: true })
   }
+}
+
+// --- 6. the provider is a per-language registry (R-JAVA-1) ----------------------
+
+{
+  const seam = fakeSeam()
+  mountHost({ seam })
+  await waitFor(() => seam.providers.length > 0)
+  const provider = seam.providers[0]
+  const claims = provider?.extensionToLanguage ?? {}
+
+  // ONE registration, and that one registration IS the registry: the map is
+  // the whole of it, and the seam routes by it.
+  check('the plugin registers exactly one provider on the seam',
+    seam.providers.length === 1, `got ${seam.providers.length}`)
+  check('the one registration claims .py and .java, and nothing else',
+    JSON.stringify(Object.keys(claims).sort()) === JSON.stringify(['.java', '.py']),
+    JSON.stringify(Object.keys(claims)))
+  check('the registration maps .py to the python language id',
+    claims['.py'] === 'python', String(claims['.py']))
+  check('the registration maps .java to the java language id',
+    claims['.java'] === 'java', String(claims['.java']))
+
+  // What the provider is HANDED is observed through the provider's own
+  // `query`: the seam's routing record says which route it took, and the
+  // provider's argument says what the provider received.
+  const handed = []
+  const query = provider.query.bind(provider)
+  provider.query = (request, signal) => {
+    handed.push(request)
+    return query(request, signal)
+  }
+
+  /**
+   * What the provider was handed for a file.
+   * @param {string} filePath - the file the question was about.
+   * @returns {object|undefined} the request the provider received.
+   */
+  function handedFor(filePath) {
+    return handed.find((request) => request?.filePath === filePath)
+  }
+
+  // A Java question: the seam routes it by the file's final extension and
+  // hands the provider the language id that routing derived.
+  try {
+    await seam.query({
+      operation: 'hover',
+      filePath: 'test/fixtures/lsp/Shadowing.java',
+      position: { line: 0, character: 0 },
+      workspaceRoot: root,
+    })
+  } catch {
+    // The Java front end may be absent on this machine. The ROUTING is what
+    // this check is about, and the routing happens before the answer.
+  }
+  const javaRoute = seam.routed.find((entry) => entry.extension === '.java')
+  check('the seam routes a Java question to the one registration',
+    javaRoute?.provider === provider, JSON.stringify(seam.routed.map((entry) => entry.extension)))
+  check('the seam derives the java language id for a Java question',
+    javaRoute?.languageId === 'java', String(javaRoute?.languageId))
+  check('the provider is handed the java language id the seam derived',
+    handedFor('test/fixtures/lsp/Shadowing.java')?.languageId === 'java',
+    JSON.stringify(handedFor('test/fixtures/lsp/Shadowing.java')))
+
+  // A Python question takes the same road, through the same one registration.
+  try {
+    await seam.query({
+      operation: 'hover',
+      filePath: 'test/fixtures/lsp/shadowing.py',
+      position: { line: 0, character: 0 },
+      workspaceRoot: root,
+    })
+  } catch {
+    // The Python front end may be absent on this machine. The ROUTING is what
+    // this check is about, and the routing happens before the answer.
+  }
+  const pythonRoute = seam.routed.find((entry) => entry.extension === '.py')
+  check('a Python question still reaches the one registration',
+    pythonRoute?.provider === provider, JSON.stringify(seam.routed.map((entry) => entry.extension)))
+  check('the seam derives the python language id for a Python question',
+    pythonRoute?.languageId === 'python', String(pythonRoute?.languageId))
+  check('the provider is handed the python language id the seam derived',
+    handedFor('test/fixtures/lsp/shadowing.py')?.languageId === 'python',
+    JSON.stringify(handedFor('test/fixtures/lsp/shadowing.py')))
+
+  // The provider dispatches on that id: a machine with no compiler at all
+  // refuses, and the refusal names the compiler the question asked for — the
+  // Java front end for a Java question, the Python front end for a Python
+  // one. The question carries the id the seam would have handed it.
+  resetInterpreterCache()
+  const withoutCompilers = createCompilerProvider({ candidates: [] })
+  await checkRejects('a Java question reaches the Java front end',
+    () => withoutCompilers.query({
+      operation: 'hover',
+      filePath: 'test/fixtures/lsp/Shadowing.java',
+      position: { line: 0, character: 0 },
+      workspaceRoot: root,
+      languageId: 'java',
+    }),
+    { code: 'LSP_COMPILER_UNAVAILABLE', needle: 'no Java compiler was found' })
+  await checkRejects('a Python question still reaches the Python front end',
+    () => withoutCompilers.query({
+      operation: 'hover',
+      filePath: 'test/fixtures/lsp/shadowing.py',
+      position: { line: 0, character: 0 },
+      workspaceRoot: root,
+      languageId: 'python',
+    }),
+    { code: 'LSP_COMPILER_UNAVAILABLE', needle: 'no Python interpreter was found' })
+}
+
+// --- 7. the Java front end answers from the compiler (R-JAVA-2, R-JAVA-3) ---------
+
+const javaFixture = join(here, 'fixtures', 'lsp', 'Shadowing.java')
+const helperFixture = join(here, 'fixtures', 'lsp', 'Helper.java')
+const javaLines = readFileSync(javaFixture, 'utf8').split(/\r?\n/)
+const helperLines = readFileSync(helperFixture, 'utf8').split(/\r?\n/)
+
+/**
+ * Where a name sits in a Java fixture, as the TEXT places it.
+ *
+ * The expectation is derived from the fixture's own bytes, never from a
+ * hard-coded line number: the fixture is written so the text is unambiguous,
+ * and the compiler's answer is what is checked against it.
+ * @param {string[]} lines - the fixture's lines.
+ * @param {string} lineText - the exact text of the line the name is on.
+ * @param {string} name - the name to find.
+ * @param {number} [nth] - which appearance of the name on that line.
+ * @param {number} [lineNo] - which line of that text to take.
+ * @returns {object} the zero-based position.
+ */
+function javaAt(lines, lineText, name, nth = 1, lineNo = 1) {
+  let seen = 0
+  for (let line = 0; line < lines.length; line += 1) {
+    if (lines[line] !== lineText) continue
+    seen += 1
+    if (seen !== lineNo) continue
+    let character = -1
+    let from = 0
+    for (let count = 0; count < nth; count += 1) {
+      character = lines[line].indexOf(name, from)
+      if (character === -1) throw new Error(`the line "${lineText}" does not hold "${name}" ${nth} time(s)`)
+      from = character + name.length
+    }
+    return { line, character }
+  }
+  throw new Error(`the fixture does not hold the line "${lineText}" ${lineNo} time(s)`)
+}
+
+/**
+ * The range a declared name occupies, as the seam carries a range.
+ * @param {string} name - the declared name.
+ * @param {object} at - where the name sits.
+ * @returns {object} the zero-based range.
+ */
+function javaNameRange(name, at) {
+  return {
+    start: { line: at.line, character: at.character },
+    end: { line: at.line, character: at.character + name.length },
+  }
+}
+
+/**
+ * Whether a range is the range a name occupies.
+ * @param {object} range - the range the answer carries.
+ * @param {object} expected - the range the text puts the name at.
+ * @returns {boolean} whether they are the same range.
+ */
+function sameRange(range, expected) {
+  return range?.start?.line === expected.start.line
+    && range?.start?.character === expected.start.character
+    && range?.end?.line === expected.end.line
+    && range?.end?.character === expected.end.character
+}
+
+/**
+ * What an answer claims, for the report when a check does not hold.
+ * @param {object} answer - the answer, or the failure it raised.
+ * @returns {string} the evidence.
+ */
+function javaEvidence(answer) {
+  const failure = typeof answer?.failure === 'string' ? answer.failure : ''
+  const claimed = JSON.stringify((answer?.locations ?? []).map((entry) => ({ uri: entry.uri, range: entry.range })))
+  return failure.length > 0 ? `${claimed} — ${failure}` : claimed
+}
+
+// The names the fixture was written for, each located by its own text: the
+// field the local shadows, the local, the two overloads, and the member the
+// superclass declares.
+const javaField = javaAt(javaLines, '    private int counter = 7;', 'counter')
+const javaLocal = javaAt(javaLines, '        int counter = 3;', 'counter')
+const javaLocalUse = javaAt(javaLines, '        counter = counter + 1;', 'counter', 2)
+const javaIntCall = javaAt(javaLines, '        int a = helper(1);', 'helper')
+const javaIntOverload = javaAt(javaLines, '    public int helper(int value) {', 'helper')
+const javaStringOverload = javaAt(javaLines, '    public String helper(String label) {', 'helper')
+const javaInheritedUse = javaAt(javaLines, '        return total;', 'total')
+const javaInheritedField = javaAt(helperLines, '    protected int total = 0;', 'total')
+const javaNoName = javaAt(javaLines, '        return a + b.length();', 'return')
+// The statically imported name, the line that imports it, and the use that
+// the compiler resolves it to. The use is where the hover is asked: javac
+// keeps the symbol of an imported member on the enclosing select, so a name
+// inside the import itself resolves to nothing.
+const javaStaticImport = javaAt(javaLines, 'import static java.lang.Math.PI;', 'PI')
+const javaStaticImportUse = javaAt(javaLines, '        return PI * total;', 'PI')
+// The three lines that read "counter": the local's read comes first in the
+// file, then the field's two. The order in the file is what tells them
+// apart, so the premise check below holds it.
+const javaLocalRead = javaAt(javaLines, '        return counter;', 'counter', 1, 1)
+const javaFieldRead = javaAt(javaLines, '        return counter;', 'counter', 1, 2)
+const javaFieldReadInDescribe = javaAt(javaLines, '        return counter;', 'counter', 1, 3)
+// The interface method, declared in the superclass, and the implementation
+// that answers it in the subclass.
+const javaInterfaceMethod = javaAt(helperLines, '        int describe();', 'describe')
+const javaImplementation = javaAt(javaLines, '    public int describe() {', 'describe')
+
+check('the Java fixture is the one the checks are written against',
+  javaField.line < javaLocal.line
+    && javaLocal.line < javaLocalUse.line
+    && javaLocalUse.line < javaLocalRead.line
+    && javaLocalRead.line < javaFieldRead.line
+    && javaFieldRead.line < javaFieldReadInDescribe.line
+    && javaStaticImport.line < javaStaticImportUse.line,
+  `field ${javaField.line}, local ${javaLocal.line}, use ${javaLocalUse.line}, local read ${javaLocalRead.line}, field reads ${javaFieldRead.line} and ${javaFieldReadInDescribe.line}`)
+
+resetInterpreterCache()
+let javaLauncher = null
+try {
+  javaLauncher = await resolveJavaLauncher()
+} catch {
+  javaLauncher = null
+}
+
+if (javaLauncher === null) {
+  console.log('SUITE ARM: the Java front end\'s answers = SKIPPED (no JDK was found on this machine)')
+} else {
+  console.log(`SUITE ARM: the Java front end's answers = RAN (${javaLauncher})`)
+  const javaProvider = createCompilerProvider()
+
+  /**
+   * Ask the Java front end one question about a Java file.
+   *
+   * A raised failure comes back as an answer that claims nothing, with the
+   * reason and its NAME attached: a check must report a failure, not fall
+   * over on it, and a named failure is the thing R-JAVA-3 asks for.
+   * @param {string} operation - the operation.
+   * @param {object} position - the zero-based position.
+   * @param {string} [filePath] - the file the question is about.
+   * @returns {Promise<object>} the seam's answer.
+   */
+  async function askJava(operation, position, filePath = 'test/fixtures/lsp/Shadowing.java') {
+    try {
+      return await javaProvider.query({
+        operation,
+        filePath,
+        position,
+        workspaceRoot: root,
+        languageId: 'java',
+      })
+    } catch (error) {
+      return {
+        kind: 'locations',
+        locations: [],
+        failure: String(error?.message ?? error),
+        failureCode: String(error?.code ?? ''),
+      }
+    }
+  }
+
+  // The compiler's answer, asked the way a caller asks: through the tool, in
+  // the model's own one-based coordinates. The shadowed name resolves to the
+  // local that shadows the field — the answer a text search cannot give.
+  const javaSeam = fakeSeam()
+  mountHost({ seam: javaSeam })
+  await waitFor(() => javaSeam.providers.length > 0)
+  const javaTools = bundle.buildSwarmTools({
+    agents: { roots: () => [], list: () => [], get: () => undefined, isOwnedBy: () => false },
+    tools: { register: () => () => {} },
+    lsp: javaSeam,
+  })
+  const javaTool = tool(javaTools, 'swarm_lsp')
+  let shadowedAnswer = null
+  let shadowedFailure = ''
+  try {
+    shadowedAnswer = await javaTool.execute({
+      operation: 'goToDefinition',
+      file_path: 'test/fixtures/lsp/Shadowing.java',
+      line: javaLocalUse.line + 1,
+      character: javaLocalUse.character + 1,
+      workspace_root: root,
+    }, { agent, signal })
+  } catch (error) {
+    shadowedFailure = String(error?.message ?? error)
+  }
+  const shadowedLocations = shadowedAnswer?.locations ?? []
+  check('the compiler binds the shadowed name to the local, not to the field',
+    shadowedFailure.length === 0
+      && shadowedLocations.length === 1
+      && String(shadowedLocations[0].uri).endsWith('Shadowing.java')
+      && sameRange(shadowedLocations[0].range, javaNameRange('counter', javaLocal))
+      && claimedLines(shadowedAnswer).includes(javaField.line) === false,
+    shadowedFailure || javaEvidence(shadowedAnswer))
+
+  // The argument type names the overload: the compiler binds the call to the
+  // one that takes an int, and a text search cannot tell the two apart.
+  const overload = await askJava('goToDefinition', javaIntCall)
+  const overloadLocations = overload?.locations ?? []
+  check('the compiler picks the overload the argument type names',
+    overloadLocations.length === 1
+      && String(overloadLocations[0].uri).endsWith('Shadowing.java')
+      && sameRange(overloadLocations[0].range, javaNameRange('helper', javaIntOverload))
+      && claimedLines(overload).includes(javaStringOverload.line) === false,
+    javaEvidence(overload))
+
+  // The inherited member is answered where it is DECLARED, in the other file.
+  const inherited = await askJava('goToDefinition', javaInheritedUse)
+  const inheritedLocations = inherited?.locations ?? []
+  check('the compiler answers an inherited member in the file that declares it',
+    inheritedLocations.length === 1
+      && String(inheritedLocations[0].uri).endsWith('Helper.java')
+      && sameRange(inheritedLocations[0].range, javaNameRange('total', javaInheritedField)),
+    javaEvidence(inherited))
+
+  // A position that holds no name is answered empty — not an error, and not a
+  // guess at the nearest name.
+  const empty = await askJava('goToDefinition', javaNoName)
+  check('a position the compiler cannot resolve claims no location',
+    empty?.kind === 'locations'
+      && (empty?.locations ?? []).length === 0
+      && typeof empty?.failure !== 'string',
+    javaEvidence(empty))
+
+  // The hover names the element the compiler resolved: the field the static
+  // import brings in. The words are javac's own — the kind, the type and the
+  // name of the element — and the range is where the name sits in the file.
+  // The cursor is on the USE, not on the import: javac keeps the symbol of an
+  // imported member on the enclosing select, so a name inside the import
+  // itself resolves to nothing.
+  const hover = await askJava('hover', javaStaticImportUse)
+  const hovered = hover?.hover ?? null
+  check('the hover names the field the static import brings in',
+    hover?.kind === 'hover'
+      && hovered !== null
+      && /field\s+double\s+PI\b/.test(String(hovered.contents))
+      && sameRange(hovered.range, javaNameRange('PI', javaStaticImportUse)),
+    `kind=${hover?.kind} hover=${JSON.stringify(hovered)} `
+      + `failure=${hover?.failure ?? ''} code=${hover?.failureCode ?? ''}`)
+
+  // A file the front end cannot read is a NAMED failure: the front end says
+  // what it could not read and the provider carries the name on. It is never
+  // an empty answer, and never a bare exception.
+  const unreadable = await askJava('goToDefinition', { line: 0, character: 0 }, 'test/fixtures/lsp/DoesNotExist.java')
+  check('a Java file the front end cannot read is a named failure, not an empty answer',
+    unreadable.failureCode === 'LSP_COMPILER_ERROR'
+      && String(unreadable.failure).includes('NoSuchFileException'),
+    `code=${unreadable.failureCode} failure=${unreadable.failure}`)
+
+  // Every site the compiler resolves to the field: its declaration and the
+  // two reads that mean the field. The local's uses resolve to the local, and
+  // a text search cannot tell the two apart.
+  const references = await askJava('findReferences', javaField)
+  const referenceLocations = references?.locations ?? []
+  const referenceLines = referenceLocations.map((entry) => entry.range?.start?.line ?? -1).sort((a, b) => a - b)
+  const expectedLines = [javaField.line, javaFieldRead.line, javaFieldReadInDescribe.line]
+  check('every reference the compiler resolves to the field, and none to the local',
+    referenceLocations.length === expectedLines.length
+      && referenceLocations.every((entry) => String(entry.uri).endsWith('Shadowing.java'))
+      && referenceLines.join(',') === expectedLines.join(',')
+      && sameRange(
+        referenceLocations.find((entry) => entry.range?.start?.line === javaField.line)?.range,
+        javaNameRange('counter', javaField),
+      ),
+    javaEvidence(references))
+
+  // The interface method resolves to the IMPLEMENTATION, in the other file —
+  // and to nothing else. A text search would claim the declaration too.
+  const implementation = await askJava('goToImplementation', javaInterfaceMethod, 'test/fixtures/lsp/Helper.java')
+  const implementationLocations = implementation?.locations ?? []
+  check('the compiler answers an interface method with the implementation, not the declaration',
+    implementationLocations.length === 1
+      && String(implementationLocations[0].uri).endsWith('Shadowing.java')
+      && sameRange(implementationLocations[0].range, javaNameRange('describe', javaImplementation))
+      && claimedLines(implementation).includes(javaInterfaceMethod.line) === false,
+    javaEvidence(implementation))
+}
+
+// --- 8. the tool's coordinates are the Java file's own (R-JAVA-3) -----------------
+
+{
+  // The conversion has one home, and it is the tool's: the seam's wire is
+  // zero-based, whatever language the file is written in.
+  const calls = []
+  const seam = {
+    async query(request, querySignal) {
+      calls.push({ request, signal: querySignal })
+      return { kind: 'locations', locations: [], resolvedWorkspaceUri: '' }
+    },
+  }
+  const tools = bundle.buildSwarmTools({
+    agents: { roots: () => [], list: () => [], get: () => undefined, isOwnedBy: () => false },
+    tools: { register: () => () => {} },
+    lsp: seam,
+  })
+  const lsp = tool(tools, 'swarm_lsp')
+  await lsp.execute({
+    operation: 'goToDefinition',
+    file_path: 'test/fixtures/lsp/Shadowing.java',
+    line: javaLocalUse.line + 1,
+    character: javaLocalUse.character + 1,
+    workspace_root: root,
+  }, { agent, signal })
+  check('the tool hands the seam a zero-based position for a Java file',
+    calls[0]?.request?.position?.line === javaLocalUse.line
+      && calls[0]?.request?.position?.character === javaLocalUse.character,
+    JSON.stringify(calls[0]?.request?.position))
+}
+
+// --- 9. the compiler's absence is a named failure (R-JAVA-4) ---------------------
+
+{
+  // A machine with no JDK is a NAMED failure, and the name says what to do
+  // and what was tried. The candidate list is offered on purpose, so the
+  // question is asked exactly the same way on every machine: a host that has
+  // a JDK cannot pass this by being a host that has a JDK.
+  resetInterpreterCache()
+  const withoutCompiler = createCompilerProvider({
+    javaCandidates: [{ command: 'swarm-lsp-no-such-jdk', kind: 'path', source: 'the suite' }],
+  })
+  const javaQuestion = {
+    operation: 'goToDefinition',
+    filePath: 'test/fixtures/lsp/Shadowing.java',
+    position: { line: 0, character: 0 },
+    workspaceRoot: root,
+  }
+  await checkRejects('a Java question with no JDK fails instead of answering',
+    () => withoutCompiler.query(javaQuestion),
+    { code: 'LSP_COMPILER_UNAVAILABLE', needle: 'no Java compiler was found' })
+  await checkRejects('the failure names the setting to change',
+    () => withoutCompiler.query(javaQuestion),
+    { needle: 'DSH_JAVA_HOME' })
+  await checkRejects('the failure names what was tried, and the list is never empty',
+    () => withoutCompiler.query(javaQuestion),
+    { needle: 'swarm-lsp-no-such-jdk' })
 }
 
 // --- the report -----------------------------------------------------------------

@@ -84,6 +84,35 @@ stands — the evaluation's verdict (the seam decides 0 of the 15 style rules) i
 `global-design r20` in `.swarm/ledger.md`; the requirement set is `.swarm/requirements/lsp-compiler-provider.md`; the
 report is `.swarm/reports/lsp-compiler-provider.md`.
 
+**Amended 2026-12-11 (round r21, the user's instruction m15619: *"there is jdk17, check. did we need add one more java
+provider?"*, then the choice *"Build it now"*): the provider becomes a per-language registry, and Java joins it through javac's own
+model — a second front end behind one registration, not a second seam and not a language server.** The closed r20 round was
+not incomplete: R-LSP-3 names the Python interpreter's own `ast` and `symtable` as the source of the answers, and the r20
+report records that round's limit in its own words — *any language other than Python*. What the user's question opened was a
+different question, and it was measured before it was answered: this machine carries **JDK 17.0.19** (OpenLogic OpenJDK
+17.0.19+10) at `C:\Program Files\OpenLogic\jdk-17.0.19.10-hotspot` with `javac` and `java` on `PATH` and `JAVA_HOME` set; there
+is no other JDK in the usual places, **no language server at all** (no `jdtls` on `PATH`, nothing under
+`C:\Users\leroy\.dsh`), and **no JDK in the DSH runtime** — so the plugin cannot lean on the host for one. So javac's own
+semantic model is the front end: `JavacTask`, `Trees` and `javax.lang.model.*` are reachable from a plain program with **no
+`--add-modules` and no `--add-exports`** (`jdk.compiler` is a default root module), and a probe resolved an identifier to the
+element `helper(int)` and its declaration through `Trees.getPath(element)`. That makes the shape of the design change in one
+place and no other: the seam routes a query by the file's final extension and **forwards the language id it mapped**, so ONE
+provider can claim `.py` → `python` and `.java` → `java` and dispatch on that id — the provider's id stops being the lie
+`swarm-compiler-python` and becomes `swarm-compiler`. Each front end asks **its own compiler** and neither asks a language
+server, and a text search may narrow the candidate files but never decides an answer: every candidate occurrence is resolved
+by the compiler and only the compiler's resolutions are reported. The Java front end runs in **source-file mode** (`java
+<File>.java`, which writes nothing), because the cache it would replace would save the in-memory compile of one small file —
+41 ms of a query whose cost is a JVM start that varied from 138 ms to 1108 ms — and would cost the plugin a directory it owns,
+an invalidation rule and a concurrency question; the request travels in the **arguments** and the answer comes back as one JSON
+object on stdout, because Java has no JSON reader in its standard library and a hand-written one is a parser to maintain. A
+missing JDK is **named, never guessed around**: the call fails with `LSP_COMPILER_UNAVAILABLE` naming the candidates it tried
+and `DSH_JAVA_HOME`, because an empty answer reads as "there is nothing here", which is a claim the compiler never made.
+**Nothing below changes because of this**: the style measurement's front end is still a grammar and its detectors are
+untouched, the seam is still the host's and the plugin still consumes it, the Python front end and the Python path's answers
+are unchanged, and a host without the seam still loses nothing. The round is `global-design r21` in `.swarm/ledger.md`; the
+requirement set is `.swarm/requirements/lsp-java-provider.md`; the report is `.swarm/reports/lsp-java-provider.md`; the
+decision is `.swarm/decisions/2026-12-11-the-provider-is-a-per-language-registry.md`.
+
 ---
 
 ## 0. Why this document exists
