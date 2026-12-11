@@ -184,9 +184,10 @@ the front end runs in the compiler's source-file mode, which needs the JDK and
 writes nothing, so nothing is cached and nothing is left behind.
 
 The provider ships at `tools/lsp/index.mjs`, and the two analyzers it drives
-at `tools/lsp/python-semantics.py` and
-`tools/lsp/java-semantics/JavaSemantics.java`; all three are in the package,
-so an installed plugin carries its own front ends. The Java one is run in the
+at `tools/lsp/python-semantics/python-semantics.py` and
+`tools/lsp/java-semantics/JavaSemantics.java` — one directory per language, so
+the two front ends have the same shape; all three are in the package, so an
+installed plugin carries its own front ends. The Java one is run in the
 compiler's source-file mode, which needs a JDK and writes nothing, so no
 cache and no class files are left behind.
 
@@ -527,7 +528,7 @@ README.md                     this file: what the bundle does, how it is install
 test/                         the suite that travels with the bundle
 tools/task-graph/             the task-graph derivation the `swarm_graph` tool runs: `derive.mjs` reads the artefacts, `ops.mjs` answers the five questions, `index.mjs` is the entry point, `cli.mjs` and `build.mjs` are the command line
 tools/code-style/               the style measurement: `check.mjs` takes an implementation and reports, `rules.mjs` holds the corpus's own rule texts and the anchoring check that refuses to measure a rule that has moved, `detectors.mjs` decides — counts and places, no score, no grade (`node tools/code-style/check.mjs <path>`)
-tools/lsp/                     the compiler-backed LSP provider: `index.mjs` finds an interpreter or a JDK and answers the seam's four operations for Python and for Java, `python-semantics.py` is the analyzer that reads the interpreter's own front end (`ast` and `symtable`), and `java-semantics/JavaSemantics.java` is the analyzer that reads javac's own semantic model (`com.sun.source`)
+tools/lsp/                     the compiler-backed LSP provider: `index.mjs` finds an interpreter or a JDK and answers the seam's four operations for Python and for Java, `python-semantics/python-semantics.py` is the analyzer that reads the interpreter's own front end (`ast` and `symtable`), and `java-semantics/JavaSemantics.java` is the analyzer that reads javac's own semantic model (`com.sun.source`)
 GRAPH-CAPABILITY.md           the task graph written down: every node and edge type, the rule behind each edge, the five questions, the id conventions, and what is a cache
 ```
 

@@ -54,7 +54,7 @@ export const LSP_OPERATIONS = Object.freeze([
 ])
 
 /** The analyzer that reads a Python file with the compiler's own front end. */
-export const ANALYZER_SCRIPT = fileURLToPath(new URL('./python-semantics.py', import.meta.url))
+export const ANALYZER_SCRIPT = fileURLToPath(new URL('./python-semantics/python-semantics.py', import.meta.url))
 
 /** The front end that reads a Java file with the JDK's own compiler. */
 export const JAVA_SEMANTICS_SCRIPT = fileURLToPath(new URL('./java-semantics/JavaSemantics.java', import.meta.url))

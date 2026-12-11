@@ -119,6 +119,13 @@ provider that dispatches to it, and the tool's wiring — and the suite that
 proves them grew an arm. The front end is the lane's, the provider is the
 lane's, the seam's copy is the host's.
 
+**The shape the two front ends share.** A follow-up on the user's instruction
+gave the Python front end the Java front end's shape: each analyzer now stands
+in a directory of its own — `tools/lsp/python-semantics/python-semantics.py` and
+`tools/lsp/java-semantics/JavaSemantics.java` — and the provider names each one
+by its own constant (`tools/lsp/index.mjs:57` and `:60`). The analyzer's file
+moved; its behaviour did not move with it, and §5.6 is the check that says so.
+
 ### 4.1 The analyzer — `tools/lsp/java-semantics/JavaSemantics.java`
 
 One public class, 806 lines, Java 17, and nothing but the JDK's own compiler
@@ -404,6 +411,33 @@ fixtures, with the workspace root in the request. What it answered:
 
 Every answer carried `resolvedWorkspaceUri:
 "file:///D:/project/dsh-plugins/dsh-swarm-workflow"`.
+
+### 5.6 The follow-up — the two front ends in one shape
+
+On the user's instruction ("keep the same struct") the Python front end was
+given the Java front end's shape: `git mv tools/lsp/python-semantics.py
+tools/lsp/python-semantics/python-semantics.py`, the provider's constant
+repointed (`tools/lsp/index.mjs:57`), and the README's two references corrected
+(`README.md:186-188` and `:530`). Nothing else changed: the analyzer's text is
+the same file, byte for byte, and the wire it answers on — one JSON object in,
+one JSON object out — did not move.
+
+| The check | What it answered |
+| --- | --- |
+| `node test/lsp-provider.test.mjs` | "SUITE ARM: the compiler's answers = RAN (…python.exe)", "SUITE ARM: the Java front end's answers = RAN (…java.exe)", "SUITE CHECKS: 64", "ALL CHECKS PASSED (64)", exit 0 |
+| `node test/run.mjs` | "19 test suites, 1718 checks executed", "ALL SUITES PASSED (19 suites, 1718 checks)", exit 0 |
+| `npm pack --dry-run` | "32.4kB tools/lsp/python-semantics/python-semantics.py", "35.2kB tools/lsp/java-semantics/JavaSemantics.java", "total files: 66" — the same count as before the move |
+| `git grep -n -E "tools/lsp/python-semantics\.py\|\./python-semantics\.py" -- README.md index.js tools test package.json` | no match — the old path is gone from the shipped tree |
+| the seam probe, re-run | the Python answer unchanged (`shadowing.py` (8, 7–13)), every Java answer unchanged, exit 0 |
+
+**The check that can fail.** The suite would catch a broken path, and the
+coordinator proved that it does: the constant was pointed at a file that is not
+there (`./python-semantics/missing.py`) and the suite went red — "FAILED 7 of
+64 checks", each failure naming the provider's own refusal ("the Python
+compiler could not answer: …can't open file
+'D:\\project\\dsh-plugins\\dsh-swarm-workflow\\tools\\lsp\\python-semantics\\missing.py'"),
+exit 1. The constant was restored and the suite is green again. The suite's
+Python arm is therefore a real check on the path, not a bystander.
 
 ## 6. What this round does not prove
 
