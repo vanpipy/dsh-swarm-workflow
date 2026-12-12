@@ -23,7 +23,6 @@
 import fs, { mkdtempSync, mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { buildSwarmTools } from '../index.js'
 
 const checks = []
@@ -367,10 +366,24 @@ if (taskGraph !== null) {
   }
   check('an operation prints nothing', printed.length === 0, printed.join(' | '))
 
-  const resolved = taskGraph.resolveRoot(undefined)
+  // The resolution finds the WORKSPACE it runs in: the nearest directory that
+  // holds a `.swarm/`. The suite proves that against a workspace it owns, not
+  // against the checkout it happens to run in — the installed copy ships no
+  // `.swarm/`, and a package directory is not a workspace.
+  const previousCwd = process.cwd()
+  let resolved
+  try {
+    process.chdir(join(swarmDir, 'reports'))
+    resolved = taskGraph.resolveRoot(undefined)
+  } finally {
+    process.chdir(previousCwd)
+  }
   check('the root resolution reports where it looked', Array.isArray(resolved?.tried) && resolved.tried.length > 0)
-  const here = resolve(fileURLToPath(new URL('..', import.meta.url)))
-  check('the root resolution finds the workspace it runs in', typeof resolved?.root === 'string' && resolve(resolved.root) === here, `${resolved?.root} vs ${here}`)
+  check(
+    'the root resolution finds the workspace it runs in',
+    typeof resolved?.root === 'string' && resolve(resolved.root) === resolve(workspace),
+    `${resolved?.root} vs ${resolve(workspace)}`,
+  )
 }
 
 // ---------------------------------------------------------------------------
