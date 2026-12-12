@@ -282,3 +282,12 @@ suite's fixture refuses one file of two), the all-refused `text` oracle branch, 
 skipped directory on its own, the `import pkg.mod` + `pkg.mod.NAME` attribute form, the
 relative imports, the namespace packages, and the Go, TypeScript and Rust arms of the
 new suites.
+
+THE COST OF THE ROUND WAS MEASURED (2026-12-12,
+`.swarm/reports/2026-12-12-the-performance-of-the-defect-round.md`, the instrument
+`.swarm/tools/perf-compare.mjs`): the style tool over the whole swarm-lab tree went
+from 72 736 ms to 14 659 ms (0.20x) — the walk now visits 112 source files instead of
+638 and the Java arm asks the compiler once per package; the provider pays for the
+answers that used to be wrong — the Python workspace walk +12 ms for a definition and
++44 ms for a reference set, the Go importer load +55 ms, the Java crossing +71 ms on a
+query dominated by javac's own start-up.
