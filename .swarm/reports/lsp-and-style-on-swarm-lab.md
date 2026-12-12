@@ -72,7 +72,7 @@ The refusals are the two the seam expects, and the answers that should be empty 
 
 ## 5. What this measurement did not cover
 
-- **Java and Go.** The subject is a Python project (261 `.py` files; no `.java`, no `.go`), so the Java and Go front ends had nothing to serve there. Their own evidence is the r21 and r20 rounds.
+- **Java and Go.** The subject is a Python project (261 `.py` files; no `.java`, no `.go`), so the Java and Go front ends had nothing to serve there. Their own evidence is the r21 and r20 rounds. They were measured later, on fixtures built inside the same lab workspace: see [lsp-and-style-java-and-go-on-swarm-lab.md](lsp-and-style-java-and-go-on-swarm-lab.md).
 - **The Go toolchain.** No Go question was asked, so `DSH_GO_HOME` was never exercised.
 - **The subject's own corpus.** The measurement used the corpus the package ships. The subject carries its own corpus under `D:\project\swarm-lab\.swarm`, and `STYLE_CHECK_CRAFT_DIR` points the tool at it; that run was not made.
 - **The subject's own suite.** `pytest` was not run; the report says what the tool found, not whether the subject passes.
@@ -118,7 +118,7 @@ With D4 fixed the score rises to about 92.
 
 ### The limits of these scores
 
-- The measurement covered the Python arm only: swarm-lab is a Python project, so the Java and Go front ends carry their own rounds' evidence, not this one's.
+- The measurement covered the Python arm only: swarm-lab is a Python project, so the Java and Go front ends carry their own rounds' evidence, not this one's. They were measured afterwards, on fixtures built inside the lab workspace — [lsp-and-style-java-and-go-on-swarm-lab.md](lsp-and-style-java-and-go-on-swarm-lab.md) — and their scores stand apart from these.
 - The corpus measured was the package's shipped one (section 15), not the subject's own corpus under `D:\project\swarm-lab\.swarm`.
 - The subject's own suite was not run, so the scores say nothing about the subject's correctness — only about the two tools' verdicts on it.
 - These are a judgment on one measurement. The weights are stated so that a different weighting can be applied to the same evidence.
