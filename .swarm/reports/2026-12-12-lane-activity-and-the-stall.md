@@ -2,6 +2,10 @@
 
 Round r26 · 2026-12-12 · the requirement of record: `.swarm/requirements/lane-activity-instrument.md`
 
+This is the round's record of record. It supersedes
+`.swarm/reports/2026-12-12-lane-b-stall-analysis.md` (the earlier diagnosis written the same day,
+kept because the r25 ledger row cites it as the correction's evidence).
+
 ## The question this round answers
 
 The user asked (m22017) why the graph-reviewer lane failed in round r25, now that the work it

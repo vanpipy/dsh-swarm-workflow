@@ -1,5 +1,11 @@
 # Lane B's failure, read from its own transcript
 
+> **Superseded (2026-12-12, later in the same round).** This file is kept as the evidence for the
+> correction of r25's wording, which the r25 ledger row cites. The round's full record — the
+> measurement, the instrument, the rules and the verification — is
+> `.swarm/reports/2026-12-12-lane-activity-and-the-stall.md`, which supersedes this file. Where the
+> two differ, the later file is the one of record.
+
 **Date:** 2026-12-12 · **Subject:** the `graph-reviewer` lane (board task-92, R-25-2 "a name inside an import statement resolves to what it names") · **Verdict:** it did not fail to understand the task, and it did not fail to work — it failed to *converge*, because its context thrashed on the Go half and every step was spent re-establishing what the previous compaction had thrown away.
 
 ## 1. What was asked, what was delivered
