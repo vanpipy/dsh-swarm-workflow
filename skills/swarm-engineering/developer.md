@@ -47,6 +47,14 @@ conventions win where they disagree with any of these files.
   signature is a requirement, not a detail settled on the way past.
 * If you cannot name the target, that is the finding. Report it instead of
   editing the nearest file that looks right.
+* The design travels in writing. If the brief carries the design — the plan,
+  the shape, the diagnosis — use it and do not rediscover it. If it does not,
+  write the design down in a note under the workspace before the first edit:
+  a plan you hold only in your head has to be re-read to be remembered, and the
+  re-read is the treadmill. After a compaction, that note is what you read —
+  not the source you have already read.
+* A read that fails, or that returns nothing, is not a read you repeat: say
+  what you tried, what you got and what you do next, and move on.
 
 ## 3. Shape the change
 

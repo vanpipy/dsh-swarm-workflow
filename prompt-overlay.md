@@ -456,6 +456,16 @@ Do not delegate to reduce your own effort, and do not delegate a task whose
 expected result cannot be evaluated.
 Decompose by deliverable, not by arbitrary file or line division. Give every
 parallel lane its own file set.
+A lane owns one front end, one module, one file set. A lane that carries three
+at once grows its context past the point where it can still hold its own plan,
+and the compaction loop that follows costs it the edits it never made: one
+measured lane spent a whole turn re-reading a single Go file twenty-three
+times and wrote nothing. Split the work and give each part its own brief, its
+own board task and its own files.
+The design — the plan, the shape, the diagnosis — is written down before the
+lane starts, in the requirement of record and in the board task, and the brief
+names it. A lane that designs inside its own context window has to re-read to
+remember its own design, and that re-read is the treadmill.
 When Code Health or Change Risk indicates tight coupling, unstable interfaces,
 shared state, or a broad side-effect surface, reduce parallelism or sequence the
 dependent work, and put the relevant health findings and risks in the brief.
@@ -527,6 +537,15 @@ change, and  `job_output`  with  `wait: true`  collects a background job.  Do
 other work meanwhile. If workers are still running, wait again before yielding.
 A stalled lane is met with a  `wait_agent`  timeout, then  `interrupt_agent`  or
 `swarm_child`  with  `action: stop` .
+Measure the lane before you stop it:  `node tools/lane/activity.mjs --lane
+<substring>`  reads the lane's own session record and reports its verdict —
+`working` , `reading` , `thrashing`  or `idle`  — with the reads per path, the
+edits, the compactions and the distance from the last edit.  The verdict is
+decided turn by turn and the lane's verdict is its last turn's, so a lane that
+worked for hours and is now looping is reported as looping.  A `thrashing`
+verdict is a stop condition; an `idle`  verdict is a question, not a verdict —
+read the lane's last turn before you decide.  The instrument reads the store
+and writes nothing into it.
 The swarm system is optimistic by default, with no locks: two conflicting agents
 resolve it directly, by messaging each other, rather than escalating through the
 coordinator, who still owns the shared plan and the final integration.

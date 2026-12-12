@@ -130,6 +130,19 @@ In a corpus of 334 sessions, 43% of 7,269 read-tool calls repeated a path this
 way, in 44% of sessions.
 Read a range when you need a range.
 
+**A failed read is not a read.** A read that fails, or that returns nothing,
+is not repeated: the lane states what it tried, what it got and what it does
+next, and moves on. A lane that retries the same read is thrashing, and the
+instrument that measures it (`tools/lane/activity.mjs`) will say so.
+
+**The first obligation is a write, not a re-read.** A lane that has read a path
+and has a design for the change edits it. Re-reading a file you have already
+read to find a fact you could have written down is the treadmill: the design
+belongs in the requirement of record and in the brief, and in a note under the
+workspace when the lane has to work the design out itself, so it survives the
+window that is about to be compacted. After a compaction the lane reads that
+note, not the source it has already read.
+
 #### 2.3.5 Bounding the Verification Phase
 
 The read phase ends when the target set is answered (2.3.1) and the end event
@@ -723,6 +736,26 @@ Practice that makes the policy above work; it does not change the policy.
   set too, and it ends when the acceptance criteria are checked, when a check
   cannot fail, when the remaining question could change the delivered result,
   or when the budget is spent. See section 2.3.5.
+- **Measure the lane's liveness; do not guess it.** `node tools/lane/activity.mjs
+  --lane <substring>` reads the host's own session record and reports the
+  lane's verdict — `working`, `reading`, `thrashing` or `idle` — with the reads
+  per path, the edits, the compactions and the distance from the last edit.
+  The verdict is decided turn by turn and the lane's verdict is its last turn's:
+  a lane that worked for hours and is now looping must be reported as looping.
+  A `thrashing` verdict is a stop condition; an `idle` verdict is a question,
+  not a verdict — read the lane's last turn before you decide. The instrument
+  reads the store and writes nothing into it.
+- **Give every lane one front end.** A lane owns one module, one front end, one
+  file set. A lane that carries three at once grows its context past the point
+  where it can still hold its own plan, and the compaction loop that follows
+  costs it the edits it never made: one measured lane spent a whole turn
+  re-reading a single Go file twenty-three times and wrote nothing. Split the
+  work and give each part its own brief, its own board task and its own files.
+- **Design outside the window.** The design — the plan, the shape, the
+  diagnosis — is written down before the lane starts, in the requirement of
+  record and in the board task, and the brief names it. A lane that designs
+  inside its own context window has to re-read to remember its own design, and
+  that re-read is the treadmill. See section 2.3.4.
 
 ### 11.1 Stopping a Lane That Overran Its Brief
 
@@ -762,9 +795,11 @@ Stopping keeps what the worker wrote: a stopped lane's transcript stays on
 disk, and `job_output` still reads a background job's output. The unwritten
 remainder is lost: stopping is last, not first.
 
-No surface here reports a lane's recent tool calls. `job_output` and the
-on-disk transcript are the closest, and they are not the same thing: use the
-lane's own report and the shared board for the result.
+The lane's own record now answers the question the ladder starts with: `node
+tools/lane/activity.mjs --lane <substring>` reports a lane's recent tool calls,
+its reads per path, its edits, its compactions and its verdict, read from the
+on-disk transcript. That is evidence about the lane's ACTIVITY, not about the
+lane's RESULT: the result is the lane's own report and the shared board.
 
 ## 12. Requirement Matching
 

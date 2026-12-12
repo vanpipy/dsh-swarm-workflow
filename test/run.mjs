@@ -49,6 +49,7 @@ const suites = [
   'lsp-python.test.mjs',
   'lsp-java.test.mjs',
   'lsp-go.test.mjs',
+  'lane-activity.test.mjs',
 ]
 
 /** The prefix a suite prints the checks it executed behind. */

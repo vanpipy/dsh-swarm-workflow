@@ -1,16 +1,16 @@
 {
   "version": 1,
-  "updatedBy": "G24 — round r24 (\"the LSP and style defect fixes\"), the module-coverage baseline",
+  "updatedBy": "G26 — round r26 (\"the lane's own activity, measured\"), the module-coverage baseline",
   "updatedAt": "2026-12-12",
   "previous": {
-    "round": "G23",
-    "updatedBy": "G23 — round r23 (\"the style tool's semantic pass\"), the module-coverage baseline",
+    "round": "G24",
+    "updatedBy": "G24 — round r24 (\"the LSP and style defect fixes\"), the module-coverage baseline",
     "updatedAt": "2026-12-12",
     "shippedModules": 14,
-    "shippedJavaScriptLines": 10095,
-    "note": "The G23 record, kept so the movement is visible: it recorded 14 shipped modules and 10 095 shipped JavaScript lines; the reasons are in the requirement of record for G23 (.swarm/requirements/style-semantic-provider.md) and in the decision file of this round."
+    "shippedJavaScriptLines": 10178,
+    "note": "The G24 record, kept so the movement is visible: it recorded 14 shipped modules and 10 178 shipped JavaScript lines; the reasons are in the requirement of record for G24 (.swarm/requirements/style-lsp-defect-fixes.md) and in the decision file of that round. Round r25 (\"the import statement's own name\") moved no shipped module: its changes were in the three front ends under tools/lsp/ — python-semantics.py, JavaSemantics.java and go-semantics.go, which are not shipped JavaScript — and in the suites under test/, which the gate excludes."
   },
-  "previousNote": "This round (G24, 2026-12-12) fixed the ten defects the LSP and style measurement found on the swarm-lab tree, so three shipped modules grew and one seam grew. tools/code-style/check.mjs grew from 456 lines to 491 (the skip lists for __pycache__, .venv, .git, node_modules, .pytest_cache and the .pyc files; the finding that carries the measured file's own path; the report's refused list; the REFUSED section of the text report). tools/code-style/semantic.mjs grew from 747 lines to 769 (isConstantForm; the module-scope branch that judges a name instead of a value; the oracle's reason that names the files the compiler refused and what it said; the refusal list that carries the measurement's path). tools/lsp/index.mjs grew from 1 188 lines to 1 214 (the gate that refuses documentSymbols with a message naming the operation and the four the seam serves). tools/code-style/rules.mjs held at 378 lines: two `decides` strings changed and no line was added or removed. Two recorded function spans moved for a reason that is not a bigger body: the gate measures a span from a top-level declaration to the line before the next one, so check.mjs's main is still 52 (it now starts at line 440) and semantic.mjs's goPass is still 84 (it now starts at line 429). The JavaScript shipped set moves from 14 modules and 10 095 lines to 14 modules and 10 178 lines. Nothing else moved: client.js, craft/inject.mjs, craft/parse-craft.mjs, index.js and the five tools/task-graph modules are byte for byte as G23 recorded them, and the three front ends under tools/lsp/python-semantics/, tools/lsp/java-semantics/ and tools/lsp/go-semantics/ are not shipped JavaScript and are not in this record. The reasons and the evidence are in the requirement of record for this round (.swarm/requirements/style-lsp-defect-fixes.md) and in this file's previous record.",
+  "previousNote": "This round (G26, 2026-12-12) added one shipped module: tools/lane/activity.mjs, 690 lines, whose longest function is profileOf (214 lines, starting at line 260). It reads the host's own session record and reports what a lane did — the turns, the steps, the tool calls, the reads per path, the edits, the compactions, the distance from the last edit, and the verdict, decided turn by turn. The shipped JavaScript set moves from 14 modules and 10 178 lines to 15 modules and 10 868 lines. Nothing else moved: client.js, craft/inject.mjs, craft/parse-craft.mjs, index.js, the five tools/task-graph modules, the four tools/code-style modules and tools/lsp/index.mjs are byte for byte as G24 recorded them, and the three front ends under tools/lsp/python-semantics/, tools/lsp/java-semantics/ and tools/lsp/go-semantics/ are not shipped JavaScript and are not in this record. The reasons and the evidence are in the requirement of record for this round (.swarm/requirements/lane-activity-instrument.md) and in this file's previous record.",
   "designOfRecord": {
     "source": ".swarm/designs/plugin-global-design.md §5 (the design of record), read 2026-12-09",
     "enforced": false,
@@ -129,6 +129,15 @@
         "name": "runJavaAnalysis",
         "span": 60,
         "start": 841
+      }
+    },
+    {
+      "path": "tools/lane/activity.mjs",
+      "lineSpan": 690,
+      "longestFunction": {
+        "name": "profileOf",
+        "span": 214,
+        "start": 260
       }
     },
     {

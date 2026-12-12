@@ -81,6 +81,21 @@ it is the contract:
 
 A brief without a target list, an evidence budget, or a stop condition is not ready to dispatch.
 
+**One front end per lane.** A lane owns one front end, one module, one file set.
+A lane that carries three front ends at once grows its context past the point
+where it can still hold its own plan, and the compaction loop that follows
+costs it the edits it never made: a measured lane once spent a whole turn
+re-reading one Go file twenty-three times and wrote nothing. Split the work and
+give each part its own brief, its own board task and its own file set.
+
+**Design outside the window.** The design — the plan, the shape, the diagnosis,
+the shape of the change — is written down before the lane starts, in the
+requirement of record and in the board task, and the brief names it. A lane
+that designs inside its own context window has to re-read to remember its own
+design, and that re-read is the treadmill. The brief's *Context and known
+evidence* section is where the design travels, so the lane spends its budget
+on the work instead of on rediscovering the plan.
+
 **The coordinator's own read phase is bounded too.** The coordinator's own
 read phase, budget, and stop condition are the same rules a lane follows. In
 a corpus of 334 sessions, 78% of sufficiency declarations were in coordinator
@@ -130,6 +145,18 @@ Enforcing the bound.
   `action: list`, reads the shared board. A lane with a fresh status is
   working; one that keeps going while its targets are covered is expanding
   scope.
+- **Measure the lane's liveness; do not guess it.** `node tools/lane/activity.mjs
+  --lane <substring>` reads the host's own session record and reports the
+  lane's verdict — `working`, `reading`, `thrashing` or `idle` — together with
+  the reads per path, the edits, the compactions and the distance from the last
+  edit. The verdict is decided turn by turn and the lane's verdict is its last
+  turn's: a lane that worked for hours and is now looping must be reported as
+  looping, and an idle lane's last verdict is named beside it, because "it
+  stopped" and "it stopped because it was looping" are different facts. A
+  `thrashing` verdict is a stop condition — take the work over or narrow the
+  brief; an `idle` verdict is a question, not a verdict — read the lane's last
+  turn before you decide. The instrument reads the store and writes nothing
+  into it.
 - **Ask for the partial result first.** `send_message` the lane, or steer it
   with `swarm_child` and `action: steer`: ask it to report what it has and
   mark the rest unverified, and say it must not open new targets. A
