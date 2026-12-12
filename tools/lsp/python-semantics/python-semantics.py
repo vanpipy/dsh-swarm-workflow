@@ -137,6 +137,14 @@ PROJECT_MARKERS = (".git", "pyproject.toml", "setup.py", "setup.cfg", "tox.ini")
 MAX_REEXPORT_HOPS = 8
 
 
+class Refusal(Exception):
+    """A question the compiler cannot answer, and the reason why.
+
+    The front end raises it where the language leaves a name undecidable; the
+    answer carries the operation that was asked and the reason it was refused.
+    """
+
+
 class Site:
     """One named place in a file: a definition, a binding, or a use."""
 
@@ -474,16 +482,19 @@ class Analyzer:
         return Site(name, kind, node.lineno, col, node.lineno, col + self.source.utf16_len(name), node)
 
     def _import_site(self, node, alias, bound, module):
-        """A site for the name an import binds, and the module it names."""
-        text = self.source.line_text(node.lineno)
-        byte_start = alias.col_offset
-        if alias.asname:
-            match = re.search(r"\bas\s+" + re.escape(alias.asname), text)
-            if match is not None:
-                byte_start = len(text[: match.start()].encode("utf-8"))
-        col = self.source.utf16_col(node.lineno, byte_start)
-        return Site(bound, KIND_IMPORT, node.lineno, col, node.lineno, col + self.source.utf16_len(bound),
-                    alias, module)
+        """A site for the name an import binds, and the module it names.
+
+        The alias carries its own place in the source: a statement may open a
+        list of names over several lines, and the name the cursor is on is the
+        one the alias writes on its own line.
+        """
+        line = getattr(alias, "lineno", None) or node.lineno
+        col = self.source.utf16_col(line, alias.col_offset)
+        end_byte = getattr(alias, "end_col_offset", None)
+        if end_byte is None:
+            end_byte = alias.col_offset + len(bound.encode("utf-8"))
+        end_col = self.source.utf16_col(line, end_byte)
+        return Site(bound, KIND_IMPORT, line, col, line, end_col, alias, module)
 
     # --- the compiler's scopes ----------------------------------------------------
 
@@ -954,45 +965,93 @@ class Analyzer:
         return found
 
     def _across_module_definition(self, site, binding):
-        """The definition of an imported name, in the module it came from."""
+        """The definition of an imported name, in the module it came from.
+
+        A name an import statement writes is defined in the module the
+        statement names: the symbol a `from` import brings in, or the file a
+        plain import names.  A plain import binds the package, so the name a
+        use site reads is the attribute it reads -- that is the r24 road.
+        """
         target = self._import_target(binding)
         if target is None:
-            return None
+            raise Refusal("the compiler cannot read this import statement")
         name = target["name"]
         if not target["from_import"]:
             # `import pkg.module` binds the package; the name asked for is the
             # attribute the use site reads.
             if site.kind != KIND_ATTRIBUTE:
-                return None
+                return self._imported_module_location(target)
             name = site.name
         path = self._module_file(target["module"], target["level"])
         if path is None:
-            return None
+            raise Refusal(f"the module `{target['module']}` is not in the workspace")
         found = self._definition_in(path, name)
         if found is None:
-            return None
+            raise Refusal(f"the module `{target['module']}` does not define `{name}`")
         return [found]
 
+    def _imported_module_location(self, target):
+        """The file a plain import names, as a location."""
+        path = self._module_file(target["module"], target["level"])
+        if path is not None:
+            return [{"path": os.path.abspath(path),
+                     "range": {"start": {"line": 0, "character": 0},
+                               "end": {"line": 0, "character": 0}}}]
+        found = self._module_location(target["module"])
+        if found:
+            return found
+        raise Refusal(f"the module `{target['module']}` is not in the workspace")
+
     def _attribute_definition(self, site):
-        """The definition an attribute reads, in the module it was imported from."""
+        """The definition an attribute reads, in the module it was imported from.
+
+        The tree spells an attribute as a chain: `pkg.core` is the name `pkg`
+        with the attribute `core`.  The chain is walked back to its root, and
+        the import that brought the root in says which module the chain names.
+        """
         if site.kind != KIND_ATTRIBUTE:
             return None
-        base = getattr(site.node, "value", None)
-        if not isinstance(base, ast.Name):
+        root, parts = self._module_chain(site)
+        if root is None:
             return None
-        binding = self._import_binding(base.id)
+        binding = self._import_binding(root)
         if binding is None:
             return None
         target = self._import_target(binding)
-        if target is None or target["from_import"]:
-            return None
-        path = self._module_file(target["module"], target["level"])
+        if target is None:
+            raise Refusal(f"the compiler cannot read the import of `{root}`")
+        module = self._chain_module(target, root, parts)
+        path = self._module_file(module, target["level"])
         if path is None:
-            return None
+            raise Refusal(f"the module `{module}` is not in the workspace")
         found = self._definition_in(path, site.name)
         if found is None:
-            return None
+            raise Refusal(f"the module `{module}` does not define `{site.name}`")
         return [found]
+
+    def _module_chain(self, site):
+        """The root name an attribute is read off, and the chain below the site."""
+        parts = []
+        current = getattr(site.node, "value", None)
+        while isinstance(current, ast.Attribute):
+            parts.append(current.attr)
+            current = current.value
+        if not isinstance(current, ast.Name):
+            return None, []
+        parts.reverse()
+        return current.id, parts
+
+    def _chain_module(self, target, root, parts):
+        """The module a chain of names names, given the import of its root."""
+        chain = [root] + parts
+        name = ".".join(part for part in chain if part)
+        if target["from_import"]:
+            # `from pkg import mod` binds `mod`: the chain names something
+            # inside the module `pkg.mod`.
+            prefix = target["module"]
+            return prefix + "." + name if prefix else name
+        # `import pkg.mod` binds `pkg`: the chain itself names the module.
+        return name
 
     def _workspace_files(self, root):
         """The Python files of a root, in a bounded walk."""
@@ -1694,7 +1753,10 @@ def answer(request):
         return {"kind": "locations", "locations": []}
     site, scope = found
     if operation == "goToDefinition":
-        return {"kind": "locations", "locations": analyzer.definition_of(site, scope)}
+        try:
+            return {"kind": "locations", "locations": analyzer.definition_of(site, scope)}
+        except Refusal as refusal:
+            return {"error": f"{operation}: {refusal}"}
     if operation == "findReferences":
         return {"kind": "locations", "locations": analyzer.references_of(site, scope)}
     if operation == "goToImplementation":

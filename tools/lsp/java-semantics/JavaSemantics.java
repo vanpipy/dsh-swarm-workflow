@@ -343,8 +343,11 @@ public final class JavaSemantics {
             }
             TreePath cursor = cursorPath(unit, offset);
             Element element = cursor == null ? null : trees.getElement(cursor);
-            if (element == null || element.getKind() == ElementKind.PACKAGE) {
-                return emptyAnswer();
+            if (element == null) {
+                return unboundNameAnswer(cursor);
+            }
+            if (element.getKind() == ElementKind.PACKAGE) {
+                return packageNameAnswer();
             }
             return switch (request.operation()) {
                 case "findReferences" -> Json.locations(referenceSites(element), notes);
@@ -360,6 +363,67 @@ public final class JavaSemantics {
                 return Json.hoverEmpty(notes);
             }
             return Json.locations(List.of(), notes);
+        }
+
+        /**
+         * The answer when the compiler bound the name under the cursor nowhere.
+         *
+         * <p>An empty set of locations says nothing: the caller cannot tell
+         * "there is nothing here" from "this provider cannot say". The refusal
+         * names the operation and the reason.
+         *
+         * <p>A cursor that holds no name at all is a different question. There
+         * is nothing to answer there, and the true empty result is the answer:
+         * a position that is not on a name is not a refusal.
+         *
+         * @param cursor - the tree under the cursor.
+         * @returns {String} the answer.
+         */
+        private String unboundNameAnswer(TreePath cursor) {
+            if (!holdsName(cursor)) {
+                return emptyAnswer();
+            }
+            if (request.operation().equals("hover")) {
+                return Json.hoverEmpty(notes);
+            }
+            return Json.error(request.operation() + ": the cursor at line " + request.line()
+                    + " character " + request.character() + " is on nothing the compiler binds");
+        }
+
+        /**
+         * Whether the cursor stands on a name.
+         *
+         * <p>The tree under the cursor is a name when it is an identifier, a
+         * qualified name, an imported member or an import itself. A cursor
+         * anywhere else -- a keyword, a space, an operator -- is on no name.
+         *
+         * @param cursor - the tree under the cursor.
+         * @returns {boolean} whether that tree is a name.
+         */
+        private boolean holdsName(TreePath cursor) {
+            if (cursor == null) {
+                return false;
+            }
+            Tree.Kind kind = cursor.getLeaf().getKind();
+            return kind == Tree.Kind.IDENTIFIER
+                    || kind == Tree.Kind.MEMBER_SELECT
+                    || kind == Tree.Kind.MEMBER_REFERENCE
+                    || kind == Tree.Kind.IMPORT;
+        }
+
+        /**
+         * The answer when the name under the cursor names a package.
+         *
+         * <p>A package is declared by a clause, not by a name the compiler
+         * binds to a declaration, and this provider answers declarations. The
+         * refusal names the operation and the reason.
+         */
+        private String packageNameAnswer() {
+            if (request.operation().equals("hover")) {
+                return Json.hoverEmpty(notes);
+            }
+            return Json.error(request.operation() + ": the name at line " + request.line()
+                    + " character " + request.character() + " names a package, not a declaration");
         }
 
         // --- the cursor ------------------------------------------------------------

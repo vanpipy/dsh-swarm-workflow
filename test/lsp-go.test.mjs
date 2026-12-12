@@ -94,11 +94,16 @@ function check(name, ok, detail = '') {
 const lab = mkdtempSync(join(tmpdir(), 'lsp-go-'))
 const baseDir = join(lab, 'base')
 const userDir = join(lab, 'user')
+const helperDir = join(lab, 'helper')
+const aliasDir = join(lab, 'alias')
 const modulePath = 'goprobefixture'
 const baseImport = `${modulePath}/base`
+const helperImport = `${modulePath}/helper`
 
 mkdirSync(baseDir, { recursive: true })
 mkdirSync(userDir, { recursive: true })
+mkdirSync(helperDir, { recursive: true })
+mkdirSync(aliasDir, { recursive: true })
 
 writeFileSync(join(lab, 'go.mod'), `module ${modulePath}\n\ngo 1.21\n`, 'utf8')
 writeFileSync(join(baseDir, 'base.go'), [
@@ -149,9 +154,35 @@ writeFileSync(join(baseDir, 'base_test.go'), [
   '',
 ].join('\n'), 'utf8')
 
+// A package that is imported under another name, and the package that names
+// it that way: the alias is a name of its own, and the clause of the imported
+// package is what it stands for.
+writeFileSync(join(helperDir, 'helper.go'), [
+  'package helper',
+  '',
+  '// Twice doubles n.',
+  'func Twice(n int) int {',
+  '\treturn n * 2',
+  '}',
+  '',
+].join('\n'), 'utf8')
+writeFileSync(join(aliasDir, 'alias.go'), [
+  'package alias',
+  '',
+  `import helperalias "${helperImport}"`,
+  '',
+  '// Use doubles n through the helper package, under another name.',
+  'func Use(n int) int {',
+  '\treturn helperalias.Twice(n)',
+  '}',
+  '',
+].join('\n'), 'utf8')
+
 const baseFile = join(baseDir, 'base.go')
 const userFile = join(userDir, 'user.go')
 const testFile = join(baseDir, 'base_test.go')
+const helperFile = join(helperDir, 'helper.go')
+const aliasFile = join(aliasDir, 'alias.go')
 
 /**
  * The position of a name in a file, the front end's own way: zero-based.
@@ -169,7 +200,7 @@ function positionOf(file, needle, name) {
   return null
 }
 
-check('the fixture is a module of two packages, and the second imports the first',
+check('the fixture is a module whose second package imports the first',
   existsSync(join(lab, 'go.mod'))
   && readFileSync(userFile, 'utf8').includes(`"${baseImport}"`)
   && readFileSync(baseFile, 'utf8').includes('func Add('),
@@ -256,6 +287,35 @@ if (goTool) {
     && sameFile(sameSites[0].path, baseFile)
     && sameSites[0].range.start.line === declaration.line,
     `the answer was ${JSON.stringify(samePackage)}`)
+
+  // --- R-25-2: the names inside import statements ----------------------------
+
+  // An import statement binds a name to a package.  The name is not the
+  // definition: the clause of the imported package is what it stands for.
+  const alias = positionOf(aliasFile, 'import helperalias', 'helperalias')
+  const aliasAnswer = ask('goToDefinition', aliasFile, alias)
+  const aliasSites = aliasAnswer.locations || []
+  const clause = positionOf(helperFile, 'package helper', 'helper')
+  check('an import that names a package under another name answers the clause of that package',
+    aliasSites.length === 1
+    && sameFile(aliasSites[0].path, helperFile)
+    && aliasSites[0].range.start.line === clause.line
+    && aliasSites[0].range.start.character === clause.character,
+    `the answer was ${JSON.stringify(aliasAnswer)}`)
+
+  // An import path names a package, not a declaration.  The answer is a
+  // refusal that names the operation, never an empty set.
+  const pathPosition = positionOf(aliasFile, 'import helperalias', `"${helperImport}"`)
+  const pathAnswer = ask('goToDefinition', aliasFile, {
+    line: pathPosition.line,
+    character: pathPosition.character + 1,
+  })
+  check('an import path is refused with the operation named, not answered with an empty set',
+    typeof pathAnswer.error === 'string'
+    && pathAnswer.error.includes('goToDefinition')
+    && pathAnswer.error.includes('import path')
+    && (pathAnswer.locations ?? []).length === 0,
+    `the answer was ${JSON.stringify(pathAnswer)}`)
 
   const refused = ask('goToDefinition', testFile, { line: 5, character: 7 })
   check('a file that is not in a package is refused with the refusal it has today',

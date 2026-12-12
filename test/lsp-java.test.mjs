@@ -59,9 +59,11 @@ const treeRoot = join(workspace, 'tree')
 const sourceRoot = join(treeRoot, 'src', 'main', 'java')
 const appFolder = join(sourceRoot, 'com', 'example', 'app')
 const modelFolder = join(sourceRoot, 'com', 'example', 'model')
+const toolsFolder = join(sourceRoot, 'com', 'example', 'tools')
 const brokenFolder = join(treeRoot, 'broken')
 mkdirSync(appFolder, { recursive: true })
 mkdirSync(modelFolder, { recursive: true })
+mkdirSync(toolsFolder, { recursive: true })
 mkdirSync(brokenFolder, { recursive: true })
 
 const mainSource = [
@@ -125,16 +127,47 @@ const brokenSource = [
   '',
 ].join('\n')
 
+// A constant another package can borrow with a static import.
+const constantsSource = [
+  'package com.example.model;',
+  '',
+  '/** The constants of the model. */',
+  'public class Constants {',
+  '    /** A shared greeting. */',
+  '    public static final String SHARED = "hello";',
+  '}',
+  '',
+].join('\n')
+// A file that borrows a member of another package with a static import.
+const borrowerSource = [
+  'package com.example.tools;',
+  '',
+  'import static com.example.model.Constants.SHARED;',
+  '',
+  '/** A tool that borrows a constant. */',
+  'public class Borrower {',
+  '    /** The greeting. */',
+  '    public String greet() {',
+  '        return SHARED;',
+  '    }',
+  '}',
+  '',
+].join('\n')
+
 writeFileSync(join(appFolder, 'Main.java'), mainSource)
 writeFileSync(join(appFolder, 'Helper.java'), helperSource)
 writeFileSync(join(appFolder, 'Tool.java'), toolSource)
 writeFileSync(join(modelFolder, 'Greeter.java'), greeterSource)
+writeFileSync(join(modelFolder, 'Constants.java'), constantsSource)
+writeFileSync(join(toolsFolder, 'Borrower.java'), borrowerSource)
 writeFileSync(join(brokenFolder, 'Broken.java'), brokenSource)
 
 const mainFile = join(appFolder, 'Main.java')
 const helperFile = join(appFolder, 'Helper.java')
 const toolFile = join(appFolder, 'Tool.java')
 const greeterFile = join(modelFolder, 'Greeter.java')
+const constantsFile = join(modelFolder, 'Constants.java')
+const borrowerFile = join(toolsFolder, 'Borrower.java')
 const brokenFile = join(brokenFolder, 'Broken.java')
 const packageFiles = [mainFile, helperFile, toolFile]
 
@@ -345,6 +378,37 @@ if (javaLauncher === null) {
   check('the measurement of a package asks the compiler once, not once per file',
     packageMs < oneFileMs * 2,
     `one file took ${oneFileMs}ms, the package took ${packageMs}ms`)
+
+  // --- R-25-2: the names inside import statements --------------------------------
+
+  // A type an import statement names is a declaration like any other: the
+  // cursor on it asks where it is declared.
+  const importType = locate(mainSource, 'import com.example.model.Greeter;', 'Greeter')
+  const importTypeAnswer = await askJava('goToDefinition', importType, mainFile, treeRoot)
+  check('a type named in an import statement resolves to the declaration it names',
+    (importTypeAnswer.locations ?? []).length === 1
+      && String(importTypeAnswer.locations[0].uri).endsWith('Greeter.java')
+      && importTypeAnswer.locations[0].range?.start?.line === declaration.line
+      && importTypeAnswer.locations[0].range?.start?.character === declaration.character,
+    JSON.stringify(importTypeAnswer))
+
+  // A package in an import statement is not a declaration this provider
+  // answers: the answer is a refusal that names the operation.
+  const importPackage = locate(mainSource, 'import com.example.model.Greeter;', 'model')
+  const importPackageAnswer = await askJava('goToDefinition', importPackage, mainFile, treeRoot)
+  check('a package named in an import statement is refused with the operation named',
+    String(importPackageAnswer.failure ?? '').includes('goToDefinition')
+      && String(importPackageAnswer.failure ?? '').includes('names a package'),
+    JSON.stringify(importPackageAnswer))
+
+  // A member of a static import is bound nowhere the compiler can place: the
+  // answer is a refusal that names the operation, never an empty set.
+  const staticMember = locate(borrowerSource, 'import static com.example.model.Constants.SHARED;', 'SHARED')
+  const staticAnswer = await askJava('goToDefinition', staticMember, borrowerFile, treeRoot)
+  check('a member of a static import is refused with the operation named, not answered with an empty set',
+    String(staticAnswer.failure ?? '').includes('goToDefinition')
+      && String(staticAnswer.failure ?? '').includes('nothing the compiler binds'),
+    JSON.stringify(staticAnswer))
 }
 
 rmSync(workspace, { recursive: true, force: true })

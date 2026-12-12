@@ -17,6 +17,8 @@
  *     submodule defines and whose test imports the name from the package, is
  *     answered in the defining module -- and the use sites of that definition
  *     are found through the re-export.
+ *   - a name inside an import statement is answered where it is defined, and a
+ *     name the compiler cannot place is a refusal that names the operation.
  *
  * The fixtures are throwaway directories, so the suite needs nothing from the
  * repository but the front end itself.
@@ -114,6 +116,42 @@ const testOtherPath = writeProject('tests/test_other.py', [
   'from test_use import sample',
 ])
 const srcRoot = join(project, 'src')
+
+// The forms the import checks below ask about: an import that opens its list
+// over several lines, a plain import that names a module by its dotted path,
+// a relative import, and an import of a name the module does not define.
+const parenthesisedPath = writeProject('tests/test_parenthesised.py', [
+  '"""A module that opens its import over several lines."""',
+  '',
+  'from pkg.core import (',
+  '    count_words,',
+  ')',
+  '',
+  '',
+  'def words(text):',
+  '    """How many words the text holds."""',
+  '    return count_words(text)',
+])
+const plainPath = writeProject('tests/test_plain.py', [
+  '"""A module that imports a submodule by its dotted name."""',
+  '',
+  'import pkg.core',
+  '',
+  '',
+  'def words(text):',
+  '    """How many words the text holds."""',
+  '    return pkg.core.count_words(text)',
+])
+const relativePath = writeProject('src/pkg/relative.py', [
+  '"""A module that names a sibling the way Python does."""',
+  '',
+  'from .core import count_words',
+])
+const missingPath = writeProject('tests/test_missing.py', [
+  '"""A module that imports a name its module does not define."""',
+  '',
+  'from pkg.core import missing_name',
+])
 
 // --- the helpers -----------------------------------------------------------------
 
@@ -287,6 +325,55 @@ async function runSuite() {
   check('a module outside a package is known by its own name',
     siblingDefinition?.locations?.length === 1 && endsWith(siblingDefinition.locations[0], 'test_use.py'),
     named(siblingDefinition?.locations).join(', ') || JSON.stringify(siblingDefinition))
+
+  // --- the names inside import statements ---------------------------------------
+
+  // A name an import statement writes is a name like any other: the cursor on
+  // it asks where it is defined, and the answer is the definition in the
+  // module the statement names.
+  const parenthesisedDefinition = await askIn('goToDefinition', parenthesisedPath, { line: 3, character: 6 }, project)
+  check('a name inside an import that opens over several lines is answered in the module it names',
+    parenthesisedDefinition?.locations?.length === 1 && endsWith(parenthesisedDefinition.locations[0], 'core.py'),
+    named(parenthesisedDefinition?.locations).join(', ') || JSON.stringify(parenthesisedDefinition))
+  check('the answer names the line the definition is on',
+    locationLine(parenthesisedDefinition?.locations?.[0]) === 3,
+    `line: ${locationLine(parenthesisedDefinition?.locations?.[0])} (expected 3)`)
+
+  const parenthesisedUse = await askIn('goToDefinition', parenthesisedPath, { line: 9, character: 11 }, project)
+  check('the name in the import statement and the name at the use site are answered at the same place',
+    named(parenthesisedDefinition?.locations).join('|') === named(parenthesisedUse?.locations).join('|'),
+    `${named(parenthesisedDefinition?.locations).join(', ')} vs ${named(parenthesisedUse?.locations).join(', ')}`)
+
+  // A plain import names the module it imports, and the module has a file.
+  const plainDefinition = await askIn('goToDefinition', plainPath, { line: 2, character: 8 }, project)
+  check('a plain import names the file of the module it imports',
+    plainDefinition?.locations?.length === 1 && endsWith(plainDefinition.locations[0], 'core.py'),
+    named(plainDefinition?.locations).join(', ') || JSON.stringify(plainDefinition))
+  check('the file of the module is named at the place the module starts',
+    locationLine(plainDefinition?.locations?.[0]) === 0,
+    `line: ${locationLine(plainDefinition?.locations?.[0])} (expected 0)`)
+
+  // A relative import names the module the way the file's own package does.
+  const relativeDefinition = await askIn('goToDefinition', relativePath, { line: 2, character: 22 }, project)
+  check('a relative import is resolved against the package the file stands in',
+    relativeDefinition?.locations?.length === 1 && endsWith(relativeDefinition.locations[0], 'core.py')
+      && locationLine(relativeDefinition.locations[0]) === 3,
+    named(relativeDefinition?.locations).join(', ') || JSON.stringify(relativeDefinition))
+
+  // An attribute of an imported module is defined in that module.
+  const attributeDefinition = await askIn('goToDefinition', plainPath, { line: 7, character: 22 }, project)
+  check('an attribute of an imported module is answered in the module that defines it',
+    attributeDefinition?.locations?.length === 1 && endsWith(attributeDefinition.locations[0], 'core.py')
+      && locationLine(attributeDefinition.locations[0]) === 3,
+    named(attributeDefinition?.locations).join(', ') || JSON.stringify(attributeDefinition))
+
+  // A name the compiler cannot place is a refusal that names the operation --
+  // never an empty answer.
+  const missingDefinition = await askIn('goToDefinition', missingPath, { line: 2, character: 26 }, project)
+  check('a name the module does not define is refused with the operation named',
+    String(missingDefinition?.__error ?? '').includes('goToDefinition')
+      && String(missingDefinition?.__error ?? '').includes('missing_name'),
+    JSON.stringify(missingDefinition))
 }
 
 // --- the report -------------------------------------------------------------------

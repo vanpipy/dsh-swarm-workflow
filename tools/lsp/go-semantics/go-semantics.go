@@ -95,12 +95,18 @@ func answer(operation, file string, line, character int, workspace, goTool strin
 	}
 	ident, selector := compiler.identAt(position)
 	if ident == nil {
-		return "", fmt.Errorf("the cursor at line %d character %d is not on an identifier", line, character)
+		if compiler.importPathAt(position) {
+			return "", fmt.Errorf("%s: the cursor at line %d character %d is on an import path; an import path names a package, not a declaration", operation, line, character)
+		}
+		return "", fmt.Errorf("%s: the cursor at line %d character %d is not on an identifier", operation, line, character)
 	}
 	object := compiler.objectAt(ident, selector)
 
 	switch operation {
 	case "goToDefinition", "definition":
+		if pkgName, ok := object.(*types.PkgName); ok {
+			return compiler.importedPackageAnswer(operation, pkgName)
+		}
 		return locationsAnswer(compiler.definition(object)), nil
 	case "findReferences", "references":
 		return locationsAnswer(compiler.references(object)), nil
@@ -177,12 +183,13 @@ func findPackage(packages []listedPackage, target string) (*listedPackage, error
 // compiler holds what the type checker knows about the package under the
 // cursor.
 type compiler struct {
-	fset  *token.FileSet
-	info  *types.Info
-	files []sourceFile
-	pkg   *types.Package
-	owned map[string]bool
-	docs  documentation
+	fset    *token.FileSet
+	info    *types.Info
+	files   []sourceFile
+	pkg     *types.Package
+	owned   map[string]bool
+	clauses map[string]*ast.Ident
+	docs    documentation
 }
 
 // sourceFile is one file of the package: its path and its parsed form.
@@ -274,6 +281,7 @@ func loadCompiler(dir, target, goTool string) (*compiler, error) {
 		fallback: importer.ForCompiler(fset, "gc", lookup.open),
 		checked:  map[string]*types.Package{},
 		pending:  map[string]bool{},
+		clauses:  map[string]*ast.Ident{},
 	}
 	var problems []string
 	config := types.Config{
@@ -310,7 +318,7 @@ func loadCompiler(dir, target, goTool string) (*compiler, error) {
 		_, _ = resolver.Import(path)
 	}
 
-	return &compiler{fset: fset, info: info, files: sources, pkg: pkg, owned: owned}, nil
+	return &compiler{fset: fset, info: info, files: sources, pkg: pkg, owned: owned, clauses: resolver.clauses}, nil
 }
 
 // workspacePackages lists the packages of the module that holds the target.
@@ -506,6 +514,7 @@ type sourceImporter struct {
 	fallback types.Importer
 	checked  map[string]*types.Package
 	pending  map[string]bool
+	clauses  map[string]*ast.Ident
 }
 
 // Import resolves one import.
@@ -563,6 +572,10 @@ func (s *sourceImporter) check(listed *listedPackage) (*types.Package, error) {
 	for _, path := range paths {
 		s.owned[pathKey(path)] = true
 	}
+	// The clause of the package is where the package's own name is declared.
+	// An import statement binds a name to that package, so the clause is what
+	// the name resolves to.
+	s.clauses[listed.ImportPath] = files[0].Name
 	return pkg, nil
 }
 
@@ -917,6 +930,73 @@ func (c *compiler) objectAt(ident *ast.Ident, selector *ast.SelectorExpr) types.
 		}
 	}
 	return nil
+}
+
+// importPathAt reports whether the cursor is on the path of an import
+// statement.
+//
+// The path is a string literal, not a name: the compiler binds no
+// declaration to it, so a question about it has no answer to give - only a
+// refusal that says why.
+func (c *compiler) importPathAt(position token.Pos) bool {
+	found := false
+	for _, source := range c.files {
+		ast.Inspect(source.file, func(node ast.Node) bool {
+			spec, ok := node.(*ast.ImportSpec)
+			if !ok || spec.Path == nil {
+				return true
+			}
+			if spec.Path.Pos() <= position && position < spec.Path.End() {
+				found = true
+			}
+			return true
+		})
+	}
+	return found
+}
+
+// importedPackageAnswer answers the clause of the package an import names.
+//
+// The name in an import statement names a package, and a package is declared
+// by its clause: `package base`, in the file that declares it. The compiler
+// binds the import's name to that package, so the answer is the clause and
+// not the import statement itself.
+//
+// A package whose clause is not among the sources this front end compiled -
+// a package of the standard library, say - has no clause to name. The answer
+// is then a refusal that names the operation, not an empty set that says
+// nothing.
+func (c *compiler) importedPackageAnswer(operation string, pkgName *types.PkgName) (string, error) {
+	imported := pkgName.Imported()
+	if imported == nil {
+		return "", fmt.Errorf("%s: the import names a package the compiler could not load", operation)
+	}
+	if site := c.importedPackageSite(imported); len(site) > 0 {
+		return locationsAnswer(site), nil
+	}
+	return "", fmt.Errorf("%s: the import names the package %s, whose clause is not among the sources this front end compiled", operation, imported.Path())
+}
+
+// importedPackageSite answers the place a package's name is declared: the
+// name of its clause, in the file that holds the clause.
+//
+// The name an import statement binds is not the answer: it is the name of
+// the import, in the file that imports. The clause of the imported package
+// is where the package's own name is declared.
+func (c *compiler) importedPackageSite(imported *types.Package) []site {
+	ident, ok := c.clauses[imported.Path()]
+	if !ok || ident == nil {
+		return nil
+	}
+	position := ident.Pos()
+	if !position.IsValid() {
+		return nil
+	}
+	location := c.fset.Position(position)
+	if !c.owned[pathKey(location.Filename)] {
+		return nil
+	}
+	return []site{c.siteAt(position, len(ident.Name))}
 }
 
 // definition answers the declaration of the object.
