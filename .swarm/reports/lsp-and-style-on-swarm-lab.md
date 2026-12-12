@@ -83,3 +83,43 @@ The refusals are the two the seam expects, and the answers that should be empty 
 - This report: `.swarm/reports/lsp-and-style-on-swarm-lab.md`.
 - The install's decision record: `.swarm/decisions/2026-12-12-local-install-the-published-package.md` (the published package runs; its own suite is green).
 - No ledger row: a measurement is not a round, and the two installs set the same precedent.
+
+## 7. The scores
+
+The two tools scored out of 100, on the evidence of this measurement alone. The weights: correctness 30, coverage 20, usability 20, robustness 15, speed 15. Every deduction names the defect that would recover the points, so the weights can be argued with.
+
+### The code style checker — 73/100
+
+| dimension | weight | score | the deduction |
+|---|---|---|---|
+| correctness | 30 | 18 | 20 of the 21 naming findings are false positives on compliant module-level constants (D1) |
+| coverage | 20 | 17 | the walk goes into `__pycache__` and names 11 bytecode files "not measured" (D3) |
+| usability | 20 | 13 | one report carries two path bases (D2) |
+| robustness | 15 | 14 | nothing is written into the subject tree, the exit codes are documented, the refusals are honest — the walk's noise is the only cost |
+| speed | 15 | 11 | 1 401 ms for 11 files, ≈ 127 ms a file: a process launch per file, so a thousand-file Python tree costs minutes |
+
+What earns the rest: the 88 docstring findings are true positives and the clause discriminates (the subject's library functions produce none); the 14 open rules are named with their reasons; the corpus, the measured set and the oracle are stated in the report.
+
+With D1–D3 fixed the score rises to about 94; what is left is the per-file process cost and the rules the corpus has not decided.
+
+### The LSP provider — 81/100
+
+| dimension | weight | score | the deduction |
+|---|---|---|---|
+| correctness | 30 | 24 | goToDefinition across an import answers the import statement's module name instead of the definition; findReferences misses the four call sites in the tests (D4) |
+| coverage | 20 | 15 | the reference set is scoped to the defining module; the Java and Go arms were not exercised here |
+| usability | 20 | 16 | a wrong location is worse than an empty one; a file the provider does not claim is refused with a parse error about that file's 50th line (O1) |
+| robustness | 15 | 14 | the refusals carry codes, the answers that should be empty are empty, nothing is written |
+| speed | 15 | 12 | 72–131 ms a question, a process launch each |
+
+What earns the rest: the hover answers carry the signature and the whole docstring with its doctests; documentSymbols answers 42 symbols across nine kinds and marks the prose comments as prose; the four seam questions all answer.
+
+With D4 fixed the score rises to about 92.
+
+### The limits of these scores
+
+- The measurement covered the Python arm only: swarm-lab is a Python project, so the Java and Go front ends carry their own rounds' evidence, not this one's.
+- The corpus measured was the package's shipped one (section 15), not the subject's own corpus under `D:\project\swarm-lab\.swarm`.
+- The subject's own suite was not run, so the scores say nothing about the subject's correctness — only about the two tools' verdicts on it.
+- These are a judgment on one measurement. The weights are stated so that a different weighting can be applied to the same evidence.
+
