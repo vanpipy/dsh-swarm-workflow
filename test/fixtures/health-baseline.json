@@ -1,16 +1,16 @@
 {
   "version": 1,
-  "updatedBy": "G23 — round r23 (\"the style tool's semantic pass\"), the module-coverage baseline",
+  "updatedBy": "G24 — round r24 (\"the LSP and style defect fixes\"), the module-coverage baseline",
   "updatedAt": "2026-12-12",
   "previous": {
-    "round": "G22",
-    "updatedBy": "G22 — round r22 (\"the Go front end for the LSP seam\"), the module-coverage baseline",
-    "updatedAt": "2026-12-11",
-    "shippedModules": 13,
-    "shippedJavaScriptLines": 9022,
-    "note": "The G22 record, kept so the movement is visible: it recorded 13 shipped modules and 9 022 shipped JavaScript lines; the reasons are in this file's previousNote and in the round report for G22 (.swarm/reports/lsp-go-provider.md)."
+    "round": "G23",
+    "updatedBy": "G23 — round r23 (\"the style tool's semantic pass\"), the module-coverage baseline",
+    "updatedAt": "2026-12-12",
+    "shippedModules": 14,
+    "shippedJavaScriptLines": 10095,
+    "note": "The G23 record, kept so the movement is visible: it recorded 14 shipped modules and 10 095 shipped JavaScript lines; the reasons are in the requirement of record for G23 (.swarm/requirements/style-semantic-provider.md) and in the decision file of this round."
   },
-  "previousNote": "This round (G23, 2026-12-12) gave the style tool a semantic pass, so one shipped module is new: tools/code-style/semantic.mjs (747 lines; its longest measured function is goPass at 84 lines, starting at line 410) — the pass that asks the provider, in process, what each declaration is, and decides the corpus's naming, doc and receiver clauses from that answer. The four modules the round touched moved with it: tools/code-style/check.mjs grew from 373 lines to 456 (the report's merge per file and clause, the oracle and message on every finding, and the per-language `oracles` array); tools/code-style/detectors.mjs grew from 775 lines to 831 (the Go doc clause fires only on a declaration that has a doc); tools/code-style/rules.mjs grew from 319 lines to 378 (every rule row carries its oracle and the clause it decides); tools/lsp/index.mjs grew from 1 060 lines to 1 188 (the registry searches DSH_COMPILER_PATH when it is present, and its refusals are named). Two recorded function spans moved for a reason that is not a bigger body: the gate measures a span from a top-level declaration to the line before the next one, so check.mjs's main is now 52 (it starts at line 405) and rules.mjs's longest function is no longer loadCorpus but sharedBullets at 41 (it starts at line 320, and loadCorpus no longer leads). The JavaScript shipped set moves from 13 modules and 9 022 lines to 14 modules and 10 095 lines. Nothing else moved: client.js, craft/inject.mjs, craft/parse-craft.mjs, index.js and the five tools/task-graph modules are byte for byte as G22 recorded them. The reasons and the evidence are in the requirement of record for this round (.swarm/requirements/style-semantic-provider.md) and in this file's previous record.",
+  "previousNote": "This round (G24, 2026-12-12) fixed the ten defects the LSP and style measurement found on the swarm-lab tree, so three shipped modules grew and one seam grew. tools/code-style/check.mjs grew from 456 lines to 491 (the skip lists for __pycache__, .venv, .git, node_modules, .pytest_cache and the .pyc files; the finding that carries the measured file's own path; the report's refused list; the REFUSED section of the text report). tools/code-style/semantic.mjs grew from 747 lines to 769 (isConstantForm; the module-scope branch that judges a name instead of a value; the oracle's reason that names the files the compiler refused and what it said; the refusal list that carries the measurement's path). tools/lsp/index.mjs grew from 1 188 lines to 1 214 (the gate that refuses documentSymbols with a message naming the operation and the four the seam serves). tools/code-style/rules.mjs held at 378 lines: two `decides` strings changed and no line was added or removed. Two recorded function spans moved for a reason that is not a bigger body: the gate measures a span from a top-level declaration to the line before the next one, so check.mjs's main is still 52 (it now starts at line 440) and semantic.mjs's goPass is still 84 (it now starts at line 429). The JavaScript shipped set moves from 14 modules and 10 095 lines to 14 modules and 10 178 lines. Nothing else moved: client.js, craft/inject.mjs, craft/parse-craft.mjs, index.js and the five tools/task-graph modules are byte for byte as G23 recorded them, and the three front ends under tools/lsp/python-semantics/, tools/lsp/java-semantics/ and tools/lsp/go-semantics/ are not shipped JavaScript and are not in this record. The reasons and the evidence are in the requirement of record for this round (.swarm/requirements/style-lsp-defect-fixes.md) and in this file's previous record.",
   "designOfRecord": {
     "source": ".swarm/designs/plugin-global-design.md §5 (the design of record), read 2026-12-09",
     "enforced": false,
@@ -87,6 +87,51 @@
       }
     },
     {
+      "path": "tools/code-style/check.mjs",
+      "lineSpan": 491,
+      "longestFunction": {
+        "name": "main",
+        "span": 52,
+        "start": 440
+      }
+    },
+    {
+      "path": "tools/code-style/detectors.mjs",
+      "lineSpan": 831,
+      "longestFunction": {
+        "name": "rustNameFindings",
+        "span": 48,
+        "start": 740
+      }
+    },
+    {
+      "path": "tools/code-style/rules.mjs",
+      "lineSpan": 378,
+      "longestFunction": {
+        "name": "sharedBullets",
+        "span": 41,
+        "start": 320
+      }
+    },
+    {
+      "path": "tools/code-style/semantic.mjs",
+      "lineSpan": 769,
+      "longestFunction": {
+        "name": "goPass",
+        "span": 84,
+        "start": 429
+      }
+    },
+    {
+      "path": "tools/lsp/index.mjs",
+      "lineSpan": 1214,
+      "longestFunction": {
+        "name": "runJavaAnalysis",
+        "span": 60,
+        "start": 841
+      }
+    },
+    {
       "path": "tools/task-graph/build.mjs",
       "lineSpan": 122,
       "longestFunction": {
@@ -129,51 +174,6 @@
         "name": "createOps",
         "span": 961,
         "start": 230
-      }
-    },
-    {
-      "path": "tools/code-style/check.mjs",
-      "lineSpan": 456,
-      "longestFunction": {
-        "name": "main",
-        "span": 52,
-        "start": 405
-      }
-    },
-    {
-      "path": "tools/code-style/detectors.mjs",
-      "lineSpan": 831,
-      "longestFunction": {
-        "name": "rustNameFindings",
-        "span": 48,
-        "start": 740
-      }
-    },
-    {
-      "path": "tools/code-style/rules.mjs",
-      "lineSpan": 378,
-      "longestFunction": {
-        "name": "sharedBullets",
-        "span": 41,
-        "start": 320
-      }
-    },
-    {
-      "path": "tools/code-style/semantic.mjs",
-      "lineSpan": 747,
-      "longestFunction": {
-        "name": "goPass",
-        "span": 84,
-        "start": 410
-      }
-    },
-    {
-      "path": "tools/lsp/index.mjs",
-      "lineSpan": 1188,
-      "longestFunction": {
-        "name": "runJavaAnalysis",
-        "span": 60,
-        "start": 841
       }
     }
   ]

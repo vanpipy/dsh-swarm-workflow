@@ -2,13 +2,16 @@ import java.io.File;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -85,6 +88,10 @@ public final class JavaSemantics {
 
     /** The most candidate bytes one answer may read before it says it stopped early. */
     private static final long MAX_CANDIDATE_BYTES = 8L * 1024 * 1024;
+
+    /** The package a file declares, read from its own text. */
+    private static final java.util.regex.Pattern PACKAGE_DECLARATION =
+            java.util.regex.Pattern.compile("(?m)^\\s*package\\s+([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)\\s*;");
 
     private JavaSemantics() {
     }
@@ -266,6 +273,10 @@ public final class JavaSemantics {
         private final Elements elements;
         private final List<CompilationUnitTree> units = new ArrayList<>();
         private final List<String> notes = new ArrayList<>();
+        /** The files the compiler reported an error in; they have no symbols to vouch for. */
+        private final Set<Path> broken = new LinkedHashSet<>();
+        /** The refusal the compiler's own diagnostics ask for, or null when the file compiles. */
+        private String refusal;
 
         Analyzer(Request request, String source, JavaCompiler compiler, StandardJavaFileManager fileManager)
                 throws IOException {
@@ -275,18 +286,33 @@ public final class JavaSemantics {
             this.fileManager = fileManager;
 
             List<JavaFileObject> compilationUnits = new ArrayList<>();
-            for (JavaFileObject unit : fileManager.getJavaFileObjects(request.filePath().toFile())) {
-                compilationUnits.add(unit);
-            }
-            for (Path candidate : candidateFiles(nameUnderCursor())) {
-                for (JavaFileObject unit : fileManager.getJavaFileObjects(candidate.toFile())) {
+            if (request.operation().equals("documentSymbols")) {
+                // The question about the declarations of a file is answered for
+                // the whole package the file belongs to: the measurement asks
+                // the compiler once per package, not once per file.
+                for (Path file : packageFiles()) {
+                    for (JavaFileObject unit : fileManager.getJavaFileObjects(file.toFile())) {
+                        compilationUnits.add(unit);
+                    }
+                }
+            } else {
+                for (JavaFileObject unit : fileManager.getJavaFileObjects(request.filePath().toFile())) {
                     compilationUnits.add(unit);
+                }
+                for (Path candidate : candidateFiles(nameUnderCursor())) {
+                    for (JavaFileObject unit : fileManager.getJavaFileObjects(candidate.toFile())) {
+                        compilationUnits.add(unit);
+                    }
                 }
             }
 
             List<String> options = List.of("-proc:none", "-classpath", "", "-sourcepath", sourcePath());
+            // The listener is the compiler's own account of the compilation: a
+            // file that does not compile has no symbols the compiler can vouch
+            // for, and the refusal has to name the error it reported.
+            DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
             JavacTask task = (JavacTask) compiler.getTask(
-                    null, fileManager, null, options, null, compilationUnits);
+                    null, fileManager, diagnostics, options, null, compilationUnits);
             this.trees = Trees.instance(task);
             this.positions = trees.getSourcePositions();
             this.elements = task.getElements();
@@ -294,10 +320,16 @@ public final class JavaSemantics {
                 units.add(unit);
             }
             task.analyze();
+            this.refusal = refusalFor(diagnostics);
         }
 
         /** The answer for the question the seam asked. */
         String answer() {
+            if (refusal != null) {
+                // The compiler refused the file, and it said why: the error it
+                // reported is the answer, and nothing is guessed in its place.
+                return Json.error(refusal);
+            }
             if (request.operation().equals("documentSymbols")) {
                 return documentSymbolsAnswer();
             }
@@ -552,11 +584,12 @@ public final class JavaSemantics {
         // --- the symbols ---------------------------------------------------------------
 
         /**
-         * The symbols the compiler bound in the file, and the comments it saw.
+         * The symbols the compiler bound in the package, and the comments it saw.
          *
-         * <p>One question answers a whole file: every declaration the compiler
-         * bound in the compilation unit, with the javadoc the compiler
-         * attributes to it, and every comment the compiler's lexer saw.
+         * <p>One question answers a whole package: every declaration the
+         * compiler bound in the compilation units of the package, with the
+         * javadoc the compiler attributes to each of them, and every comment
+         * the compiler's lexer saw.
          */
         private String documentSymbolsAnswer() {
             CompilationUnitTree unit = requestedUnit();
@@ -565,9 +598,18 @@ public final class JavaSemantics {
             }
             List<Symbol> symbols = new ArrayList<>();
             List<Comment> comments = new ArrayList<>();
-            collectDeclarations(unit, symbols);
-            collectComments(unit, comments);
-            return Json.symbols(List.of(pathOf(unit)), symbols, comments);
+            List<Path> files = new ArrayList<>();
+            for (CompilationUnitTree member : units) {
+                if (broken.contains(pathOf(member))) {
+                    // A file that does not compile has no symbols the compiler
+                    // can vouch for: it is refused when it is asked about.
+                    continue;
+                }
+                files.add(pathOf(member));
+                collectDeclarations(member, symbols);
+                collectComments(member, comments);
+            }
+            return Json.symbols(files, symbols, comments);
         }
 
         /** Every declaration the compiler bound in the unit, in source order. */
@@ -1248,17 +1290,150 @@ public final class JavaSemantics {
 
         // --- the workspace ------------------------------------------------------------
 
-        /** The source path javac resolves against: the file's own folder and the workspace. */
+        /**
+         * The files of the package the requested file belongs to.
+         *
+         * <p>A Java package is a folder: every source file beside the
+         * requested one is in the same package, and the compiler resolves
+         * them as one unit.
+         */
+        private List<Path> packageFiles() {
+            Path directory = request.filePath().getParent();
+            if (directory == null) {
+                return List.of(request.filePath());
+            }
+            List<Path> found = new ArrayList<>();
+            try (DirectoryStream<Path> stream = Files.newDirectoryStream(directory, "*.java")) {
+                for (Path file : stream) {
+                    if (Files.isRegularFile(file)) {
+                        found.add(file.toAbsolutePath().normalize());
+                    }
+                }
+            } catch (IOException unreadable) {
+                notes.add("the package folder could not be read: " + unreadable.getMessage());
+                return List.of(request.filePath());
+            }
+            Collections.sort(found);
+            return found;
+        }
+
+        /**
+         * The refusal the compiler's own diagnostics ask for.
+         *
+         * <p>A file that does not compile has no symbols the compiler can
+         * vouch for: the names it binds are the compiler's error types, not
+         * the program's. The refusal names the error the compiler reported,
+         * so the reader learns what it said and not only that something
+         * failed. Another file's error is that file's own: it is remembered,
+         * and it does not make this file unanswerable.
+         */
+        private String refusalFor(DiagnosticCollector<JavaFileObject> diagnostics) {
+            List<String> errors = new ArrayList<>();
+            for (Diagnostic<? extends JavaFileObject> diagnostic : diagnostics.getDiagnostics()) {
+                if (diagnostic.getKind() != Diagnostic.Kind.ERROR) {
+                    continue;
+                }
+                Path source = pathOf(diagnostic.getSource());
+                if (source == null) {
+                    continue;
+                }
+                if (!source.equals(request.filePath().toAbsolutePath().normalize())) {
+                    broken.add(source);
+                    continue;
+                }
+                errors.add(describe(diagnostic));
+            }
+            if (errors.isEmpty()) {
+                return null;
+            }
+            StringBuilder message = new StringBuilder("the file ")
+                    .append(request.filePath())
+                    .append(" does not compile: ")
+                    .append(String.join("; ", errors));
+            if (errors.size() > 1) {
+                message.append(" (and ").append(errors.size() - 1).append(" more errors)");
+            }
+            return message.toString();
+        }
+
+        /** The compiler's own words about one error, in its own coordinates. */
+        private static String describe(Diagnostic<? extends JavaFileObject> diagnostic) {
+            StringBuilder text = new StringBuilder();
+            JavaFileObject source = diagnostic.getSource();
+            Path path = pathOf(source);
+            if (path != null) {
+                text.append(path.getFileName());
+            } else if (source != null) {
+                text.append(source.getName());
+            }
+            text.append(':').append(diagnostic.getLineNumber())
+                    .append(':').append(diagnostic.getColumnNumber())
+                    .append(": ").append(diagnostic.getMessage(Locale.ROOT));
+            return text.toString();
+        }
+
+        /** The path of a file the compiler read, or null when it lives only in memory. */
+        private static Path pathOf(JavaFileObject file) {
+            if (file == null) {
+                return null;
+            }
+            try {
+                return Path.of(file.toUri()).toAbsolutePath().normalize();
+            } catch (RuntimeException notAFile) {
+                return null;
+            }
+        }
+
+        /**
+         * The source path javac resolves against: the file's own folder, the
+         * folder its package hangs under, and the workspace.
+         *
+         * <p>The middle one is what makes a crossing package resolve. javac
+         * finds an imported type on the source path, and the source path is
+         * where the source root is: the folder the package's path hangs under.
+         * Without it the compiler cannot see a type that another package
+         * declares, whichever folder the caller names as the workspace.
+         */
         private String sourcePath() {
             List<String> roots = new ArrayList<>();
             Path parent = request.filePath().getParent();
             if (parent != null) {
                 roots.add(parent.toString());
             }
+            Path sourceRoot = sourceRoot();
+            if (sourceRoot != null) {
+                roots.add(sourceRoot.toString());
+            }
             if (request.workspaceRoot() != null) {
                 roots.add(request.workspaceRoot().toString());
             }
             return String.join(File.pathSeparator, roots);
+        }
+
+        /**
+         * The folder the package's files hang under.
+         *
+         * <p>A package's name is the path of its files below the source root,
+         * so the root is the ancestor that many levels up. A file in the
+         * default package has no package path and no source root to name.
+         */
+        private Path sourceRoot() {
+            String packageName = packageName();
+            if (packageName.isEmpty()) {
+                return null;
+            }
+            Path directory = request.filePath().getParent();
+            int levels = packageName.split("\\.").length;
+            for (int level = 0; level < levels && directory != null; level++) {
+                directory = directory.getParent();
+            }
+            return directory;
+        }
+
+        /** The package the file declares, read from its own text. */
+        private String packageName() {
+            java.util.regex.Matcher matcher = PACKAGE_DECLARATION.matcher(source);
+            return matcher.find() ? matcher.group(1) : "";
         }
 
         /** The name the cursor is on, read from the text; it only narrows the candidates. */
@@ -1300,8 +1475,10 @@ public final class JavaSemantics {
          */
         private List<Path> candidateFiles(String name) {
             List<Path> found = new ArrayList<>();
-            // An implementation always spells the name it implements, so the
-            // text search finds every file that could hold one.
+            // An implementation always spells the name it implements, and a
+            // definition always spells the name it defines, so the text search
+            // finds every file that could hold one -- including the file in
+            // another package that declares the name.
             if (!request.operation().equals("findReferences")
                     && !request.operation().equals("goToImplementation")) {
                 return found;

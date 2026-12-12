@@ -230,6 +230,24 @@ function commentFindings(comments) {
 }
 
 /**
+ * The constant form of a name — the tool's own predicate, on the name's
+ * significant part.
+ *
+ * Python's syntax does not mark a constant, so the corpus's binding of "this
+ * module-scope name is a constant" is made by the NAME: a name in the constant
+ * form IS the constant, and any other module-scope name is a variable.  One
+ * leading underscore marks a name as internal — the corpus's own rule — and
+ * does not change the form of what it marks, so the marker comes off before
+ * the name is judged.
+ *
+ * @param {string} name - the name.
+ * @returns {boolean} true when the name is in the constant form.
+ */
+function isConstantForm(name) {
+  return isUpperSnakeCase(name.replace(/^_/, ''))
+}
+
+/**
  * Python: what the compiler bound, and whether the docstring is true.
  *
  * @param {object[]} symbols - every symbol the compiler answered with.
@@ -250,11 +268,12 @@ function pythonPass(symbols) {
       if (!isPascalCase(name)) {
         findings.push(finding('python#15#1', entry, where, `class '${name}' is not PascalCase`))
       }
-    } else if (symbol.kind === 'constant') {
-      if (!isUpperSnakeCase(name)) {
-        findings.push(finding('python#15#1', entry, where, `constant '${name}' is not UPPER_CASE`))
-      }
-    } else if (symbol.kind === 'variable') {
+    } else if (symbol.kind === 'constant' || symbol.kind === 'variable') {
+      // The module-scope name: the FORM decides what it is, not the kind the
+      // answer carries.  A name in the constant form is the constant and
+      // passes the constant clause; any other module-scope name is a variable
+      // and is snake_case.
+      if (isConstantForm(name)) continue
       if (!isSnakeCase(name)) {
         findings.push(finding('python#15#1', entry, where, `variable '${name}' is not snake_case`))
       }
@@ -688,9 +707,12 @@ async function askLanguage(language, files, options) {
       oracle: { language, oracle: 'compiler' },
     }
   }
-  const reason = failures
-    .map((failure) => `${failure.file.path}: ${failure.reason}`)
-    .join('; ')
+  // The reason names the files the compiler refused and what it said about
+  // them.  The paths are the paths the measurement carries the files under,
+  // so one report speaks one path base.
+  const refusedPaths = failures.map((failure) => failure.file.path)
+  const refusedReasons = failures.map((failure) => failure.reason)
+  const reason = `the compiler refused on ${failures.length} of ${files.length} files (${refusedPaths.join(', ')}): ${refusedReasons.join('; ')}`
   if (failures.length === files.length) {
     return {
       findings: analysis.findings,

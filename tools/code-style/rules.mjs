@@ -70,7 +70,7 @@ export const RULES = [
     id: 'python#15#1',
     language: 'python',
     text: 'PEP 8: `snake_case` for functions and variables, `PascalCase` for classes, `UPPER_CASE` for constants.',
-    decides: 'the declarations the compiler bound are named by their kind: a function or a variable is snake_case, a class is PascalCase, a constant is UPPER_CASE',
+    decides: 'the declarations the compiler bound are named by their kind, except at module scope, where the name decides: a function is snake_case, a class is PascalCase, and a module-scope name in the constant form is the constant and passes, while any other module-scope name is a variable and is snake_case',
     oracle: 'compiler',
   },
   {
@@ -105,7 +105,7 @@ export const RULES = [
     id: 'java#15#1',
     language: 'java',
     text: '`camelCase` for methods and fields, `PascalCase` for types, `UPPER_SNAKE_CASE` for `static final` constants.',
-    decides: "the declarations the compiler bound are named by their kind: a method or a field is camelCase, a type is PascalCase, a `static final` constant is `UPPER_SNAKE_CASE`; a name that holds an underscore is `java#15#2`'s violation and not this one's",
+    decides: "the declarations the compiler bound are named by their kind: a method or a field is camelCase, a type is PascalCase, a `static final` constant is `UPPER_SNAKE_CASE`; a name that holds an underscore in a method or a field is `java#15#2`'s violation and not this one's, and a type that holds an underscore is this one's violation and not `java#15#2`'s",
     oracle: 'compiler',
   },
   {

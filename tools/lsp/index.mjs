@@ -1040,6 +1040,19 @@ function languageFor(request) {
 const FRONT_ENDS = Object.freeze({ python: runAnalysis, java: runJavaAnalysis, go: runGoAnalysis })
 
 /**
+ * The operations the provider answers, as one sentence names them.
+ *
+ * A refusal the caller reads has to say what the caller MAY ask, so the four
+ * names travel with it: a refusal that only says "no" teaches nothing.
+ * @returns {string} the four operations, named.
+ */
+function servedOperations() {
+  const names = [...LSP_OPERATIONS]
+  const last = names.pop()
+  return `${names.join(', ')} and ${last}`
+}
+
+/**
  * The provider the plugin registers on the seam.
  *
  * The seam routes by extension, so the provider answers for the languages its
@@ -1065,6 +1078,19 @@ export function createCompilerProvider(options = {}) {
           `this provider answers for ${Object.keys(FRONT_ENDS).join(' and ')}, not for "${language}".`
         )
         failure.code = 'LSP_UNAVAILABLE'
+        throw failure
+      }
+      // The seam carries four operations, and a question outside them is
+      // REFUSED, not answered: an empty locations answer would say "there is
+      // nothing here" for a file that holds much. The front ends refuse an
+      // operation they do not serve, and so does this door (D8).
+      const operation = typeof request?.operation === 'string' ? request.operation.trim() : ''
+      if (!LSP_OPERATIONS.includes(operation)) {
+        const asked = operation.length > 0 ? `"${operation}"` : 'an unnamed operation'
+        const failure = new Error(
+          `this provider does not answer ${asked}; it answers ${servedOperations()}.`
+        )
+        failure.code = 'LSP_UNSUPPORTED_OPERATION'
         throw failure
       }
       const answer = await frontEnd(request, { ...options, signal: signal ?? options.signal })

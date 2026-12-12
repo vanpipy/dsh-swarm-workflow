@@ -218,8 +218,9 @@ export function ParseValue(): number {
   {
     id: 'java#15#1',
     dir: 'java-names',
-    file: 'Names.java',
+    file: 'Server.java',
     lines: [5],
+    oracle: 'compiler',
     source: `/**
  * The server.
  */
@@ -231,8 +232,9 @@ public class Server {
   {
     id: 'java#15#2',
     dir: 'java-underscore',
-    file: 'Underscore.java',
+    file: 'Server.java',
     lines: [5],
+    oracle: 'compiler',
     source: `/**
  * The server.
  */
@@ -244,8 +246,9 @@ public class Server {
   {
     id: 'java#15#3',
     dir: 'java-unjavadoc',
-    file: 'Unjavadoc.java',
+    file: 'Server.java',
     lines: [1, 2],
+    oracle: 'compiler',
     source: `public class Server {
     public void parse() {
     }
@@ -513,18 +516,16 @@ func (dog *Server) Write() int {
 }
 `,
   },
+  // The constant half of python#15#1 has no fixture here, and that is the
+  // clause's own doing: a name in the constant form IS the constant, and the
+  // constant form is the tool's own `isUpperSnakeCase` -- an upper-case name --
+  // so a constant is `UPPER_CASE` by construction and no constant can violate
+  // the clause.  The clause is pinned from the other side instead: a compliant
+  // module-level constant is not reported (see CLEAN_FIXTURES, 'a module-scope
+  // name in the constant form is the constant and passes').
   {
-    id: 'python#15#1',
-    dir: 'python-constant',
-    file: 'probe.py',
-    lines: [3],
-    oracle: 'compiler',
-    source: `"""A module."""
-
-max_port = 80
-`,
-  },
-  {
+    // A module-scope name that is not the constant form is a VARIABLE, and the
+    // variable clause is snake_case: `parsePort` breaks it.
     id: 'python#15#1',
     dir: 'python-variable',
     file: 'probe.py',
@@ -659,6 +660,17 @@ def parse_port(text):
     :return: the parsed port
     """
     return 1
+`,
+  },
+  {
+    name: 'a module-scope name in the constant form is the constant and passes',
+    id: 'python#15#1',
+    dir: 'python-constant-clean',
+    file: 'probe.py',
+    source: `"""A module."""
+
+MAX_PORT = 80
+_INTERNAL_LIMIT = 1
 `,
   },
   {
@@ -799,7 +811,7 @@ export function parsePort(port: number): number {
   return port
 }
 `,
-  'Clean.java': `/**
+  'Server.java': `/**
  * A server.
  */
 public class Server {

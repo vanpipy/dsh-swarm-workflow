@@ -566,7 +566,7 @@ npm test
 
 The runner starts every suite in its own process and exits non-zero when one
 fails, and its last line names how many suites ran and how many checks they
-made (`ALL SUITES PASSED (19 suites, N checks)`). The suites under `test/` cover
+made (`ALL SUITES PASSED (24 suites, N checks)`). The suites under `test/` cover
 the prompt composition and gating (`render-prompt.test.mjs`), the primitives
 against stub host services (`swarm-tools.test.mjs`), the derived task graph and
 its own tool (`swarm-graph.test.mjs`), the parsing and
@@ -630,7 +630,7 @@ interface method resolves to the implementation; for Go a field shadowed by a
 local resolves to the one under the cursor, the field and the local keep their
 own reference sets, a promoted member resolves to the field it was promoted
 from, and an interface method resolves to the method that implements it
-(`lsp-provider.test.mjs`). The method
+(`lsp-provider.test.mjs`). Each front end is held still on its own: that the Python analyzer tells a module-level constant from a variable by the constant form, and follows an import to the definition it names and to the use sites in the importing file (`lsp-python.test.mjs`); that the Java analyzer refuses a file that does not compile and names the compiler's own diagnostic, resolves an imported type across the packages under either workspace root, and answers a whole package at once (`lsp-java.test.mjs`); that the Go analyzer leaves the defining package and answers a use site in the importing package with the declaration that use names (`lsp-go.test.mjs`); and that the seam refuses an operation it does not serve instead of answering an empty one (`lsp-seam.test.mjs`). The report the measurement writes is held still too: that one path base runs through the whole report, that the walk skips the directories that hold no source, that the files the compiler refused are listed as a list, and that the oracle's reason names the refusal (`style-report.test.mjs`). The method
 suite also reads the craft files
 themselves: it asserts that each of the nine still carries the sections its
 design names — the three checks and the twelve shared pieces in the shared

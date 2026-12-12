@@ -139,6 +139,7 @@ type listedPackage struct {
 	CompiledGoFiles []string
 	Export          string
 	Standard        bool
+	Imports         []string
 	Error           *listError
 }
 
@@ -190,7 +191,15 @@ type sourceFile struct {
 	file *ast.File
 }
 
-// loadCompiler type-checks the package that holds the target file.
+// loadCompiler type-checks the package that holds the target file, and the
+// packages an answer about it crosses.
+//
+// The target's package is checked from its own source. So are the packages of
+// the workspace that import it - a use site of a name the target declares
+// lives in one of them - and the packages the target imports - the
+// declaration such a use site names lives in one of those. The object a use
+// site names is then the very object the declaration is, and an answer crosses
+// the package boundary because both ends come from the same check.
 func loadCompiler(dir, target, goTool string) (*compiler, error) {
 	packages, err := listPackages(dir, goTool)
 	if err != nil {
@@ -202,17 +211,14 @@ func loadCompiler(dir, target, goTool string) (*compiler, error) {
 	}
 
 	fset := token.NewFileSet()
-	lookup := func(path string) (io.ReadCloser, error) {
-		for _, candidate := range packages {
-			if candidate.ImportPath != path {
-				continue
-			}
-			if candidate.Export == "" {
-				return nil, fmt.Errorf("the package %s has no export data", path)
-			}
-			return os.Open(candidate.Export)
-		}
-		return nil, fmt.Errorf("the package %s is not in the export list", path)
+	lookup := &exportIndex{
+		listed: map[string]string{},
+		cached: map[string]string{},
+		tool:   goTool,
+		dir:    dir,
+	}
+	for _, candidate := range packages {
+		lookup.listed[candidate.ImportPath] = candidate.Export
 	}
 
 	var files []*ast.File
@@ -229,14 +235,49 @@ func loadCompiler(dir, target, goTool string) (*compiler, error) {
 		owned[pathKey(path)] = true
 	}
 
+	// The workspace is the module the target belongs to. A file outside a
+	// module has none, and the answer is then the one the target's own
+	// package gives.
+	workspace := workspacePackages(dir, goTool)
+	sourceSet := map[string]*listedPackage{}
+	var importers []string
+	if len(workspace) > 0 {
+		sourceSet[listed.ImportPath] = listed
+		for _, candidate := range workspace {
+			if candidate.ImportPath == listed.ImportPath {
+				continue
+			}
+			if namesPackage(candidate.Imports, listed.ImportPath) {
+				importers = append(importers, candidate.ImportPath)
+			}
+			if namesPackage(listed.Imports, candidate.ImportPath) {
+				sourceSet[candidate.ImportPath] = candidate
+			}
+		}
+		sort.Strings(importers)
+		for _, path := range importers {
+			sourceSet[path] = workspace[path]
+		}
+	}
+
 	info := &types.Info{
 		Defs:       map[*ast.Ident]types.Object{},
 		Uses:       map[*ast.Ident]types.Object{},
 		Selections: map[*ast.SelectorExpr]*types.Selection{},
 	}
+	resolver := &sourceImporter{
+		fset:     fset,
+		info:     info,
+		lookup:   lookup,
+		sources:  sourceSet,
+		owned:    owned,
+		fallback: importer.ForCompiler(fset, "gc", lookup.open),
+		checked:  map[string]*types.Package{},
+		pending:  map[string]bool{},
+	}
 	var problems []string
 	config := types.Config{
-		Importer: importer.ForCompiler(fset, "gc", lookup),
+		Importer: resolver,
 		Error:    func(err error) { problems = append(problems, err.Error()) },
 	}
 	pkg, checkErr := config.Check(listed.ImportPath, fset, files, info)
@@ -247,7 +288,282 @@ func loadCompiler(dir, target, goTool string) (*compiler, error) {
 		return nil, fmt.Errorf("the package %s does not type-check: %s", listed.ImportPath, strings.Join(problems, "; "))
 	}
 
+	// The target's own package is the one the importers import. Recording it
+	// keeps the two ends of the boundary the same object: a use site in an
+	// importer names the very declaration the target's package holds.
+	resolver.checked[listed.ImportPath] = pkg
+
+	// The packages that import the target's package are checked after it, so
+	// that the names they use are the names the target declares. The export
+	// data of the packages those need is asked for in one go.
+	needed := []string{}
+	for _, candidate := range sourceSet {
+		needed = append(needed, candidate.Imports...)
+	}
+	lookup.ensure(needed)
+	for _, path := range importers {
+		if _, done := resolver.checked[path]; done {
+			continue
+		}
+		// An importer that does not type-check is left out: the toolchain's
+		// export data stands in for it, as it did before.
+		_, _ = resolver.Import(path)
+	}
+
 	return &compiler{fset: fset, info: info, files: sources, pkg: pkg, owned: owned}, nil
+}
+
+// workspacePackages lists the packages of the module that holds the target.
+//
+// The list is the import graph an answer crosses: a package that imports the
+// target's package holds the use sites of the names the target declares, and
+// a package the target imports holds the declaration such a use site names.
+// A file that is not in a module has no list.
+func workspacePackages(dir, goTool string) map[string]*listedPackage {
+	root := moduleRoot(dir)
+	if root == "" {
+		return map[string]*listedPackage{}
+	}
+	listed, err := listModule(root, goTool)
+	if err != nil {
+		return map[string]*listedPackage{}
+	}
+	packages := map[string]*listedPackage{}
+	for i := range listed {
+		candidate := listed[i]
+		if candidate.ImportPath == "" || candidate.Error != nil {
+			continue
+		}
+		packages[candidate.ImportPath] = &candidate
+	}
+	return packages
+}
+
+// moduleRoot returns the directory that holds the module the file belongs to.
+//
+// The module is the directory that holds a go.mod file. A file that is not in
+// a module has none.
+func moduleRoot(dir string) string {
+	current := dir
+	for {
+		if _, err := os.Stat(filepath.Join(current, "go.mod")); err == nil {
+			return current
+		}
+		parent := filepath.Dir(current)
+		if parent == current {
+			return ""
+		}
+		current = parent
+	}
+}
+
+// listModule lists the packages of the module, without building them.
+//
+// The list is about which package imports which, and the export data of the
+// target's own package comes from the list the toolchain gave for it.
+func listModule(root, goTool string) ([]listedPackage, error) {
+	command := exec.Command(goTool, "list", "-e", "-json", "./...")
+	command.Dir = root
+	var stdout, stderr bytes.Buffer
+	command.Stdout = &stdout
+	command.Stderr = &stderr
+	if err := command.Run(); err != nil {
+		return nil, fmt.Errorf("go list failed in %s: %s: %s", root, err, strings.TrimSpace(stderr.String()))
+	}
+	return decodePackages(&stdout)
+}
+
+// decodePackages reads the packages the toolchain listed.
+func decodePackages(reader io.Reader) ([]listedPackage, error) {
+	decoder := json.NewDecoder(reader)
+	var packages []listedPackage
+	for {
+		var listed listedPackage
+		if err := decoder.Decode(&listed); err != nil {
+			if err == io.EOF {
+				return packages, nil
+			}
+			return nil, err
+		}
+		packages = append(packages, listed)
+	}
+}
+
+// namesPackage reports whether an import list names the package.
+func namesPackage(imports []string, path string) bool {
+	for _, candidate := range imports {
+		if candidate == path {
+			return true
+		}
+	}
+	return false
+}
+
+// exportIndex opens the toolchain's export data for a package.
+//
+// The list the toolchain gave for the target's package carries the export
+// data of everything that package depends on. A package this front end loads
+// beyond that - a package that imports the target's package - can depend on
+// packages the list does not name, so a miss is asked of the toolchain once
+// and kept.
+type exportIndex struct {
+	listed map[string]string
+	cached map[string]string
+	tool   string
+	dir    string
+}
+
+// open opens the export data of a package.
+func (l *exportIndex) open(path string) (io.ReadCloser, error) {
+	if file, known := l.listed[path]; known {
+		if file == "" {
+			return nil, fmt.Errorf("the package %s has no export data", path)
+		}
+		return os.Open(file)
+	}
+	if file, cached := l.cached[path]; cached {
+		return os.Open(file)
+	}
+	fetched, err := l.fetch(path)
+	if err != nil {
+		return nil, fmt.Errorf("the package %s is not in the export list", path)
+	}
+	l.cached[path] = fetched
+	return os.Open(fetched)
+}
+
+// ensure asks the toolchain once for the export data of packages the list
+// does not carry.
+func (l *exportIndex) ensure(paths []string) {
+	missing := []string{}
+	for _, path := range paths {
+		if _, known := l.listed[path]; known {
+			continue
+		}
+		if _, cached := l.cached[path]; cached {
+			continue
+		}
+		missing = append(missing, path)
+	}
+	if len(missing) == 0 {
+		return
+	}
+	arguments := []string{"list", "-e", "-json", "-export"}
+	arguments = append(arguments, missing...)
+	command := exec.Command(l.tool, arguments...)
+	command.Dir = l.dir
+	var stdout bytes.Buffer
+	command.Stdout = &stdout
+	if err := command.Run(); err != nil {
+		return
+	}
+	listed, err := decodePackages(&stdout)
+	if err != nil {
+		return
+	}
+	for _, candidate := range listed {
+		if candidate.Export != "" {
+			l.cached[candidate.ImportPath] = candidate.Export
+		}
+	}
+}
+
+// fetch asks the toolchain for the export data of one package.
+func (l *exportIndex) fetch(path string) (string, error) {
+	command := exec.Command(l.tool, "list", "-e", "-json", "-export", path)
+	command.Dir = l.dir
+	var stdout, stderr bytes.Buffer
+	command.Stdout = &stdout
+	command.Stderr = &stderr
+	if err := command.Run(); err != nil {
+		return "", err
+	}
+	listed, err := decodePackages(&stdout)
+	if err != nil {
+		return "", err
+	}
+	for _, candidate := range listed {
+		if candidate.ImportPath == path && candidate.Export != "" {
+			return candidate.Export, nil
+		}
+	}
+	return "", fmt.Errorf("the package %s has no export data", path)
+}
+
+// sourceImporter resolves an import to a package this front end type-checks
+// from its own source, and to the toolchain's export data for every other
+// package.
+//
+// A package the workspace holds is checked from source, so the object a use
+// site names is the very object the declaration is. That is what lets an
+// answer cross the package boundary: both ends come from the same check.
+type sourceImporter struct {
+	fset     *token.FileSet
+	info     *types.Info
+	lookup   *exportIndex
+	sources  map[string]*listedPackage
+	owned    map[string]bool
+	fallback types.Importer
+	checked  map[string]*types.Package
+	pending  map[string]bool
+}
+
+// Import resolves one import.
+func (s *sourceImporter) Import(path string) (*types.Package, error) {
+	if pkg, done := s.checked[path]; done {
+		return pkg, nil
+	}
+	if s.pending[path] {
+		return nil, fmt.Errorf("the package %s is imported in a cycle", path)
+	}
+	if listed, local := s.sources[path]; local {
+		s.pending[path] = true
+		pkg, err := s.check(listed)
+		delete(s.pending, path)
+		if err == nil {
+			s.checked[path] = pkg
+			return pkg, nil
+		}
+	}
+	return s.fallback.Import(path)
+}
+
+// check type-checks one package from its own source.
+//
+// A package that does not type-check is not an answer: the importer falls
+// back to the toolchain's export data for it, which is what the answer was
+// before.
+func (s *sourceImporter) check(listed *listedPackage) (*types.Package, error) {
+	var files []*ast.File
+	var paths []string
+	for _, name := range listed.GoFiles {
+		path := filepath.Join(listed.Dir, name)
+		parsed, err := parser.ParseFile(s.fset, path, nil, parser.ParseComments)
+		if err != nil {
+			return nil, fmt.Errorf("the file %s cannot be parsed: %w", path, err)
+		}
+		files = append(files, parsed)
+		paths = append(paths, path)
+	}
+	if len(files) == 0 {
+		return nil, fmt.Errorf("the package %s has no Go files", listed.ImportPath)
+	}
+	var problems []string
+	config := types.Config{
+		Importer: s,
+		Error:    func(err error) { problems = append(problems, err.Error()) },
+	}
+	pkg, err := config.Check(listed.ImportPath, s.fset, files, s.info)
+	if err != nil && len(problems) == 0 {
+		problems = append(problems, err.Error())
+	}
+	if len(problems) > 0 {
+		return nil, fmt.Errorf("the package %s does not type-check: %s", listed.ImportPath, strings.Join(problems, "; "))
+	}
+	for _, path := range paths {
+		s.owned[pathKey(path)] = true
+	}
+	return pkg, nil
 }
 
 // --- the package the answer covers ---

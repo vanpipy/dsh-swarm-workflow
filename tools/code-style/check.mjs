@@ -64,6 +64,22 @@ const OTHER_LANGUAGES = {
   '.r': 'R',
 }
 
+/**
+ * The directories that hold no source.  The walk does not enter them: what is
+ * inside them is a build's output, a dependency or a version control's
+ * bookkeeping, never the source the measurement is about.
+ */
+const SKIP_DIRECTORIES = new Set([
+  '__pycache__',
+  '.venv',
+  '.git',
+  'node_modules',
+  '.pytest_cache',
+])
+
+/** The files that hold no source: the walk does not collect them. */
+const SKIP_EXTENSIONS = new Set(['.pyc'])
+
 function stderr(text) {
   process.stderr.write(`${text}\n`)
 }
@@ -149,16 +165,24 @@ function reasonFor(path) {
     : 'the corpus carries no rule set for this file type'
 }
 
-/** The files under `root`, one level deep at a time. */
+/**
+ * The files under `root`, one level deep at a time.
+ *
+ * The directories that hold no source and the files that hold no source are
+ * not collected: the measurement is about the source, and a name it does not
+ * measure is a name the report must not carry.
+ */
 function collectFiles(root, out, depth) {
   if (depth > 12) return
   for (const entry of readdirSync(root, { withFileTypes: true })) {
     const full = join(root, entry.name)
     if (entry.isDirectory()) {
+      if (SKIP_DIRECTORIES.has(entry.name)) continue
       collectFiles(full, out, depth + 1)
       continue
     }
     if (entry.isFile()) {
+      if (SKIP_EXTENSIONS.has(extname(entry.name).toLowerCase())) continue
       out.push(full)
       continue
     }
@@ -168,8 +192,13 @@ function collectFiles(root, out, depth) {
     } catch {
       continue
     }
-    if (stats.isDirectory()) collectFiles(full, out, depth + 1)
-    else if (stats.isFile()) out.push(full)
+    if (stats.isDirectory()) {
+      if (SKIP_DIRECTORIES.has(entry.name)) continue
+      collectFiles(full, out, depth + 1)
+    } else if (stats.isFile()) {
+      if (SKIP_EXTENSIONS.has(extname(entry.name).toLowerCase())) continue
+      out.push(full)
+    }
   }
 }
 
@@ -204,7 +233,7 @@ function groupFindings(measured) {
           locations: [],
         })
       }
-      groups.get(finding.ruleId).locations.push({ path: file.path, ...finding })
+      groups.get(finding.ruleId).locations.push({ ...finding, path: file.path })
     }
   }
   const order = new Map(RULES.map((rule, index) => [rule.id, index]))
@@ -222,7 +251,7 @@ function corpusDescription() {
   return { root: CORPUS_LABEL, languages, sections, label }
 }
 
-function buildReport(targets, measured, notMeasured, groups, oracles = []) {
+function buildReport(targets, measured, notMeasured, groups, oracles = [], refused = []) {
   const totalLines = measured.reduce((sum, file) => sum + file.lines, 0)
   const findings = groups.reduce((sum, group) => sum + group.locations.length, 0)
   return {
@@ -244,6 +273,7 @@ function buildReport(targets, measured, notMeasured, groups, oracles = []) {
         oracle: location.oracle ?? 'text',
       })),
     })),
+    refused: refused.map((entry) => ({ path: entry.path, reason: entry.reason })),
     oracles: oracles.map((oracle) => ({
       language: oracle.language,
       oracle: oracle.oracle,
@@ -281,6 +311,11 @@ function reportText(report) {
     for (const location of group.locations) {
       lines.push(`    ${location.path}:${location.line}  ${location.message}`)
     }
+  }
+  lines.push('')
+  lines.push(`REFUSED: ${report.refused.length}`)
+  for (const entry of report.refused) {
+    lines.push(`  ${entry.path}  ${entry.reason}`)
   }
   lines.push('')
   lines.push('ORACLES')
@@ -444,7 +479,7 @@ export async function main(argv = [], { root = undefined } = {}) {
   const semantic = await measureSemantics(measured, { workspaceRoot: workspaceRoot(options.paths) })
   const extra = mergeSemantic(measured, semantic)
   const groups = groupFindings([...measured, ...extra])
-  const report = buildReport(options.paths, measured, notMeasured, groups, semantic.oracles)
+  const report = buildReport(options.paths, measured, notMeasured, groups, semantic.oracles, semantic.refused)
   stdout(options.json ? JSON.stringify(report, null, 2) : reportText(report))
   return report.counts.findings > 0 ? 1 : 0
 }

@@ -95,6 +95,47 @@ SCOPE_CLASS = "class"
 SCOPE_FUNCTION = "function"
 SCOPE_BLOCK = "block"
 
+#: The constant form: the tool's own predicate, spelled in the front end's
+#: own language.
+#:
+#: The tool judges a module-scope name by `isConstantForm` in
+#: tools/code-style/semantic.mjs: one leading underscore marks a name as
+#: internal and comes off before the name is judged, and what is left must be
+#: the tool's `isUpperSnakeCase` -- an upper-case name.  The front end cannot
+#: ask the tool, so the rule is spelled here; the two must agree on every
+#: name, because the bound kind is part of the answer.
+CONSTANT_FORM = re.compile(r"^[A-Z][A-Z0-9_]*$")
+
+
+def is_constant_form(name):
+    """Whether a name is in the constant form, the tool's rule exactly.
+
+    One leading underscore marks a name as internal and comes off before the
+    name is judged; what is left must be the tool's own `isUpperSnakeCase`.
+    """
+    significant = name[1:] if name.startswith("_") else name
+    return CONSTANT_FORM.match(significant) is not None
+
+#: The directories a workspace walk does not enter: the ones that hold
+#: vendored, generated or cached code, none of which is the workspace's own.
+WORKSPACE_IGNORED = frozenset({
+    ".git", ".hg", ".svn", ".venv", "venv", "node_modules", "__pycache__",
+    ".mypy_cache", ".pytest_cache", ".ruff_cache", ".tox", "build", "dist",
+    "site-packages", "vendor",
+})
+
+#: How many files a workspace walk reads at most.  A workspace larger than this
+#: is answered from the files the walk reached.
+WORKSPACE_FILE_LIMIT = 400
+
+#: The files that mark a directory as the root of a project: the metadata that
+#: says which project a file belongs to.
+PROJECT_MARKERS = (".git", "pyproject.toml", "setup.py", "setup.cfg", "tox.ini")
+
+#: How many hops a chain of re-exports is followed.  A package re-exports the
+#: names of the modules it holds; a chain is a few packages deep at most.
+MAX_REEXPORT_HOPS = 8
+
 
 class Site:
     """One named place in a file: a definition, a binding, or a use."""
@@ -181,13 +222,15 @@ def all_args(args):
 class Analyzer:
     """The tree, the scopes it opens, and the names that stand in them."""
 
-    def __init__(self, text, path):
+    def __init__(self, text, path, workspace_root=""):
         self.source = Source(text, path)
+        self.workspace_root = os.path.abspath(workspace_root) if isinstance(workspace_root, str) and workspace_root else ""
         self.tree = ast.parse(text, path)
         self.module = Scope("module", "top", self.tree, None, 0)
         self.scopes = [self.module]
         self.occurrences = []
         self.scope_by_node = {}
+        self._index = None
         self._walk_body(self.tree.body, self.module)
         self.symtables = self._pair_symtables()
 
@@ -607,14 +650,30 @@ class Analyzer:
         return answer
 
     def definition_of(self, site, scope):
-        """Where the name at a place is defined."""
+        """Where the name at a place is defined.
+
+        A name that came from another module is defined there: the import
+        statement that brought the name in is not the definition, it is the
+        road to it.
+        """
         _, binding = self.resolve(site, scope)
         if binding is None:
+            across = self._attribute_definition(site)
+            if across:
+                return across
             return []
+        if binding.kind == KIND_IMPORT:
+            across = self._across_module_definition(site, binding)
+            if across:
+                return across
         return self.locations([binding])
 
     def references_of(self, site, scope):
-        """Every place the name at a place is used, its declaration included."""
+        """Every place the name at a place is used, its declaration included.
+
+        The walk follows the imports: a name this module defines is used in
+        the modules that import it, and those uses are references of it.
+        """
         _, binding = self.resolve(site, scope)
         found = []
         for other, other_scope in self.occurrences:
@@ -626,7 +685,9 @@ class Analyzer:
                     found.append(other)
             elif other_binding is binding:
                 found.append(other)
-        return self.locations(found)
+        answer = self.locations(found)
+        answer.extend(self._across_module_references(site))
+        return answer
 
     def implementation_of(self, site, scope):
         """What implements the name at a place."""
@@ -680,6 +741,431 @@ class Analyzer:
             return []
         return [{"path": spec.origin, "range": {"start": {"line": 0, "character": 0},
                                                "end": {"line": 0, "character": 0}}}]
+
+    # --- the workspace ------------------------------------------------------------------
+
+    def _module_name(self):
+        """The name this file's module is known by.
+
+        The name is the one Python gives the file, not the path the request
+        came in on.  A file that stands in a package is named by the path
+        under the directory that holds the topmost package it belongs to: with
+        `src/pkg/__init__.py` a package, `src/pkg/core.py` is `pkg.core` and
+        `src/pkg/__init__.py` is `pkg`, whatever the root of the request was.
+        A file that stands in no package is named by itself: `tests/test_use.py`
+        is `test_use`.
+        """
+        return self._module_name_of(self.source.path)
+
+    @staticmethod
+    def _module_name_of(path):
+        """The name Python knows a file by, from the packages it stands in."""
+        absolute = os.path.abspath(path)
+        parts = []
+        directory = os.path.dirname(absolute)
+        while os.path.isfile(os.path.join(directory, "__init__.py")):
+            parts.append(os.path.basename(directory))
+            parent = os.path.dirname(directory)
+            if parent == directory:
+                break
+            directory = parent
+        base = os.path.basename(absolute)
+        if base == "__init__.py":
+            return ".".join(reversed(parts))
+        if not base.endswith(".py"):
+            return None
+        name = base[: -len(".py")]
+        if parts:
+            return ".".join(list(reversed(parts)) + [name])
+        return name
+
+    def _module_package(self):
+        """The package this file stands in, when it stands in one."""
+        name = self._module_name()
+        if name is None:
+            return None
+        if os.path.basename(os.path.abspath(self.source.path)) == "__init__.py":
+            return name
+        parts = name.split(".")
+        return ".".join(parts[:-1]) if len(parts) > 1 else ""
+
+    def _module_file(self, module, level=0, base_package=None):
+        """The file a module name stands in, when the workspace holds one.
+
+        The name is looked for by the name Python gives it: the index holds
+        every module of the workspace under its own name, so a package that
+        sits under `src` is found whatever the root of the request was.  A
+        relative import names the package it stands in, so it is read against
+        that package first; after the index, the name is looked for as a path
+        under the roots, the way the interpreter looks for a module next to
+        the script it runs.
+        """
+        if base_package is None:
+            base_package = self._module_package()
+        name = self._qualified_module(module, level, base_package)
+        if not name:
+            return None
+        index = self._module_index()
+        if name in index:
+            return index[name]
+        parts = [part for part in name.split(".") if part]
+        if not parts:
+            return None
+        relative = os.path.join(*parts)
+        roots = list(self._search_roots())
+        roots.append(os.path.dirname(os.path.abspath(self.source.path)))
+        for root in roots:
+            for candidate in (os.path.join(root, relative + ".py"),
+                              os.path.join(root, relative, "__init__.py")):
+                if os.path.isfile(candidate):
+                    return os.path.abspath(candidate)
+        return None
+
+    @staticmethod
+    def _qualified_module(module, level, base_package):
+        """The name of a module, a relative import read against its package."""
+        if level <= 0:
+            return module or None
+        parts = base_package.split(".") if base_package else []
+        for _ in range(level - 1):
+            if not parts:
+                return None
+            parts = parts[:-1]
+        tail = [part for part in module.split(".") if part]
+        joined = ".".join(parts + tail)
+        return joined or None
+
+    def _import_target(self, site):
+        """What an import site names: the module it names and the name it binds.
+
+        The alias of `from os import path` names the module `os.path` and binds
+        the name `path`; the alias of `import a.b` names the module `a.b` and
+        binds the name `a`.  The statement the alias stands in is read off the
+        tree, because the alias itself does not carry the module.
+        """
+        alias = site.node
+        for node in ast.walk(self.tree):
+            names = getattr(node, "names", None)
+            if names is None:
+                continue
+            for candidate in names:
+                if candidate is not alias:
+                    continue
+                if isinstance(node, ast.ImportFrom):
+                    module = "." * node.level + (node.module or "")
+                    return {"module": module, "name": candidate.name,
+                            "level": node.level, "from_import": True}
+                return {"module": candidate.name, "name": candidate.name.split(".")[0],
+                        "level": 0, "from_import": False}
+        return None
+
+    def _definition_in(self, path, name):
+        """Where a name is defined in another module, through a re-export.
+
+        A package's `__init__.py` re-exports the names of the modules it
+        holds: the binding there is an import, and the definition is one hop
+        further on.  The chain is followed until a module defines the name.
+        """
+        current = os.path.abspath(path)
+        seen = set()
+        hops = 0
+        while hops <= MAX_REEXPORT_HOPS:
+            other = self._analyzer_at(current)
+            if other is None:
+                return None
+            binding = other._module_binding(name)
+            if binding is None:
+                return None
+            if binding.kind != KIND_IMPORT:
+                return {"path": current, "range": binding.as_range()}
+            target = other._import_target(binding)
+            if target is None:
+                return None
+            package = other._module_package()
+            module = self._qualified_module(target["module"], target["level"], package)
+            nxt = self._module_file(module, 0, package)
+            if nxt is None or nxt in seen:
+                return None
+            seen.add(nxt)
+            current = nxt
+            hops += 1
+        return None
+
+    def _analyzer_at(self, path):
+        """The analyzer of another file, when that file can be read."""
+        try:
+            text = read_source(path)
+            return Analyzer(text, path)
+        except (OSError, SyntaxError, LookupError, UnicodeDecodeError):
+            return None
+
+    def _module_binding(self, name):
+        """The binding a name has in the module this file stands in."""
+        for site in self.module.bindings.get(name, []):
+            return site
+        return None
+
+    def _import_binding(self, name):
+        """The import that binds a name in the module this file stands in."""
+        for site in self.module.bindings.get(name, []):
+            if site.kind == KIND_IMPORT:
+                return site
+        return None
+
+    def _imports_of(self, name):
+        """The imports in this module that bring a name in."""
+        found = []
+        for site, _ in self.occurrences:
+            if site.kind != KIND_IMPORT:
+                continue
+            target = self._import_target(site)
+            if target is None or not target["from_import"] or target["name"] != name:
+                continue
+            found.append((site, target))
+        return found
+
+    def _module_imports(self):
+        """The plain imports in this module: `import pkg.module`."""
+        found = []
+        for site, _ in self.occurrences:
+            if site.kind != KIND_IMPORT:
+                continue
+            target = self._import_target(site)
+            if target is None or target["from_import"]:
+                continue
+            found.append((site, target))
+        return found
+
+    def _uses_name(self, bound):
+        """The places a bound name is used in this module."""
+        return [use for use, _ in self.occurrences
+                if use.kind == KIND_USE and use.name == bound]
+
+    def _attribute_uses(self, bound, name):
+        """The places an attribute of a bound module is read: `module.name`."""
+        found = []
+        for use, _ in self.occurrences:
+            if use.kind != KIND_ATTRIBUTE or use.name != name:
+                continue
+            base = getattr(use.node, "value", None)
+            if not isinstance(base, ast.Name) or base.id != bound:
+                continue
+            found.append(use)
+        return found
+
+    def _across_module_definition(self, site, binding):
+        """The definition of an imported name, in the module it came from."""
+        target = self._import_target(binding)
+        if target is None:
+            return None
+        name = target["name"]
+        if not target["from_import"]:
+            # `import pkg.module` binds the package; the name asked for is the
+            # attribute the use site reads.
+            if site.kind != KIND_ATTRIBUTE:
+                return None
+            name = site.name
+        path = self._module_file(target["module"], target["level"])
+        if path is None:
+            return None
+        found = self._definition_in(path, name)
+        if found is None:
+            return None
+        return [found]
+
+    def _attribute_definition(self, site):
+        """The definition an attribute reads, in the module it was imported from."""
+        if site.kind != KIND_ATTRIBUTE:
+            return None
+        base = getattr(site.node, "value", None)
+        if not isinstance(base, ast.Name):
+            return None
+        binding = self._import_binding(base.id)
+        if binding is None:
+            return None
+        target = self._import_target(binding)
+        if target is None or target["from_import"]:
+            return None
+        path = self._module_file(target["module"], target["level"])
+        if path is None:
+            return None
+        found = self._definition_in(path, site.name)
+        if found is None:
+            return None
+        return [found]
+
+    def _workspace_files(self, root):
+        """The Python files of a root, in a bounded walk."""
+        found = []
+        if not root:
+            return found
+        for base, directories, names in os.walk(root):
+            directories[:] = [name for name in directories
+                              if name not in WORKSPACE_IGNORED and not name.startswith(".")]
+            for name in sorted(names):
+                if not name.endswith(".py"):
+                    continue
+                found.append(os.path.join(base, name))
+                if len(found) >= WORKSPACE_FILE_LIMIT:
+                    return found
+        return found
+
+    def _search_roots(self):
+        """The roots the workspace is searched in.
+
+        The root the request named is one of them.  The project the file
+        belongs to is another: a project's tests live beside its `src`
+        directory and not inside it, so a search that stopped at the root of
+        the request would never find the use sites of a name that a package
+        under `src` re-exports.
+        """
+        roots = []
+        for root in (self.workspace_root, self._project_root(), self._layout_root()):
+            if not root:
+                continue
+            absolute = os.path.abspath(root)
+            if absolute not in roots:
+                roots.append(absolute)
+        return roots
+
+    def _project_root(self):
+        """The project the analysed file belongs to, when it belongs to one.
+
+        A project is the directory that holds the metadata that says so: a
+        `pyproject.toml`, a `setup.py`, or the repository itself.  The search
+        walks up from the file and stops at the first directory that holds one.
+        """
+        directory = os.path.dirname(os.path.abspath(self.source.path))
+        while True:
+            for marker in PROJECT_MARKERS:
+                if os.path.exists(os.path.join(directory, marker)):
+                    return directory
+            parent = os.path.dirname(directory)
+            if parent == directory:
+                return None
+            directory = parent
+
+    def _layout_root(self):
+        """The root of the project a `src` layout belongs to.
+
+        A project that keeps its package under `src` keeps its tests beside
+        that directory, so the directory above `src` is the root of the
+        project.  The search walks up from the root of the request and from
+        the analysed file, and stops at the first `src` it meets.
+        """
+        starts = []
+        if self.workspace_root:
+            starts.append(os.path.abspath(self.workspace_root))
+        starts.append(os.path.dirname(os.path.abspath(self.source.path)))
+        for start in starts:
+            directory = start
+            while True:
+                if os.path.basename(directory).lower() == "src":
+                    return os.path.dirname(directory)
+                parent = os.path.dirname(directory)
+                if parent == directory:
+                    break
+                directory = parent
+        return None
+
+    def _module_index(self):
+        """Every module of the workspace, under the name Python knows it by."""
+        if self._index is not None:
+            return self._index
+        index = {}
+        for root in self._search_roots():
+            for path in self._workspace_files(root):
+                name = self._module_name_of(path)
+                if name is None:
+                    continue
+                index.setdefault(name, path)
+        self._index = index
+        return index
+
+    def _across_module_references(self, site):
+        """The use sites of this module's name, in the modules that use it.
+
+        The chain of re-exports comes first: a package that re-exports a name
+        is a link in the chain, and a module that imports the name from any
+        link of the chain uses the definition itself.
+        """
+        module = self._module_name()
+        if module is None or site.kind not in (KIND_ASSIGN, KIND_DEF, KIND_CLASS):
+            return []
+        modules = self._workspace_modules(site.name)
+        chain = {module}
+        changed = True
+        while changed:
+            changed = False
+            for name, other in modules.items():
+                if name in chain:
+                    continue
+                if self._reexports(other, site.name, chain):
+                    chain.add(name)
+                    changed = True
+        found = []
+        for name, other in modules.items():
+            found.extend(self._uses_of(other, site.name, chain))
+        return found
+
+    def _workspace_modules(self, needle):
+        """The modules of the workspace, by the name Python knows them by."""
+        found = {}
+        for root in self._search_roots():
+            for path in self._workspace_files(root):
+                if os.path.abspath(path) == os.path.abspath(self.source.path):
+                    continue
+                try:
+                    text = read_source(path)
+                except (OSError, SyntaxError, LookupError, UnicodeDecodeError):
+                    continue
+                if needle not in text:
+                    continue
+                name = self._module_name_of(path)
+                if name is None or name in found:
+                    continue
+                try:
+                    found[name] = Analyzer(text, path)
+                except SyntaxError:
+                    continue
+        return found
+
+    def _reexports(self, other, name, chain):
+        """Whether a module re-exports a name it imports from the chain."""
+        for import_site, target in other._imports_of(name):
+            if import_site.name != name:
+                continue
+            source = self._qualified_module(target["module"], target["level"],
+                                            other._module_package())
+            if source not in chain:
+                continue
+            if other._uses_name(import_site.name):
+                continue
+            return True
+        return False
+
+    def _uses_of(self, other, name, chain):
+        """The places a module uses a name it imports from the chain."""
+        found = []
+        for import_site, target in other._imports_of(name):
+            source = self._qualified_module(target["module"], target["level"],
+                                            other._module_package())
+            if source not in chain:
+                continue
+            for use in other._uses_name(import_site.name):
+                found.append({"path": os.path.abspath(other.source.path),
+                              "range": use.as_range()})
+            found.append({"path": os.path.abspath(other.source.path),
+                          "range": import_site.as_range()})
+        for import_site, target in other._module_imports():
+            source = self._qualified_module(target["module"], target["level"],
+                                            other._module_package())
+            if source not in chain:
+                continue
+            for use in other._attribute_uses(import_site.name, name):
+                found.append({"path": os.path.abspath(other.source.path),
+                              "range": use.as_range()})
+        return found
 
     def hover_of(self, site, scope):
         """What the compiler says about the name at a place."""
@@ -902,7 +1388,7 @@ class Analyzer:
 
     def _symbol_of(self, site, scope, values, imports):
         """One symbol: what the compiler bound, and where it stands."""
-        kind = self._symbol_kind(site, scope, values)
+        kind = self._symbol_kind(site, scope)
         return {
             "path": self._absolute_path(),
             "range": self._symbol_range(site),
@@ -939,8 +1425,15 @@ class Analyzer:
                 }
         return site.as_range()
 
-    def _symbol_kind(self, site, scope, values):
-        """The kind the compiler bound, under the names the contract fixes."""
+    def _symbol_kind(self, site, scope):
+        """The kind the compiler bound, under the names the contract fixes.
+
+        A name the module holds is a constant when it is written in the
+        constant form and a variable otherwise.  The form decides, not the
+        value the name is bound to: the tool's naming clause judges a
+        module-scope name by that same form, so `LIMIT = compute()` is a
+        constant and `x = 5` is a variable.
+        """
         if site.kind == KIND_DEF:
             return SYMBOL_METHOD if scope.kind == "class" else SYMBOL_FUNCTION
         if site.kind == KIND_CLASS:
@@ -950,8 +1443,7 @@ class Analyzer:
         if site.kind == KIND_IMPORT:
             return SYMBOL_IMPORT
         if scope.kind == "module":
-            value, _ = values.get(id(site.node), (None, None))
-            return SYMBOL_CONSTANT if isinstance(value, ast.Constant) else SYMBOL_VARIABLE
+            return SYMBOL_CONSTANT if is_constant_form(site.name) else SYMBOL_VARIABLE
         if scope.kind == "class":
             return SYMBOL_FIELD
         return SYMBOL_LOCAL
@@ -1188,7 +1680,7 @@ def answer(request):
     except (SyntaxError, LookupError, UnicodeDecodeError) as error:
         return {"error": f"the compiler cannot read this file: {error}"}
     try:
-        analyzer = Analyzer(text, path)
+        analyzer = Analyzer(text, path, request.get("workspaceRoot") or "")
     except SyntaxError as error:
         return {"error": f"the compiler cannot parse this file: {error.msg} (line {error.lineno})"}
     if operation == "documentSymbols":
