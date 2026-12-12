@@ -1,5 +1,6 @@
 import java.io.File;
 import java.io.IOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
@@ -7,8 +8,10 @@ import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 import javax.lang.model.element.Element;
@@ -18,17 +21,26 @@ import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
 import javax.lang.model.util.Elements;
+import javax.tools.Diagnostic;
+import javax.tools.DiagnosticCollector;
 import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
+import javax.tools.SimpleJavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
 
+import com.sun.source.tree.BlockTree;
 import com.sun.source.tree.ClassTree;
 import com.sun.source.tree.CompilationUnitTree;
+import com.sun.source.tree.ExpressionStatementTree;
 import com.sun.source.tree.IdentifierTree;
+import com.sun.source.tree.ImportTree;
+import com.sun.source.tree.LiteralTree;
 import com.sun.source.tree.LineMap;
 import com.sun.source.tree.MemberSelectTree;
 import com.sun.source.tree.MethodTree;
+import com.sun.source.tree.PackageTree;
+import com.sun.source.tree.StatementTree;
 import com.sun.source.tree.Tree;
 import com.sun.source.tree.VariableTree;
 import com.sun.source.util.JavacTask;
@@ -38,8 +50,8 @@ import com.sun.source.util.TreePathScanner;
 import com.sun.source.util.Trees;
 
 /**
- * Answers the seam's four navigation questions about one Java file from javac's
- * own semantic model.
+ * Answers the seam's questions about one Java file from javac's own semantic
+ * model.
  *
  * <p>The compiler is the only authority here. A text search narrows the files
  * that are compiled; every place that is reported was resolved by javac from
@@ -49,6 +61,11 @@ import com.sun.source.util.Trees;
  * {@code helper} an argument type selected, and where a static import came
  * from.
  *
+ * <p>The fifth question is {@code documentSymbols}: one question answers a whole
+ * file with the declarations the compiler bound, the javadoc the compiler
+ * attributes to each of them, and the comments the file holds, each one judged
+ * by javac's own grammar.
+ *
  * <p>The wire is one JSON object on stdout, in the shape the Python front end
  * already answers. Coordinates are zero-based on the way in and on the way
  * out; javac's one-based line map is the one place a one is added.
@@ -57,7 +74,7 @@ public final class JavaSemantics {
 
     /** The questions this analyzer answers; anything else is refused before a file is read. */
     private static final Set<String> OPERATIONS =
-            Set.of("goToDefinition", "findReferences", "goToImplementation", "hover");
+            Set.of("goToDefinition", "findReferences", "goToImplementation", "hover", "documentSymbols");
 
     /** Directories a workspace walk skips; they hold generated or vendored sources. */
     private static final Set<String> SKIPPED_DIRECTORIES =
@@ -119,6 +136,9 @@ public final class JavaSemantics {
     private record Request(String operation, Path filePath, int line, int character, Path workspaceRoot) {
 
         static Request parse(String[] args) {
+            if (args.length > 0 && args[0].startsWith("-")) {
+                return parseFlags(args);
+            }
             if (args.length < 5) {
                 throw new IllegalArgumentException(
                         "usage: JavaSemantics <operation> <filePath> <line> <character> <workspaceRoot>");
@@ -130,6 +150,42 @@ public final class JavaSemantics {
             int line = number(args[2], "line");
             int character = number(args[3], "character");
             return new Request(operation, filePath, line, character, workspaceRoot);
+        }
+
+        /**
+         * The flags the seam may send instead of the positional arguments.
+         *
+         * <p>The names are the same as the positional ones, so one answer
+         * serves both wires. A flag the answer does not need is read and
+         * ignored, and the line and the character may be left out.
+         */
+        private static Request parseFlags(String[] args) {
+            Map<String, String> values = new HashMap<>();
+            for (int i = 0; i < args.length; i += 2) {
+                String flag = args[i];
+                if (!flag.startsWith("-")) {
+                    throw new IllegalArgumentException("expected a flag, found: " + flag);
+                }
+                if (i + 1 >= args.length) {
+                    throw new IllegalArgumentException("the flag " + flag + " has no value");
+                }
+                values.put(flag.substring(1), args[i + 1]);
+            }
+            String rawRoot = values.getOrDefault("workspace", "");
+            Path workspaceRoot = rawRoot.isEmpty() ? null : Path.of(rawRoot).toAbsolutePath().normalize();
+            Path filePath = resolve(required(values, "file"), workspaceRoot, "filePath");
+            int line = number(values.getOrDefault("line", "0"), "line");
+            int character = number(values.getOrDefault("character", "0"), "character");
+            return new Request(required(values, "operation"), filePath, line, character, workspaceRoot);
+        }
+
+        /** The value of a flag the answer needs. */
+        private static String required(Map<String, String> values, String name) {
+            String value = values.get(name);
+            if (value == null || value.isEmpty()) {
+                throw new IllegalArgumentException("the flag -" + name + " is missing");
+            }
+            return value;
         }
 
         /**
@@ -167,6 +223,30 @@ public final class JavaSemantics {
     }
 
     /**
+     * One symbol the compiler bound.
+     *
+     * <p>Every field is always present: a field that does not apply is the
+     * empty string, an empty list, or null, so a reader never has to ask
+     * whether a key is missing.
+     */
+    private record Symbol(Path path, Range range, String kind, String name, String type,
+                           String signature, String doc, String scope, List<String> flags,
+                           Receiver receiver) {
+    }
+
+    /** The receiver of a method: the type that holds it, and the name it has. */
+    private record Receiver(String type, String name, boolean pointer) {
+    }
+
+    /** One comment the compiler's lexer saw, and whether it carries code. */
+    private record Comment(Path path, Range range, String text, boolean code) {
+    }
+
+    /** One comment as the text holds it, before its markers are taken off. */
+    private record RawComment(int start, int end, String text) {
+    }
+
+    /**
      * One javac task, the cursor's element, and the four answers.
      *
      * <p>The task holds every file that could hold a reference to the name under
@@ -179,6 +259,8 @@ public final class JavaSemantics {
 
         private final Request request;
         private final String source;
+        private final JavaCompiler compiler;
+        private final StandardJavaFileManager fileManager;
         private final Trees trees;
         private final SourcePositions positions;
         private final Elements elements;
@@ -189,6 +271,8 @@ public final class JavaSemantics {
                 throws IOException {
             this.request = request;
             this.source = source;
+            this.compiler = compiler;
+            this.fileManager = fileManager;
 
             List<JavaFileObject> compilationUnits = new ArrayList<>();
             for (JavaFileObject unit : fileManager.getJavaFileObjects(request.filePath().toFile())) {
@@ -214,6 +298,9 @@ public final class JavaSemantics {
 
         /** The answer for the question the seam asked. */
         String answer() {
+            if (request.operation().equals("documentSymbols")) {
+                return documentSymbolsAnswer();
+            }
             CompilationUnitTree unit = requestedUnit();
             if (unit == null) {
                 return Json.error("cannot find the requested file among the compiled units");
@@ -460,6 +547,556 @@ public final class JavaSemantics {
                 case ANNOTATION_TYPE -> "annotation";
                 default -> kind.name().toLowerCase(Locale.ROOT).replace('_', ' ');
             };
+        }
+
+        // --- the symbols ---------------------------------------------------------------
+
+        /**
+         * The symbols the compiler bound in the file, and the comments it saw.
+         *
+         * <p>One question answers a whole file: every declaration the compiler
+         * bound in the compilation unit, with the javadoc the compiler
+         * attributes to it, and every comment the compiler's lexer saw.
+         */
+        private String documentSymbolsAnswer() {
+            CompilationUnitTree unit = requestedUnit();
+            if (unit == null) {
+                return Json.error("cannot find the requested file among the compiled units");
+            }
+            List<Symbol> symbols = new ArrayList<>();
+            List<Comment> comments = new ArrayList<>();
+            collectDeclarations(unit, symbols);
+            collectComments(unit, comments);
+            return Json.symbols(List.of(pathOf(unit)), symbols, comments);
+        }
+
+        /** Every declaration the compiler bound in the unit, in source order. */
+        private void collectDeclarations(CompilationUnitTree unit, List<Symbol> symbols) {
+            PackageTree packageTree = unit.getPackage();
+            if (packageTree != null) {
+                Symbol symbol = packageSymbol(unit, packageTree);
+                if (symbol != null) {
+                    symbols.add(symbol);
+                }
+            }
+            new TreePathScanner<Void, Void>() {
+                @Override
+                public Void scan(Tree tree, Void p) {
+                    if (tree == null) {
+                        return null;
+                    }
+                    TreePath parent = getCurrentPath();
+                    TreePath path = parent == null ? new TreePath(unit) : new TreePath(parent, tree);
+                    if (tree instanceof ImportTree importTree) {
+                        Symbol symbol = importSymbol(unit, importTree);
+                        if (symbol != null) {
+                            symbols.add(symbol);
+                        }
+                    } else if (tree instanceof ClassTree || tree instanceof MethodTree
+                            || tree instanceof VariableTree) {
+                        Symbol symbol = declarationSymbol(unit, path);
+                        if (symbol != null) {
+                            symbols.add(symbol);
+                        }
+                    }
+                    return super.scan(tree, p);
+                }
+            }.scan(unit, null);
+        }
+
+        /** The symbol the compiler holds for one declaration, or null when it holds none. */
+        private Symbol declarationSymbol(CompilationUnitTree unit, TreePath path) {
+            Element element = trees.getElement(path);
+            if (element == null) {
+                return null;
+            }
+            String name = symbolName(element);
+            if (name.isEmpty()) {
+                // An anonymous class has no name to measure.
+                return null;
+            }
+            String kind = symbolKind(element);
+            if (kind == null) {
+                return null;
+            }
+            Range range = symbolRange(unit, path, element);
+            if (range == null) {
+                return null;
+            }
+            return new Symbol(pathOf(unit), range, kind, name, symbolType(element), symbolSignature(element),
+                    docFor(element), symbolScope(element), symbolFlags(element, kind), receiverFor(element));
+        }
+
+        /** The symbol of the package the file declares. */
+        private Symbol packageSymbol(CompilationUnitTree unit, PackageTree packageTree) {
+            long start = positions.getStartPosition(unit, packageTree);
+            long end = positions.getEndPosition(unit, packageTree);
+            if (start < 0 || end <= start) {
+                return null;
+            }
+            String name = packageTree.getPackageName().toString();
+            if (name.isEmpty()) {
+                return null;
+            }
+            return new Symbol(pathOf(unit), rangeOf(unit, (int) start, (int) end), "module", name, "", name,
+                    "", "package", List.of(), null);
+        }
+
+        /**
+         * The symbol of an import.
+         *
+         * <p>The compiler binds no element to an import tree, so the name is
+         * the one the qualified identifier ends with and the signature is the
+         * identifier itself.
+         */
+        private Symbol importSymbol(CompilationUnitTree unit, ImportTree importTree) {
+            String qualified = importTree.getQualifiedIdentifier().toString();
+            if (qualified.isEmpty()) {
+                return null;
+            }
+            String name = qualified.substring(qualified.lastIndexOf('.') + 1);
+            long start = positions.getStartPosition(unit, importTree);
+            long end = positions.getEndPosition(unit, importTree);
+            if (start < 0 || end <= start) {
+                return null;
+            }
+            return new Symbol(pathOf(unit), rangeOf(unit, (int) start, (int) end), "import", name, "",
+                    qualified, "", "package", List.of(), null);
+        }
+
+        /** The kind the answer carries, or null when the declaration has none of them. */
+        private String symbolKind(Element element) {
+            ElementKind kind = element.getKind();
+            if (kind == ElementKind.CONSTRUCTOR) {
+                return "method";
+            }
+            return switch (kind) {
+                case CLASS, RECORD -> "class";
+                case INTERFACE, ANNOTATION_TYPE -> "interface";
+                case ENUM -> "enum";
+                case ENUM_CONSTANT -> "constant";
+                case METHOD -> inInterface(element) ? "interface-method" : "method";
+                case FIELD -> inInterface(element) ? "constant" : "field";
+                case LOCAL_VARIABLE, RESOURCE_VARIABLE, BINDING_VARIABLE, EXCEPTION_PARAMETER -> "local";
+                case PARAMETER -> "parameter";
+                case TYPE_PARAMETER -> "type";
+                default -> null;
+            };
+        }
+
+        /**
+         * The name the source gives the declaration.
+         *
+         * <p>A constructor borrows the name of its type: the compiler calls it
+         * {@code <init>}, the source calls it the type's name.
+         */
+        private static String symbolName(Element element) {
+            if (element.getKind() == ElementKind.CONSTRUCTOR) {
+                Element owner = element.getEnclosingElement();
+                if (owner instanceof TypeElement type) {
+                    return type.getSimpleName().toString();
+                }
+            }
+            return element.getSimpleName().toString();
+        }
+
+        /** Whether the element is declared in an interface; an annotation type is one. */
+        private static boolean inInterface(Element element) {
+            Element owner = element.getEnclosingElement();
+            if (owner == null) {
+                return false;
+            }
+            ElementKind kind = owner.getKind();
+            return kind == ElementKind.INTERFACE || kind == ElementKind.ANNOTATION_TYPE;
+        }
+
+        /** The enclosing scope the compiler reports. */
+        private String symbolScope(Element element) {
+            return switch (element.getKind()) {
+                case LOCAL_VARIABLE, RESOURCE_VARIABLE, BINDING_VARIABLE, EXCEPTION_PARAMETER -> "block";
+                case PARAMETER -> "function";
+                case FIELD, ENUM_CONSTANT, METHOD, CONSTRUCTOR -> "class";
+                case CLASS, INTERFACE, ENUM, RECORD, ANNOTATION_TYPE, TYPE_PARAMETER -> typeScope(element);
+                default -> "unknown";
+            };
+        }
+
+        /** The scope a type is declared in: its package, or the type that holds it. */
+        private static String typeScope(Element element) {
+            Element owner = element.getEnclosingElement();
+            if (owner == null) {
+                return "unknown";
+            }
+            return switch (owner.getKind()) {
+                case PACKAGE -> "package";
+                case CLASS, INTERFACE, ENUM, RECORD, ANNOTATION_TYPE -> "class";
+                case METHOD, CONSTRUCTOR -> "block";
+                default -> "unknown";
+            };
+        }
+
+        /** The type of the name the compiler bound, or the empty string when it has none. */
+        private String symbolType(Element element) {
+            if (element.getKind() == ElementKind.CONSTRUCTOR) {
+                Element owner = element.getEnclosingElement();
+                return owner instanceof TypeElement type ? type.getQualifiedName().toString() : "";
+            }
+            if (element instanceof ExecutableElement method) {
+                return method.getReturnType().toString();
+            }
+            if (element instanceof VariableElement variable) {
+                return variable.asType().toString();
+            }
+            return "";
+        }
+
+        /** The signature as the compiler spells it. */
+        private String symbolSignature(Element element) {
+            if (element instanceof ExecutableElement method) {
+                StringBuilder signature = new StringBuilder();
+                if (element.getKind() != ElementKind.CONSTRUCTOR) {
+                    signature.append(method.getReturnType()).append(' ');
+                }
+                signature.append(symbolName(element)).append('(');
+                List<? extends VariableElement> parameters = method.getParameters();
+                for (int i = 0; i < parameters.size(); i++) {
+                    if (i > 0) {
+                        signature.append(", ");
+                    }
+                    VariableElement parameter = parameters.get(i);
+                    signature.append(parameter.asType()).append(' ').append(parameter.getSimpleName());
+                }
+                return signature.append(')').toString();
+            }
+            if (element instanceof VariableElement variable) {
+                return variable.asType() + " " + element.getSimpleName();
+            }
+            if (element instanceof TypeElement type) {
+                return type.getQualifiedName().toString();
+            }
+            return element.getSimpleName().toString();
+        }
+
+        /**
+         * The flags the answer carries.
+         *
+         * <p>The vocabulary is the one the three languages share: a name the
+         * language exposes outside its unit is {@code exported}, a name it
+         * hides is {@code private}, a modifier carries its own flag, and the
+         * role of the declaration mirrors its kind.
+         */
+        private List<String> symbolFlags(Element element, String kind) {
+            List<String> flags = new ArrayList<>();
+            Set<Modifier> modifiers = element.getModifiers();
+            if (modifiers.contains(Modifier.PUBLIC)) {
+                flags.add("exported");
+            }
+            if (modifiers.contains(Modifier.PRIVATE) || modifiers.contains(Modifier.PROTECTED)) {
+                flags.add("private");
+            }
+            if (modifiers.contains(Modifier.STATIC)) {
+                flags.add("static");
+            }
+            if (modifiers.contains(Modifier.FINAL)) {
+                flags.add("final");
+            }
+            if (modifiers.contains(Modifier.ABSTRACT)) {
+                flags.add("abstract");
+            }
+            if ("constant".equals(kind)) {
+                flags.add("constant");
+            }
+            if ("interface-method".equals(kind)) {
+                flags.add("interface-method");
+            }
+            if ("method".equals(kind) || "interface-method".equals(kind)) {
+                flags.add("method");
+            }
+            if ("field".equals(kind)) {
+                flags.add("field");
+            }
+            if ("local".equals(kind)) {
+                flags.add("local");
+            }
+            if ("parameter".equals(kind)) {
+                flags.add("parameter");
+            }
+            if ("method".equals(kind) || "interface-method".equals(kind)) {
+                flags.add("receiver");
+            }
+            return flags;
+        }
+
+        /**
+         * The receiver of a method, or null when the declaration is not a method.
+         *
+         * <p>Java declares no name for its receiver, so the name is empty; the
+         * type is the one the compiler holds the method in.
+         */
+        private Receiver receiverFor(Element element) {
+            ElementKind kind = element.getKind();
+            if (kind != ElementKind.METHOD && kind != ElementKind.CONSTRUCTOR) {
+                return null;
+            }
+            Element owner = element.getEnclosingElement();
+            if (!(owner instanceof TypeElement type)) {
+                return null;
+            }
+            return new Receiver(type.getSimpleName().toString(), "", false);
+        }
+
+        /** The range of the name the compiler bound. */
+        private Range symbolRange(CompilationUnitTree unit, TreePath path, Element element) {
+            Tree leaf = path.getLeaf();
+            if (leaf instanceof MethodTree method && element.getKind() == ElementKind.CONSTRUCTOR) {
+                Range range = constructorNameRange(unit, method);
+                if (range != null) {
+                    return range;
+                }
+            }
+            if (leaf instanceof VariableTree variable && variable.getType() == null) {
+                // An enum constant carries no type in the tree; its name is the
+                // first name of the declaration.
+                Range range = declaredNameRange(unit, variable, element.getSimpleName().toString());
+                if (range != null) {
+                    return range;
+                }
+            }
+            return nameRange(path, element);
+        }
+
+        /** The range of a constructor's name, which stands in front of its parameters. */
+        private Range constructorNameRange(CompilationUnitTree unit, Tree declaration) {
+            int begin = (int) positions.getStartPosition(unit, declaration);
+            if (begin < 0) {
+                return null;
+            }
+            String text = unitText(unit);
+            int open = text.indexOf('(', begin);
+            if (open < 0) {
+                return null;
+            }
+            int start = open;
+            while (start > 0 && Character.isJavaIdentifierPart(text.charAt(start - 1))) {
+                start--;
+            }
+            if (start >= open) {
+                return null;
+            }
+            return rangeOf(unit, start, open);
+        }
+
+        /** The range of the name that follows the declaration's own start. */
+        private Range declaredNameRange(CompilationUnitTree unit, Tree declaration, String name) {
+            long begin = positions.getStartPosition(unit, declaration);
+            if (begin < 0) {
+                return null;
+            }
+            int found = nameAt(unit, (int) begin, name);
+            if (found < 0) {
+                return null;
+            }
+            return rangeOf(unit, found, found + name.length());
+        }
+
+        /**
+         * The javadoc the compiler attributes to the declaration.
+         *
+         * <p>The attribution is the compiler's own: a javadoc that an
+         * annotation separates from the declaration is still the javadoc of
+         * that declaration.
+         */
+        private String docFor(Element element) {
+            String doc = elements.getDocComment(element);
+            return doc == null ? "" : doc.trim();
+        }
+
+        /**
+         * Every comment the file holds, except the javadocs.
+         *
+         * <p>The JDK's public tree API does not carry the lexer's comment list,
+         * so the front end finds the comments in the file's text the way a
+         * lexer does: it skips the string, character and text-block literals.
+         * Every comment it finds is then judged by javac's own grammar.
+         */
+        private void collectComments(CompilationUnitTree unit, List<Comment> comments) {
+            String text = unitText(unit);
+            for (RawComment raw : rawComments(text)) {
+                if (raw.text().startsWith("/**")) {
+                    // A javadoc is documentation, not a comment.
+                    continue;
+                }
+                String content = stripMarkers(raw.text());
+                comments.add(new Comment(pathOf(unit), rangeOf(unit, raw.start(), raw.end()), content,
+                        commentCarriesCode(content)));
+            }
+        }
+
+        /** The comments the text holds, with the places they stand. */
+        private static List<RawComment> rawComments(String text) {
+            List<RawComment> comments = new ArrayList<>();
+            int at = 0;
+            while (at < text.length()) {
+                char here = text.charAt(at);
+                if (here == '/' && at + 1 < text.length() && text.charAt(at + 1) == '/') {
+                    int end = at;
+                    while (end < text.length() && text.charAt(end) != '\n') {
+                        end++;
+                    }
+                    comments.add(new RawComment(at, end, text.substring(at, end)));
+                    at = end;
+                } else if (here == '/' && at + 1 < text.length() && text.charAt(at + 1) == '*') {
+                    int close = text.indexOf("*/", at + 2);
+                    int end = close < 0 ? text.length() : close + 2;
+                    comments.add(new RawComment(at, end, text.substring(at, end)));
+                    at = end;
+                } else if (here == '"' && text.startsWith("\"\"\"", at)) {
+                    at = skipTextBlock(text, at);
+                } else if (here == '"') {
+                    at = skipQuoted(text, at, '"');
+                } else if (here == '\'') {
+                    at = skipQuoted(text, at, '\'');
+                } else {
+                    at++;
+                }
+            }
+            return comments;
+        }
+
+        /** The place after the quoted literal that starts here. */
+        private static int skipQuoted(String text, int start, char quote) {
+            int at = start + 1;
+            while (at < text.length()) {
+                char here = text.charAt(at);
+                if (here == '\\') {
+                    at += 2;
+                    continue;
+                }
+                if (here == quote) {
+                    return at + 1;
+                }
+                at++;
+            }
+            return at;
+        }
+
+        /** The place after the text block that starts here. */
+        private static int skipTextBlock(String text, int start) {
+            int close = text.indexOf("\"\"\"", start + 3);
+            return close < 0 ? text.length() : close + 3;
+        }
+
+        /** The text of a comment without its markers. */
+        static String stripMarkers(String raw) {
+            String body = raw;
+            if (body.startsWith("//")) {
+                return body.substring(2).trim();
+            }
+            if (body.startsWith("/*")) {
+                body = body.substring(2);
+                if (body.endsWith("*/")) {
+                    body = body.substring(0, body.length() - 2);
+                }
+            }
+            String[] lines = body.split("\n", -1);
+            StringBuilder out = new StringBuilder();
+            for (int i = 0; i < lines.length; i++) {
+                if (i > 0) {
+                    out.append('\n');
+                }
+                out.append(i == 0 ? lines[i].stripTrailing() : stripLeadingStar(lines[i]));
+            }
+            return out.toString().trim();
+        }
+
+        /** A line of a block comment without its leading star. */
+        private static String stripLeadingStar(String line) {
+            int at = 0;
+            while (at < line.length() && Character.isWhitespace(line.charAt(at))) {
+                at++;
+            }
+            if (at < line.length() && line.charAt(at) == '*') {
+                at++;
+                if (at < line.length() && line.charAt(at) == ' ') {
+                    at++;
+                }
+            }
+            return line.substring(at).stripTrailing();
+        }
+
+        /**
+         * Whether the compiler reads the comment's text as a program.
+         *
+         * <p>The text is put into the positions a Java program has: a method's
+         * body and a class's body. A text that parses in neither is prose, and
+         * a text that parses holds statements -- a bare name and a bare
+         * literal are not statements of code.
+         */
+        private boolean commentCarriesCode(String text) {
+            if (text.isEmpty()) {
+                return false;
+            }
+            return snippetHoldsCode(text, true) || snippetHoldsCode(text, false);
+        }
+
+        /** Whether the text parses in a method's body (true) or in a class's body (false). */
+        private boolean snippetHoldsCode(String text, boolean methodBody) {
+            String source = methodBody
+                    ? "class __Probe { void __probe() { " + text + " } }"
+                    : "class __Probe { " + text + " }";
+            DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
+            try {
+                JavaFileObject file = new SourceFile("__Probe.java", source);
+                JavacTask task = (JavacTask) compiler.getTask(
+                        null, fileManager, diagnostics, List.of("-proc:none"), null, List.of(file));
+                CompilationUnitTree parsed = task.parse().iterator().next();
+                for (Diagnostic<? extends JavaFileObject> diagnostic : diagnostics.getDiagnostics()) {
+                    if (diagnostic.getKind() == Diagnostic.Kind.ERROR) {
+                        return false;
+                    }
+                }
+                return bodyHoldsCode(parsed, methodBody);
+            } catch (IOException | RuntimeException failure) {
+                return false;
+            }
+        }
+
+        /** Whether the parsed probe holds a statement that is not a bare name or a bare literal. */
+        private static boolean bodyHoldsCode(CompilationUnitTree parsed, boolean methodBody) {
+            ClassTree probe = null;
+            for (Tree declaration : parsed.getTypeDecls()) {
+                if (declaration instanceof ClassTree type) {
+                    probe = type;
+                    break;
+                }
+            }
+            if (probe == null) {
+                return false;
+            }
+            if (!methodBody) {
+                return !probe.getMembers().isEmpty();
+            }
+            for (Tree member : probe.getMembers()) {
+                if (member instanceof MethodTree method) {
+                    BlockTree body = method.getBody();
+                    return body != null && holdsCodeStatement(body.getStatements());
+                }
+            }
+            return false;
+        }
+
+        /** Whether the statements hold one that is not a bare name and not a bare literal. */
+        private static boolean holdsCodeStatement(List<? extends StatementTree> statements) {
+            for (StatementTree statement : statements) {
+                if (statement instanceof ExpressionStatementTree expression) {
+                    Tree inner = expression.getExpression();
+                    if (inner instanceof IdentifierTree || inner instanceof LiteralTree) {
+                        continue;
+                    }
+                }
+                return true;
+            }
+            return false;
         }
 
         // --- positions ---------------------------------------------------------------
@@ -765,6 +1402,70 @@ public final class JavaSemantics {
             return out.append('}').toString();
         }
 
+        /** The answer to the one question a whole file is asked. */
+        static String symbols(List<Path> files, List<Symbol> symbols, List<Comment> comments) {
+            StringBuilder out = new StringBuilder("{\"kind\":\"symbols\",\"files\":[");
+            for (int i = 0; i < files.size(); i++) {
+                if (i > 0) {
+                    out.append(',');
+                }
+                out.append(string(files.get(i).toString()));
+            }
+            out.append("],\"symbols\":[");
+            for (int i = 0; i < symbols.size(); i++) {
+                if (i > 0) {
+                    out.append(',');
+                }
+                out.append(symbol(symbols.get(i)));
+            }
+            out.append("],\"comments\":[");
+            for (int i = 0; i < comments.size(); i++) {
+                if (i > 0) {
+                    out.append(',');
+                }
+                out.append(comment(comments.get(i)));
+            }
+            return out.append("]}").toString();
+        }
+
+        /** One symbol, with every field the answer carries. */
+        private static String symbol(Symbol symbol) {
+            StringBuilder out = new StringBuilder("{\"path\":").append(string(symbol.path().toString()))
+                    .append(",\"range\":").append(range(symbol.range()))
+                    .append(",\"symbol\":{\"kind\":").append(string(symbol.kind()))
+                    .append(",\"name\":").append(string(symbol.name()))
+                    .append(",\"type\":").append(string(symbol.type()))
+                    .append(",\"signature\":").append(string(symbol.signature()))
+                    .append(",\"doc\":").append(string(symbol.doc()))
+                    .append(",\"scope\":").append(string(symbol.scope()))
+                    .append(",\"flags\":[");
+            List<String> flags = symbol.flags();
+            for (int i = 0; i < flags.size(); i++) {
+                if (i > 0) {
+                    out.append(',');
+                }
+                out.append(string(flags.get(i)));
+            }
+            out.append("],\"receiver\":");
+            Receiver receiver = symbol.receiver();
+            if (receiver == null) {
+                out.append("null");
+            } else {
+                out.append("{\"type\":").append(string(receiver.type()))
+                        .append(",\"name\":").append(string(receiver.name()))
+                        .append(",\"pointer\":").append(receiver.pointer()).append('}');
+            }
+            return out.append("}}").toString();
+        }
+
+        /** One comment, with the text the compiler saw and whether it carries code. */
+        private static String comment(Comment comment) {
+            return new StringBuilder("{\"path\":").append(string(comment.path().toString()))
+                    .append(",\"range\":").append(range(comment.range()))
+                    .append(",\"text\":").append(string(comment.text()))
+                    .append(",\"code\":").append(comment.code()).append('}').toString();
+        }
+
         private static String range(Range range) {
             return "{\"start\":{\"line\":" + range.startLine()
                     + ",\"character\":" + range.startCharacter()
@@ -801,6 +1502,22 @@ public final class JavaSemantics {
                 }
             }
             return out.append('"').toString();
+        }
+    }
+
+    /** A source file that lives only in memory, for the probes the compiler reads. */
+    private static final class SourceFile extends SimpleJavaFileObject {
+
+        private final String text;
+
+        SourceFile(String name, String text) {
+            super(URI.create("string:///" + name), Kind.SOURCE);
+            this.text = text;
+        }
+
+        @Override
+        public CharSequence getCharContent(boolean ignoreEncodingErrors) {
+            return text;
         }
     }
 }

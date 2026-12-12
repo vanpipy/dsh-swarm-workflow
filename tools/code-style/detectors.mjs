@@ -19,6 +19,42 @@ const PASCAL_CASE = /^[A-Z][A-Za-z0-9]*$/
 const UPPER_SNAKE_CASE = /^[A-Z][A-Z0-9_]*$/
 const DUNDER = /^__[A-Za-z0-9_]+__$/
 
+/**
+ * Whether a name is snake_case.
+ * @param {string} name - the name.
+ * @returns {boolean} true when the name is snake_case.
+ */
+export function isSnakeCase(name) {
+  return SNAKE_CASE.test(name)
+}
+
+/**
+ * Whether a name is camelCase.
+ * @param {string} name - the name.
+ * @returns {boolean} true when the name is camelCase.
+ */
+export function isCamelCase(name) {
+  return CAMEL_CASE.test(name)
+}
+
+/**
+ * Whether a name is PascalCase.
+ * @param {string} name - the name.
+ * @returns {boolean} true when the name is PascalCase.
+ */
+export function isPascalCase(name) {
+  return PASCAL_CASE.test(name)
+}
+
+/**
+ * Whether a name is UPPER_SNAKE_CASE.
+ * @param {string} name - the name.
+ * @returns {boolean} true when the name is UPPER_SNAKE_CASE.
+ */
+export function isUpperSnakeCase(name) {
+  return UPPER_SNAKE_CASE.test(name)
+}
+
 /** A name that starts with two underscores and is not a dunder. */
 function isMangled(name) {
   return name.startsWith('__') && !DUNDER.test(name)
@@ -446,16 +482,36 @@ const GO_STRUCT = /^type\s+([A-Za-z_]\w*)\s+struct\s*\{/
 const GO_EMBEDDED = /^\*?\s*([A-Za-z_][\w.]*)\s*(?:\/\/.*)?$/
 const GO_FIELD = /^([A-Za-z_]\w*)\s+([A-Za-z_][\w.\[\]*]*)\s/
 
-/** The findings an exported package-level name carries. */
-function goExportedFindings(lines, index, name, column, label) {
+/**
+ * The findings an exported package-level name carries.
+ *
+ * The corpus's Go clause reads "A doc comment starts with the name it
+ * documents", so it fires on a declaration that HAS a doc comment whose first
+ * word is another name.  A declaration with no doc comment at all belongs to a
+ * different clause, and the corpus carries no Go clause for it: this pass
+ * says nothing about a missing doc.
+ *
+ * The comment above the declaration is this pass's own reading of which
+ * comment belongs to it.  The compiler's attribution is the reading that
+ * decides, and it supersedes this one.
+ *
+ * @param {string[]} lines - the file's lines.
+ * @param {number} index - the line the declaration is on.
+ * @param {string} name - the declared name.
+ * @param {number} column - the column the name starts at.
+ * @returns {object[]} the findings.
+ */
+function goExportedFindings(lines, index, name, column) {
   const comment = commentAbove(lines, index)
-  if (comment && firstWord(comment.text) === name) return []
+  if (!comment) return []
+  const first = firstWord(comment.text)
+  if (first === name) return []
   return [
     {
       ruleId: 'go#15#3',
       line: index + 1,
       column,
-      message: `exported '${name}' carries no doc comment that starts with its name`,
+      message: `the doc comment for '${name}' starts with '${first}'`,
     },
   ]
 }
@@ -493,7 +549,7 @@ function goFuncFindings(lines) {
       })
     }
     if (/^[A-Z]/.test(name)) {
-      findings.push(...goExportedFindings(lines, index, name, column, 'func'))
+      findings.push(...goExportedFindings(lines, index, name, column))
     }
     if (!fn[1]) return
     const receiver = /^([A-Za-z_]\w*)\s+(.+)$/.exec(fn[1].trim())
@@ -526,7 +582,7 @@ function goTypeFindings(lines) {
       })
     }
     if (/^[A-Z]/.test(name)) {
-      findings.push(...goExportedFindings(lines, index, name, column, 'type'))
+      findings.push(...goExportedFindings(lines, index, name, column))
     }
   })
   return findings
@@ -569,7 +625,7 @@ function goConstFindings(lines) {
       })
     }
     if (/^[A-Z]/.test(name)) {
-      findings.push(...goExportedFindings(lines, index, name, column, 'const'))
+      findings.push(...goExportedFindings(lines, index, name, column))
     }
   })
   return findings

@@ -328,12 +328,26 @@ function pathDirectories(env) {
  * The registry is read once per session: it does not change in the middle of
  * one, and asking it again for every question would cost a process per
  * question. Only Windows keeps a PATH in the registry.
+ *
+ * `DSH_COMPILER_PATH` replaces the registry's PATH when it is PRESENT, even
+ * when it is empty. The registry's PATH cannot be taken away by an empty
+ * environment — the registry is the machine's own answer, and the machine does
+ * not forget its tools for one process — so a person who needs to know what the
+ * provider does on a machine with no toolchain has to be able to say so. The
+ * variable is a PATH-like list of directories to search INSTEAD of the
+ * machine's own; it does not name a toolchain, and it says nothing about the
+ * candidates beside PATH (a JDK home, a Go home, the interpreter the host
+ * runtime shipped).
  * @param {object} [options] - where to look.
  * @param {object} [options.env] - the environment to read.
  * @returns {string[]} the directories, in the machine's own order.
  */
 function machinePathDirectories(options = {}) {
   const env = options.env ?? process.env
+  const override = env.DSH_COMPILER_PATH
+  if (typeof override === 'string') {
+    return pathDirectories({ PATH: override })
+  }
   const directories = []
   for (const value of machinePathValues()) {
     for (const directory of registryPathEntries(value, env)) {
@@ -1056,5 +1070,119 @@ export function createCompilerProvider(options = {}) {
       const answer = await frontEnd(request, { ...options, signal: signal ?? options.signal })
       return toSeamResult(answer, request)
     },
+  }
+}
+
+/**
+ * Ask the compiler what a file holds, in process.
+ *
+ * The style measurement is a client of this module, not a second path to the
+ * front ends: the same table, the same launchers, the same refusals. The
+ * answer comes back as the front end's own — the seam's two answer kinds are
+ * the host's business, and the symbols answer is not one of them.
+ *
+ * @param {object} request - what to ask about.
+ * @param {string} request.filePath - the file to ask about.
+ * @param {string} [request.language] - the language the file is in.
+ * @param {string} [request.workspaceRoot] - the workspace the file lives in.
+ * @param {string} [request.operation] - the operation to ask.
+ * @param {object} [options] - how to ask the compiler.
+ * @returns {Promise<object>} the front end's answer.
+ */
+export async function askCompiler(request, options = {}) {
+  const language = typeof request?.language === 'string' && request.language.trim().length > 0
+    ? request.language.trim()
+    : languageFor(request)
+  const frontEnd = FRONT_ENDS[language]
+  if (frontEnd === undefined) {
+    const failure = new Error(
+      `this provider answers for ${Object.keys(FRONT_ENDS).join(' and ')}, not for "${language}".`
+    )
+    failure.code = 'LSP_UNAVAILABLE'
+    throw failure
+  }
+  const operation = typeof request?.operation === 'string' && request.operation.trim().length > 0
+    ? request.operation.trim()
+    : 'documentSymbols'
+  const position = request?.position ?? {}
+  const answer = await frontEnd({
+    operation,
+    languageId: language,
+    filePath: request?.filePath,
+    position: {
+      line: Number.isInteger(position.line) ? position.line : 0,
+      character: Number.isInteger(position.character) ? position.character : 0,
+    },
+    workspaceRoot: typeof request?.workspaceRoot === 'string' ? request.workspaceRoot : '',
+  }, { ...options, signal: options.signal })
+  return operation === 'documentSymbols' ? assertSymbolsAnswer(answer) : answer
+}
+
+/**
+ * The symbols answer, checked.
+ *
+ * The front ends answer in one shape, and this module promises the tool that
+ * shape: every field is present, every position is zero-based, and a comment
+ * says whether it carries code. A front end that breaks the promise is named,
+ * and nothing is guessed in its place.
+ * @param {object} answer - the front end's answer.
+ * @returns {object} the answer, unchanged.
+ */
+export function assertSymbolsAnswer(answer) {
+  const failure = (reason) => {
+    const error = new Error(`the compiler's symbols answer is not the shape this module promises: ${reason}`)
+    error.code = 'LSP_MALFORMED_RESPONSE'
+    throw error
+  }
+  if (answer === null || typeof answer !== 'object') failure('it is not an object')
+  if (answer.kind !== 'symbols') failure(`its kind is ${JSON.stringify(answer.kind ?? null)}, not "symbols"`)
+  if (!Array.isArray(answer.files)) failure('it carries no files')
+  if (!Array.isArray(answer.symbols)) failure('it carries no symbols')
+  if (!Array.isArray(answer.comments)) failure('it carries no comments')
+  for (const symbol of answer.symbols) {
+    if (symbol === null || typeof symbol !== 'object') failure('a symbol is not an object')
+    if (typeof symbol.path !== 'string') failure('a symbol carries no path')
+    checkRange(symbol.range, failure, 'a symbol')
+    const body = symbol.symbol
+    if (body === null || typeof body !== 'object') failure('a symbol carries no body')
+    for (const field of ['kind', 'name', 'type', 'signature', 'doc', 'scope']) {
+      if (typeof body[field] !== 'string') failure(`a symbol carries no ${field}`)
+    }
+    if (!Array.isArray(body.flags)) failure('a symbol carries no flags')
+    if (!('receiver' in body)) failure('a symbol carries no receiver')
+    const receiver = body.receiver
+    if (receiver !== null && (
+      typeof receiver !== 'object'
+      || typeof receiver.type !== 'string'
+      || typeof receiver.name !== 'string'
+      || typeof receiver.pointer !== 'boolean'
+    )) {
+      failure('a symbol carries a receiver that is not a receiver')
+    }
+  }
+  for (const comment of answer.comments) {
+    if (comment === null || typeof comment !== 'object') failure('a comment is not an object')
+    if (typeof comment.path !== 'string') failure('a comment carries no path')
+    if (typeof comment.text !== 'string') failure('a comment carries no text')
+    if (typeof comment.code !== 'boolean') failure('a comment does not say whether it carries code')
+    checkRange(comment.range, failure, 'a comment')
+  }
+  return answer
+}
+
+/**
+ * A range, checked.
+ * @param {object} range - the range to check.
+ * @param {Function} failure - what to do when it is not one.
+ * @param {string} what - what the range belongs to.
+ */
+function checkRange(range, failure, what) {
+  if (range === null || typeof range !== 'object') failure(`${what} carries no range`)
+  for (const edge of ['start', 'end']) {
+    const point = range[edge]
+    if (point === null || typeof point !== 'object') failure(`${what} carries no ${edge}`)
+    if (!Number.isInteger(point.line) || !Number.isInteger(point.character)) {
+      failure(`${what} carries no ${edge} position`)
+    }
   }
 }

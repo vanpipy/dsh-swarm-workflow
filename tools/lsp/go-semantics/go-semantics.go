@@ -11,6 +11,7 @@
 //	{"kind":"locations","locations":[{"path":"...","range":{"start":{"line":N,"character":N},"end":{"line":N,"character":N}}}]}
 //	{"kind":"hover","hover":{"contents":"...","range":{"start":{...},"end":{...}}}}
 //	{"kind":"hover","hover":null}
+//	{"kind":"symbols","files":["..."],"symbols":[...],"comments":[...]}
 //	{"error":"..."}
 //
 // The positions are zero-based on both sides. A named failure - the file is
@@ -26,6 +27,8 @@ import (
 	"flag"
 	"fmt"
 	"go/ast"
+	"go/build"
+	"go/doc"
 	"go/importer"
 	"go/parser"
 	"go/token"
@@ -37,6 +40,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 func main() {
@@ -63,6 +68,10 @@ func answer(operation, file string, line, character int, workspace, goTool strin
 		"findReferences", "references",
 		"goToImplementation", "implementation", "implementations",
 		"hover":
+	case "documentSymbols", "symbols":
+		// The whole document, not one place in it: the cursor is not read,
+		// and the line and the character are not meaningful.
+		return documentSymbolsAnswer(file, workspace, goTool)
 	default:
 		return "", fmt.Errorf("unknown operation %q", operation)
 	}
@@ -140,27 +149,7 @@ type listError struct {
 
 // listPackages asks the toolchain about the packages in a directory.
 func listPackages(dir, goTool string) ([]listedPackage, error) {
-	command := exec.Command(goTool, "list", "-e", "-json", "-export", "-deps", ".")
-	command.Dir = dir
-	var stdout, stderr bytes.Buffer
-	command.Stdout = &stdout
-	command.Stderr = &stderr
-	if err := command.Run(); err != nil {
-		return nil, fmt.Errorf("go list failed in %s: %s: %s", dir, err, strings.TrimSpace(stderr.String()))
-	}
-	decoder := json.NewDecoder(&stdout)
-	var packages []listedPackage
-	for {
-		var listed listedPackage
-		if err := decoder.Decode(&listed); err != nil {
-			if err == io.EOF {
-				break
-			}
-			return nil, fmt.Errorf("go list in %s produced unreadable output: %w", dir, err)
-		}
-		packages = append(packages, listed)
-	}
-	return packages, nil
+	return listPattern(dir, goTool, ".", nil)
 }
 
 // findPackage returns the package that holds the file the question is about.
@@ -189,8 +178,16 @@ func findPackage(packages []listedPackage, target string) (*listedPackage, error
 type compiler struct {
 	fset  *token.FileSet
 	info  *types.Info
-	files []*ast.File
+	files []sourceFile
+	pkg   *types.Package
 	owned map[string]bool
+	docs  documentation
+}
+
+// sourceFile is one file of the package: its path and its parsed form.
+type sourceFile struct {
+	path string
+	file *ast.File
 }
 
 // loadCompiler type-checks the package that holds the target file.
@@ -219,6 +216,7 @@ func loadCompiler(dir, target, goTool string) (*compiler, error) {
 	}
 
 	var files []*ast.File
+	sources := []sourceFile{}
 	owned := map[string]bool{}
 	for _, name := range listed.GoFiles {
 		path := filepath.Join(listed.Dir, name)
@@ -227,6 +225,7 @@ func loadCompiler(dir, target, goTool string) (*compiler, error) {
 			return nil, fmt.Errorf("the file %s cannot be parsed: %w", path, err)
 		}
 		files = append(files, parsed)
+		sources = append(sources, sourceFile{path: path, file: parsed})
 		owned[pathKey(path)] = true
 	}
 
@@ -240,14 +239,300 @@ func loadCompiler(dir, target, goTool string) (*compiler, error) {
 		Importer: importer.ForCompiler(fset, "gc", lookup),
 		Error:    func(err error) { problems = append(problems, err.Error()) },
 	}
-	if _, err := config.Check(listed.ImportPath, fset, files, info); err != nil && len(problems) == 0 {
-		problems = append(problems, err.Error())
+	pkg, checkErr := config.Check(listed.ImportPath, fset, files, info)
+	if checkErr != nil && len(problems) == 0 {
+		problems = append(problems, checkErr.Error())
 	}
 	if len(problems) > 0 {
 		return nil, fmt.Errorf("the package %s does not type-check: %s", listed.ImportPath, strings.Join(problems, "; "))
 	}
 
-	return &compiler{fset: fset, info: info, files: files, owned: owned}, nil
+	return &compiler{fset: fset, info: info, files: sources, pkg: pkg, owned: owned}, nil
+}
+
+// --- the package the answer covers ---
+
+// packageFiles returns the files of the package that holds the target file.
+//
+// The package is the directory's own .go files: the ones the build would
+// include. The module is not what makes a package - a directory outside a
+// module has no list to ask for, and the file asked about is still in a
+// package. The build context's own rule reads the build constraints, so a
+// file the build would leave out is left out here too.
+//
+// A file that is not one of the package's files - a test file, a file the
+// build would leave out - is answered for on its own, and the answer names
+// just it.
+func packageFiles(dir, target string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, fmt.Errorf("the directory %s cannot be read: %w", dir, err)
+	}
+	paths := []string{}
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		path := filepath.Join(dir, name)
+		if !buildable(path) {
+			continue
+		}
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	for _, path := range paths {
+		if samePath(path, target) {
+			return paths, nil
+		}
+	}
+	return []string{target}, nil
+}
+
+// buildable reports whether the build would include a file: the build
+// context's own rule, which reads the file's build constraints.
+func buildable(path string) bool {
+	match, err := build.Default.MatchFile(filepath.Dir(path), filepath.Base(path))
+	if err != nil {
+		return false
+	}
+	return match
+}
+
+// loadPackage loads the package that holds the target file.
+//
+// The package is the directory's own .go files, and the answer comes from the
+// toolchain's own tools: go/ast for the shape, go/types for what it can
+// resolve, go/doc for the doc a declaration carries.
+//
+// A type the compiler cannot resolve leaves its symbol's type empty: the
+// clauses the answer is measured on - the receiver's name, the naming, the
+// doc - do not need an import to resolve. Only a file that cannot be parsed
+// at all is a failure.
+func loadPackage(dir, target, goTool string) (*compiler, error) {
+	paths, err := packageFiles(dir, target)
+	if err != nil {
+		return nil, err
+	}
+	fset := token.NewFileSet()
+	parsed, err := parser.ParseFile(fset, target, nil, parser.ParseComments)
+	if err != nil {
+		return nil, fmt.Errorf("the file %s cannot be parsed: %w", target, err)
+	}
+	// The package the answer is about is the package the asked file belongs
+	// to: a directory may hold more than one package.
+	packageName := parsed.Name.Name
+	sources := []sourceFile{{path: target, file: parsed}}
+	for _, path := range paths {
+		if samePath(path, target) {
+			continue
+		}
+		sibling, err := parser.ParseFile(fset, path, nil, parser.ParseComments)
+		if err != nil {
+			return nil, fmt.Errorf("the file %s cannot be parsed: %w", path, err)
+		}
+		if sibling.Name.Name != packageName {
+			// A file of another package is not one of this package's files.
+			continue
+		}
+		sources = append(sources, sourceFile{path: path, file: sibling})
+	}
+	sort.Slice(sources, func(left, right int) bool { return sources[left].path < sources[right].path })
+	files := []*ast.File{}
+	owned := map[string]bool{}
+	imports := []string{}
+	for _, source := range sources {
+		files = append(files, source.file)
+		owned[pathKey(source.path)] = true
+		for _, imported := range source.file.Imports {
+			if name := importPath(imported); name != "" {
+				imports = append(imports, name)
+			}
+		}
+	}
+
+	info := &types.Info{
+		Defs:       map[*ast.Ident]types.Object{},
+		Uses:       map[*ast.Ident]types.Object{},
+		Selections: map[*ast.SelectorExpr]*types.Selection{},
+	}
+	config := types.Config{
+		Importer: importer.ForCompiler(fset, "gc", exportLookup(dir, goTool, imports)),
+		Error:    func(error) {},
+	}
+	pkg, _ := config.Check(packageName, fset, files, info)
+	if pkg == nil {
+		return nil, fmt.Errorf("the package %s cannot be loaded", packageName)
+	}
+	return &compiler{
+		fset:  fset,
+		info:  info,
+		files: sources,
+		pkg:   pkg,
+		owned: owned,
+		docs:  readDocumentation(sources, packageName),
+	}, nil
+}
+
+// importPath is the path a file imports.
+func importPath(spec *ast.ImportSpec) string {
+	if spec.Path == nil {
+		return ""
+	}
+	unquoted, err := strconv.Unquote(spec.Path.Value)
+	if err != nil {
+		return ""
+	}
+	return unquoted
+}
+
+// exportLookup returns the lookup the importer uses: the export data of the
+// packages the file imports.
+//
+// The toolchain names that data. A directory outside a module has no list of
+// its own, so the module-free mode is asked as well: it still names the
+// standard library.
+func exportLookup(dir, goTool string, imports []string) func(string) (io.ReadCloser, error) {
+	paths := map[string]string{}
+	for _, name := range imports {
+		if isDomainPath(name) {
+			// A package from elsewhere is not asked for here: the toolchain
+			// would reach for the network, and a type that does not resolve
+			// leaves its type empty.
+			continue
+		}
+		for _, listed := range listExports(dir, goTool, name) {
+			if listed.Export != "" {
+				paths[listed.ImportPath] = listed.Export
+			}
+		}
+	}
+	return func(name string) (io.ReadCloser, error) {
+		export, found := paths[name]
+		if !found {
+			return nil, fmt.Errorf("the package %s has no export data", name)
+		}
+		return os.Open(export)
+	}
+}
+
+// isDomainPath reports whether an import path names a package from outside
+// the standard library: the first element of such a path holds a domain.
+func isDomainPath(name string) bool {
+	first := name
+	if index := strings.Index(name, "/"); index >= 0 {
+		first = name[:index]
+	}
+	return strings.Contains(first, ".")
+}
+
+// listExports asks the toolchain about a package and what it depends on: the
+// export data it names is what the importer reads.
+//
+// The toolchain is asked in the module's own mode first. A directory without
+// a module has no main module, so the module-free mode is asked as well.
+func listExports(dir, goTool, name string) []listedPackage {
+	packages, err := listPattern(dir, goTool, name, nil)
+	if err != nil {
+		packages, err = listPattern(dir, goTool, name, []string{"GO111MODULE=off"})
+		if err != nil {
+			return nil
+		}
+	}
+	return packages
+}
+
+// listPattern asks the toolchain about a package pattern and what it depends
+// on, and reads the packages it names.
+func listPattern(dir, goTool, pattern string, env []string) ([]listedPackage, error) {
+	command := exec.Command(goTool, "list", "-e", "-json", "-export", "-deps", pattern)
+	command.Dir = dir
+	command.Env = append(os.Environ(), env...)
+	var stdout, stderr bytes.Buffer
+	command.Stdout = &stdout
+	command.Stderr = &stderr
+	if err := command.Run(); err != nil {
+		return nil, fmt.Errorf("go list failed in %s: %s: %s", dir, err, strings.TrimSpace(stderr.String()))
+	}
+	decoder := json.NewDecoder(&stdout)
+	var packages []listedPackage
+	for {
+		var listed listedPackage
+		if err := decoder.Decode(&listed); err != nil {
+			if err == io.EOF {
+				break
+			}
+			return nil, fmt.Errorf("go list in %s produced unreadable output: %w", dir, err)
+		}
+		packages = append(packages, listed)
+	}
+	return packages, nil
+}
+
+// documentation is the doc the compiler attributes to a package's
+// declarations: go/doc's own attribution.
+type documentation struct {
+	packageDoc string
+	funcs      map[*ast.FuncDecl]string
+	types      map[*ast.TypeSpec]string
+	values     map[*ast.GenDecl]string
+}
+
+// readDocumentation reads the doc the compiler attributes to a package's
+// declarations.
+//
+// go/doc is the toolchain's own answer: it says which doc comment belongs to
+// which declaration. The AST is kept as it is - the bodies are the answer's
+// shape - and the doc is read from go/doc, not from the line above a
+// declaration.
+func readDocumentation(sources []sourceFile, packageName string) documentation {
+	docs := documentation{
+		funcs:  map[*ast.FuncDecl]string{},
+		types:  map[*ast.TypeSpec]string{},
+		values: map[*ast.GenDecl]string{},
+	}
+	files := map[string]*ast.File{}
+	for _, source := range sources {
+		files[source.path] = source.file
+	}
+	read := doc.New(&ast.Package{Name: packageName, Files: files}, "", doc.AllDecls|doc.PreserveAST)
+	if read == nil {
+		return docs
+	}
+	docs.packageDoc = trimmed(read.Doc)
+	for _, fn := range read.Funcs {
+		docs.funcs[fn.Decl] = trimmed(fn.Doc)
+	}
+	for _, typ := range read.Types {
+		for _, fn := range typ.Methods {
+			docs.funcs[fn.Decl] = trimmed(fn.Doc)
+		}
+		for _, spec := range typ.Decl.Specs {
+			declared, ok := spec.(*ast.TypeSpec)
+			if ok && declared.Name.Name == typ.Name {
+				docs.types[declared] = trimmed(typ.Doc)
+			}
+		}
+		for _, value := range typ.Consts {
+			docs.values[value.Decl] = trimmed(value.Doc)
+		}
+		for _, value := range typ.Vars {
+			docs.values[value.Decl] = trimmed(value.Doc)
+		}
+	}
+	for _, value := range read.Consts {
+		docs.values[value.Decl] = trimmed(value.Doc)
+	}
+	for _, value := range read.Vars {
+		docs.values[value.Decl] = trimmed(value.Doc)
+	}
+	return docs
+}
+
+// trimmed is a doc without the spaces around it: the text a reader sees is
+// the text a comment says.
+func trimmed(text string) string {
+	return strings.TrimSpace(text)
 }
 
 // cursorPosition turns the seam's zero-based line and character into a
@@ -283,8 +568,8 @@ func cursorPosition(fset *token.FileSet, target string, line, character int) (to
 func (c *compiler) identAt(position token.Pos) (*ast.Ident, *ast.SelectorExpr) {
 	var ident *ast.Ident
 	var selector *ast.SelectorExpr
-	for _, file := range c.files {
-		ast.Inspect(file, func(node ast.Node) bool {
+	for _, source := range c.files {
+		ast.Inspect(source.file, func(node ast.Node) bool {
 			switch typed := node.(type) {
 			case *ast.SelectorExpr:
 				if covers(typed.Sel, position) {
@@ -674,4 +959,742 @@ func jsonString(value string) string {
 	}
 	out.WriteByte('"')
 	return out.String()
+}
+
+// --- the documentSymbols answer ---------------------------------------------------
+
+// symbolAnswer is the answer that names the symbols of a document.
+//
+// The shape is the one the requirement set fixes for the three front ends: one
+// JSON object, every field always present, and a field that does not apply
+// carried as "", [] or null. The answer is rendered with the standard
+// library's encoder rather than by hand: the shape is nested and wide, and a
+// struct says what it holds.
+type symbolAnswer struct {
+	Kind     string         `json:"kind"`
+	Files    []string       `json:"files"`
+	Symbols  []symbolEntry  `json:"symbols"`
+	Comments []commentEntry `json:"comments"`
+}
+
+// symbolEntry is one symbol: the place it sits and what it is.
+type symbolEntry struct {
+	Path   string       `json:"path"`
+	Range  rangeBox     `json:"range"`
+	Symbol symbolDetail `json:"symbol"`
+}
+
+// symbolDetail is what the compiler says a declaration is.
+type symbolDetail struct {
+	Kind      string       `json:"kind"`
+	Name      string       `json:"name"`
+	Type      string       `json:"type"`
+	Signature string       `json:"signature"`
+	Doc       string       `json:"doc"`
+	Scope     string       `json:"scope"`
+	Flags     []string     `json:"flags"`
+	Receiver  *receiverBox `json:"receiver"`
+}
+
+// receiverBox is the receiver a method carries: its type, its name and
+// whether the receiver is a pointer.
+type receiverBox struct {
+	Type    string `json:"type"`
+	Name    string `json:"name"`
+	Pointer bool   `json:"pointer"`
+}
+
+// commentEntry is one comment the compiler saw.
+type commentEntry struct {
+	Path  string   `json:"path"`
+	Range rangeBox `json:"range"`
+	Text  string   `json:"text"`
+	Code  bool     `json:"code"`
+}
+
+// rangeBox is a range the way the seam carries one.
+type rangeBox struct {
+	Start positionBox `json:"start"`
+	End   positionBox `json:"end"`
+}
+
+// positionBox is one place in a range.
+type positionBox struct {
+	Line      int `json:"line"`
+	Character int `json:"character"`
+}
+
+// documentSymbolsAnswer answers the question about a whole document.
+//
+// The question is about a file, so the file is the package's: the compiler
+// loads the package that holds it, and the answer names that package's files
+// and the symbols they hold. The cursor is not read - the line and the
+// character are not meaningful for this operation.
+//
+// The package is the file's own directory: the .go files the build would
+// include. The toolchain's list is not asked for the files - a directory
+// outside a module has no list - but it is asked for the export data of the
+// imports. Either way the answer names every file it covered, and every
+// symbol carries the file it really lives in.
+func documentSymbolsAnswer(file, workspace, goTool string) (string, error) {
+	target, err := resolveFile(file, workspace)
+	if err != nil {
+		return "", err
+	}
+	tool := goTool
+	if tool == "" {
+		tool = "go"
+	}
+	compiler, err := loadPackage(filepath.Dir(target), target, tool)
+	if err != nil {
+		return "", err
+	}
+	encoded, err := json.Marshal(compiler.symbols())
+	if err != nil {
+		return "", fmt.Errorf("the symbols cannot be rendered: %w", err)
+	}
+	return string(encoded), nil
+}
+
+// symbols answers the symbols of the package and the comments it holds.
+//
+// The declarations come from the compiler: the kind of a declaration is the
+// kind the compiler bound, and the scope comes from the place the declaration
+// was written in, because a parameter, a local and a package-level variable
+// are three different things to a rule that asks what a name is.
+func (c *compiler) symbols() symbolAnswer {
+	answer := symbolAnswer{
+		Kind:     "symbols",
+		Files:    []string{},
+		Symbols:  []symbolEntry{},
+		Comments: []commentEntry{},
+	}
+	for _, source := range c.files {
+		answer.Files = append(answer.Files, source.path)
+	}
+	c.addPackage(&answer)
+	for _, source := range c.files {
+		c.addImports(&answer, source)
+		for _, decl := range source.file.Decls {
+			c.addDecl(&answer, source, decl)
+		}
+	}
+	for _, source := range c.files {
+		for _, group := range source.file.Comments {
+			answer.Comments = append(answer.Comments, c.commentEntry(source, group))
+		}
+	}
+	return answer
+}
+
+// addPackage adds the package itself: the name it is written with and the
+// doc comment the compiler attributes to it.
+//
+// The package is one declaration, so it is added once - with the name the
+// first file gives it, and with the doc go/doc attributes to the package.
+func (c *compiler) addPackage(answer *symbolAnswer) {
+	var clause *ast.Ident
+	for _, source := range c.files {
+		if clause == nil && source.file.Name != nil {
+			clause = source.file.Name
+		}
+	}
+	if clause == nil {
+		return
+	}
+	answer.Symbols = append(answer.Symbols, c.entry(sourceFile{}, clause, symbolDetail{
+		Kind:      "module",
+		Name:      clause.Name,
+		Type:      "",
+		Signature: "",
+		Doc:       c.docs.packageDoc,
+		Scope:     "module",
+		Flags:     []string{},
+		Receiver:  nil,
+	}))
+}
+
+// addImports adds the imports a file declares.
+//
+// An import is a declaration: the file says it needs a package, and the name
+// the file uses for it is the alias, or the last element of the path.
+func (c *compiler) addImports(answer *symbolAnswer, source sourceFile) {
+	for _, spec := range source.file.Imports {
+		path := strings.Trim(spec.Path.Value, "\"`")
+		name := path
+		if index := strings.LastIndex(path, "/"); index >= 0 {
+			name = path[index+1:]
+		}
+		if spec.Name != nil {
+			name = spec.Name.Name
+		}
+		answer.Symbols = append(answer.Symbols, c.entrySpan(source, spec.Pos(), spec.End(), symbolDetail{
+			Kind:      "import",
+			Name:      name,
+			Type:      path,
+			Signature: "",
+			Doc:       docText(spec.Doc),
+			Scope:     "module",
+			Flags:     []string{},
+			Receiver:  nil,
+		}))
+	}
+}
+
+// addDecl adds the symbols a declaration holds.
+func (c *compiler) addDecl(answer *symbolAnswer, source sourceFile, decl ast.Decl) {
+	switch typed := decl.(type) {
+	case *ast.FuncDecl:
+		c.addFunc(answer, source, typed)
+	case *ast.GenDecl:
+		c.addGenDecl(answer, source, typed)
+	}
+}
+
+// addFunc adds a function or a method, and what its signature and its body
+// declare.
+func (c *compiler) addFunc(answer *symbolAnswer, source sourceFile, decl *ast.FuncDecl) {
+	kind := "function"
+	scope := "function"
+	flags := []string{}
+	var receiver *receiverBox
+	signature := ""
+	if object, ok := c.info.Defs[decl.Name].(*types.Func); ok {
+		signature = object.Type().String()
+		if declared, ok := object.Type().(*types.Signature); ok && declared.Recv() != nil {
+			kind = "method"
+			scope = "class"
+			flags = append(flags, "method", "receiver")
+			receiver = c.receiverBox(declared.Recv())
+		}
+	}
+	flags = append(flags, visibilityFlags(decl.Name.Name)...)
+	answer.Symbols = append(answer.Symbols, c.entry(source, decl.Name, symbolDetail{
+		Kind:      kind,
+		Name:      decl.Name.Name,
+		Type:      "",
+		Signature: signature,
+		Doc:       c.docs.funcs[decl],
+		Scope:     scope,
+		Flags:     flags,
+		Receiver:  receiver,
+	}))
+	c.addSignature(answer, source, decl.Type)
+	c.addLocals(answer, source, decl.Body)
+}
+
+// addGenDecl adds the declarations a group holds.
+func (c *compiler) addGenDecl(answer *symbolAnswer, source sourceFile, decl *ast.GenDecl) {
+	for _, spec := range decl.Specs {
+		switch typed := spec.(type) {
+		case *ast.TypeSpec:
+			c.addType(answer, source, typed)
+		case *ast.ValueSpec:
+			c.addValue(answer, source, decl, typed)
+		}
+	}
+}
+
+// addType adds a type declaration, and the fields or the methods it holds.
+func (c *compiler) addType(answer *symbolAnswer, source sourceFile, spec *ast.TypeSpec) {
+	kind := "type"
+	typeText := ""
+	if object, ok := c.info.Defs[spec.Name].(*types.TypeName); ok {
+		typeText = c.typeText(object)
+		switch object.Type().Underlying().(type) {
+		case *types.Struct:
+			kind = "struct"
+		case *types.Interface:
+			kind = "interface"
+		}
+	}
+	answer.Symbols = append(answer.Symbols, c.entry(source, spec.Name, symbolDetail{
+		Kind:      kind,
+		Name:      spec.Name.Name,
+		Type:      typeText,
+		Signature: "",
+		Doc:       c.docs.types[spec],
+		Scope:     "package",
+		Flags:     visibilityFlags(spec.Name.Name),
+		Receiver:  nil,
+	}))
+	switch typed := spec.Type.(type) {
+	case *ast.StructType:
+		c.addFields(answer, source, typed)
+	case *ast.InterfaceType:
+		c.addInterfaceMethods(answer, source, typed)
+	}
+}
+
+// addFields adds the fields a struct holds.
+//
+// An embedded field has no name of its own: the name it binds is the name of
+// the type it names, and it carries the embedded flag.
+func (c *compiler) addFields(answer *symbolAnswer, source sourceFile, structure *ast.StructType) {
+	if structure.Fields == nil {
+		return
+	}
+	for _, field := range structure.Fields.List {
+		if len(field.Names) == 0 {
+			ident := embeddedIdent(field.Type)
+			if ident == nil {
+				continue
+			}
+			flags := []string{"field", "embedded"}
+			flags = append(flags, visibilityFlags(ident.Name)...)
+			answer.Symbols = append(answer.Symbols, c.entry(source, ident, symbolDetail{
+				Kind:      "field",
+				Name:      ident.Name,
+				Type:      c.typeText(c.info.Defs[ident]),
+				Signature: "",
+				Doc:       docText(field.Doc),
+				Scope:     "class",
+				Flags:     flags,
+				Receiver:  nil,
+			}))
+			continue
+		}
+		for _, ident := range field.Names {
+			flags := []string{"field"}
+			flags = append(flags, visibilityFlags(ident.Name)...)
+			answer.Symbols = append(answer.Symbols, c.entry(source, ident, symbolDetail{
+				Kind:      "field",
+				Name:      ident.Name,
+				Type:      c.typeText(c.info.Defs[ident]),
+				Signature: "",
+				Doc:       docText(field.Doc),
+				Scope:     "class",
+				Flags:     flags,
+				Receiver:  nil,
+			}))
+		}
+	}
+}
+
+// addInterfaceMethods adds the methods an interface holds.
+//
+// An interface's method carries the interface as its receiver - that is how
+// go/types spells it - so it is a method with a receiver, and its kind says
+// that the method belongs to an interface.
+func (c *compiler) addInterfaceMethods(answer *symbolAnswer, source sourceFile, interfaceType *ast.InterfaceType) {
+	if interfaceType.Methods == nil {
+		return
+	}
+	for _, field := range interfaceType.Methods.List {
+		for _, ident := range field.Names {
+			flags := []string{"interface-method", "method", "receiver"}
+			flags = append(flags, visibilityFlags(ident.Name)...)
+			var receiver *receiverBox
+			signature := ""
+			if object, ok := c.info.Defs[ident].(*types.Func); ok {
+				signature = object.Type().String()
+				if declared, ok := object.Type().(*types.Signature); ok {
+					receiver = c.receiverBox(declared.Recv())
+				}
+			}
+			answer.Symbols = append(answer.Symbols, c.entry(source, ident, symbolDetail{
+				Kind:      "interface-method",
+				Name:      ident.Name,
+				Type:      "",
+				Signature: signature,
+				Doc:       docText(field.Doc),
+				Scope:     "class",
+				Flags:     flags,
+				Receiver:  receiver,
+			}))
+		}
+	}
+}
+
+// addValue adds a constant or a variable declaration.
+func (c *compiler) addValue(answer *symbolAnswer, source sourceFile, decl *ast.GenDecl, spec *ast.ValueSpec) {
+	kind := "variable"
+	flags := []string{}
+	if decl.Tok == token.CONST {
+		kind = "constant"
+		flags = append(flags, "constant")
+	}
+	for _, ident := range spec.Names {
+		flags = append(flags, visibilityFlags(ident.Name)...)
+		answer.Symbols = append(answer.Symbols, c.entry(source, ident, symbolDetail{
+			Kind:      kind,
+			Name:      ident.Name,
+			Type:      c.typeText(c.info.Defs[ident]),
+			Signature: "",
+			Doc:       c.docs.values[decl],
+			Scope:     "package",
+			Flags:     flags,
+			Receiver:  nil,
+		}))
+	}
+}
+
+// addSignature adds what a signature declares: the parameters, the named
+// results and the type parameters.
+func (c *compiler) addSignature(answer *symbolAnswer, source sourceFile, signature *ast.FuncType) {
+	if signature.Params != nil {
+		for _, field := range signature.Params.List {
+			for _, ident := range field.Names {
+				answer.Symbols = append(answer.Symbols, c.entry(source, ident, symbolDetail{
+					Kind:      "parameter",
+					Name:      ident.Name,
+					Type:      c.typeText(c.info.Defs[ident]),
+					Signature: "",
+					Doc:       "",
+					Scope:     "function",
+					Flags:     []string{"parameter"},
+					Receiver:  nil,
+				}))
+			}
+		}
+	}
+	if signature.Results != nil {
+		for _, field := range signature.Results.List {
+			for _, ident := range field.Names {
+				answer.Symbols = append(answer.Symbols, c.entry(source, ident, symbolDetail{
+					Kind:      "local",
+					Name:      ident.Name,
+					Type:      c.typeText(c.info.Defs[ident]),
+					Signature: "",
+					Doc:       "",
+					Scope:     "function",
+					Flags:     []string{"local"},
+					Receiver:  nil,
+				}))
+			}
+		}
+	}
+	if signature.TypeParams != nil {
+		for _, field := range signature.TypeParams.List {
+			for _, ident := range field.Names {
+				answer.Symbols = append(answer.Symbols, c.entry(source, ident, symbolDetail{
+					Kind:      "type",
+					Name:      ident.Name,
+					Type:      c.typeText(c.info.Defs[ident]),
+					Signature: "",
+					Doc:       docText(field.Doc),
+					Scope:     "function",
+					Flags:     []string{},
+					Receiver:  nil,
+				}))
+			}
+		}
+	}
+}
+
+// addLocals adds the names a function body declares.
+//
+// A local is not a variable of the package: it lives in the block that
+// declares it, and a rule that asks what a name is has to be able to tell the
+// two apart.
+func (c *compiler) addLocals(answer *symbolAnswer, source sourceFile, body *ast.BlockStmt) {
+	if body == nil {
+		return
+	}
+	ast.Inspect(body, func(node ast.Node) bool {
+		switch typed := node.(type) {
+		case *ast.AssignStmt:
+			if typed.Tok != token.DEFINE {
+				return true
+			}
+			for _, left := range typed.Lhs {
+				if ident, ok := left.(*ast.Ident); ok {
+					c.addLocal(answer, source, ident, "local", []string{"local"})
+				}
+			}
+		case *ast.DeclStmt:
+			decl, ok := typed.Decl.(*ast.GenDecl)
+			if !ok {
+				return true
+			}
+			kind := "local"
+			flags := []string{"local"}
+			if decl.Tok == token.CONST {
+				kind = "constant"
+				flags = []string{"constant"}
+			}
+			for _, spec := range decl.Specs {
+				value, ok := spec.(*ast.ValueSpec)
+				if !ok {
+					continue
+				}
+				for _, ident := range value.Names {
+					c.addLocal(answer, source, ident, kind, flags)
+				}
+			}
+		case *ast.RangeStmt:
+			for _, left := range []ast.Expr{typed.Key, typed.Value} {
+				if ident, ok := left.(*ast.Ident); ok {
+					c.addLocal(answer, source, ident, "local", []string{"local"})
+				}
+			}
+		case *ast.FuncLit:
+			// A literal declares its own parameters, in its own scope.
+			c.addSignature(answer, source, typed.Type)
+		}
+		return true
+	})
+}
+
+// addLocal adds a name a block declares.
+func (c *compiler) addLocal(answer *symbolAnswer, source sourceFile, ident *ast.Ident, kind string, flags []string) {
+	answer.Symbols = append(answer.Symbols, c.entry(source, ident, symbolDetail{
+		Kind:      kind,
+		Name:      ident.Name,
+		Type:      c.typeText(c.info.Defs[ident]),
+		Signature: "",
+		Doc:       "",
+		Scope:     "block",
+		Flags:     flags,
+		Receiver:  nil,
+	}))
+}
+
+// entry builds the entry for a declaration: where its name sits and what the
+// compiler says it is.
+func (c *compiler) entry(source sourceFile, ident *ast.Ident, detail symbolDetail) symbolEntry {
+	return c.entrySpan(source, ident.Pos(), ident.End(), detail)
+}
+
+// entrySpan builds the entry for a declaration the syntax gives a range of
+// its own: an import's path is a literal, not a name.
+func (c *compiler) entrySpan(source sourceFile, start, end token.Pos, detail symbolDetail) symbolEntry {
+	from := c.fset.Position(start)
+	to := c.fset.Position(end)
+	path := from.Filename
+	if source.path != "" {
+		path = source.path
+	}
+	return symbolEntry{
+		Path: path,
+		Range: rangeBox{
+			Start: positionBox{Line: from.Line - 1, Character: from.Column - 1},
+			End:   positionBox{Line: to.Line - 1, Character: to.Column - 1},
+		},
+		Symbol: detail,
+	}
+}
+
+// receiverBox is the receiver a method carries.
+func (c *compiler) receiverBox(receiver *types.Var) *receiverBox {
+	if receiver == nil {
+		return nil
+	}
+	typeText := c.typeName(receiver.Type())
+	pointer := false
+	if starred, ok := receiver.Type().(*types.Pointer); ok {
+		pointer = true
+		typeText = c.typeName(starred.Elem())
+	}
+	return &receiverBox{Type: typeText, Name: receiver.Name(), Pointer: pointer}
+}
+
+// typeName is a type's name as the package spells it, without the package
+// qualifier: a reader knows the package already.
+func (c *compiler) typeName(typ types.Type) string {
+	if c.pkg == nil {
+		return types.TypeString(typ, nil)
+	}
+	return types.TypeString(typ, types.RelativeTo(c.pkg))
+}
+
+// typeText is the type of an object, as the compiler spells it.
+//
+// A type the compiler could not resolve is left empty: the contract allows an
+// empty type, and one import that does not resolve must not cost the whole
+// answer.
+func (c *compiler) typeText(object types.Object) string {
+	if object == nil {
+		return ""
+	}
+	typ := object.Type()
+	if !resolvedType(typ) {
+		return ""
+	}
+	return c.typeName(typ)
+}
+
+// resolvedType reports whether the compiler resolved a type.
+//
+// A type it could not resolve is the invalid type, wherever it sits: in a
+// named type's underlying, in a pointer's element, in a signature's
+// parameters. An empty type says that honestly; a spelling of "invalid type"
+// would not.
+func resolvedType(typ types.Type) bool {
+	switch typed := typ.(type) {
+	case nil:
+		return false
+	case *types.Basic:
+		return typed.Kind() != types.Invalid
+	case *types.Named:
+		return resolvedType(typed.Underlying())
+	case *types.Pointer:
+		return resolvedType(typed.Elem())
+	case *types.Slice:
+		return resolvedType(typed.Elem())
+	case *types.Array:
+		return resolvedType(typed.Elem())
+	case *types.Map:
+		return resolvedType(typed.Key()) && resolvedType(typed.Elem())
+	case *types.Chan:
+		return resolvedType(typed.Elem())
+	case *types.Signature:
+		for index := 0; index < typed.Params().Len(); index++ {
+			if !resolvedType(typed.Params().At(index).Type()) {
+				return false
+			}
+		}
+		for index := 0; index < typed.Results().Len(); index++ {
+			if !resolvedType(typed.Results().At(index).Type()) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// commentEntry builds the entry for a comment group.
+func (c *compiler) commentEntry(source sourceFile, group *ast.CommentGroup) commentEntry {
+	start := c.fset.Position(group.Pos())
+	end := c.fset.Position(group.End())
+	text := commentText(group)
+	return commentEntry{
+		Path: source.path,
+		Range: rangeBox{
+			Start: positionBox{Line: start.Line - 1, Character: start.Column - 1},
+			End:   positionBox{Line: end.Line - 1, Character: end.Column - 1},
+		},
+		Text: text,
+		Code: carriesCode(text),
+	}
+}
+
+// embeddedIdent is the identifier an embedded field names: the type it
+// embeds.
+func embeddedIdent(typ ast.Expr) *ast.Ident {
+	switch typed := typ.(type) {
+	case *ast.Ident:
+		return typed
+	case *ast.SelectorExpr:
+		return typed.Sel
+	}
+	return nil
+}
+
+// visibilityFlags are the flags a name's visibility carries.
+//
+// Go spells visibility with the case of the first rune: a name that starts
+// with an upper-case letter is exposed outside the package, and a name that
+// starts with a lower-case one is not.
+func visibilityFlags(name string) []string {
+	first, size := utf8.DecodeRuneInString(name)
+	if size == 0 {
+		return []string{}
+	}
+	if unicode.IsUpper(first) {
+		return []string{"exported"}
+	}
+	return []string{"private"}
+}
+
+// docText is the text of a doc comment, stripped of its markers.
+func docText(group *ast.CommentGroup) string {
+	return commentText(group)
+}
+
+// commentText is a comment group's text: every comment's own text without its
+// markers, one comment per line.
+func commentText(group *ast.CommentGroup) string {
+	if group == nil {
+		return ""
+	}
+	lines := make([]string, 0, len(group.List))
+	for _, comment := range group.List {
+		lines = append(lines, stripMarkers(comment.Text))
+	}
+	return strings.TrimSpace(strings.Join(lines, "\n"))
+}
+
+// stripMarkers removes a comment's markers from its text.
+func stripMarkers(text string) string {
+	switch {
+	case strings.HasPrefix(text, "//"):
+		return strings.TrimPrefix(text, "//")
+	case strings.HasPrefix(text, "/*"):
+		return strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(text, "/*")), "*/")
+	}
+	return text
+}
+
+// carriesCode reports whether a comment's text is a program of Go.
+//
+// The text is put in the two places a Go program can hold it: the body of a
+// function, and the body of a file. The comment carries code when one of the
+// two parses AND the parsed body holds a statement that is not a bare name,
+// not a bare literal and not a marker: a word alone is a word, not a
+// program, a marker is a name a tree leaves behind and not a program, and a
+// comment that mixes prose and code is prose.
+func carriesCode(text string) bool {
+	if strings.TrimSpace(text) == "" {
+		return false
+	}
+	fset := token.NewFileSet()
+	if file, err := parser.ParseFile(fset, "", "package p\n"+text+"\n", parser.ParseComments); err == nil {
+		if len(file.Decls) > 0 {
+			return true
+		}
+	}
+	file, err := parser.ParseFile(fset, "", "package p\nfunc _() {\n"+text+"\n}\n", parser.ParseComments)
+	if err != nil {
+		return false
+	}
+	for _, decl := range file.Decls {
+		function, ok := decl.(*ast.FuncDecl)
+		if !ok || function.Body == nil {
+			continue
+		}
+		for _, stmt := range function.Body.List {
+			if stmtHoldsCode(stmt) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// stmtHoldsCode reports whether a statement is more than a bare name or a
+// bare literal.
+//
+// A label over a bare name is a MARKER, not code: Go's grammar reads
+// "TODO: fix" as a labeled statement whose body names something and does
+// nothing with it, so a comment that carries only a marker is prose. A label
+// over anything else, a call or an assignment, still holds code.
+func stmtHoldsCode(stmt ast.Stmt) bool {
+	switch statement := stmt.(type) {
+	case *ast.ExprStmt:
+		switch statement.X.(type) {
+		case *ast.Ident, *ast.BasicLit:
+			return false
+		}
+		return true
+	case *ast.LabeledStmt:
+		return labeledHoldsCode(statement)
+	}
+	return true
+}
+
+// labeledHoldsCode reports whether a labeled statement does more than label a
+// name over a bare name.
+//
+// The label binds nothing and the body names something without using it, so
+// the statement as a whole is a marker: "TODO: fix" and "type: ignore" are
+// markers in a Go tree. A body that calls or assigns does something, and that
+// is code.
+func labeledHoldsCode(statement *ast.LabeledStmt) bool {
+	expression, ok := statement.Stmt.(*ast.ExprStmt)
+	if !ok {
+		return true
+	}
+	_, bare := expression.X.(*ast.Ident)
+	return !bare
 }

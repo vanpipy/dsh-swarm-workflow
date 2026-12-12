@@ -115,6 +115,56 @@ decision is `.swarm/decisions/2026-12-11-the-provider-is-a-per-language-registry
 
 **Amended 2026-12-11 (round r22, the user's instruction: add a Go front end to the plugin's LSP provider — the seam must answer `.go` questions from the Go compiler's own semantics, behind the same single registration, with the compiler's absence as a named refusal): Go joins the registry through the Go toolchain's own type checker — a third front end behind the same one registration, not a second seam and not a language server.** The r21 round was not incomplete: it closed its own scope, and what the instruction opened was a third language to measure before it was answered. This machine carries **Go 1.27.5** (`go version go1.27.5 windows/amd64`) at `C:\Program Files\Go\bin\go.exe`, with `GOROOT` at `C:\Program Files\Go` and `GOPATH` at `C:\Users\leroy\go`; there is **no Go toolchain in the DSH runtime**, and the DSH process's own `PATH` does not name the toolchain — but the machine's does: the registry's `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment` ends `;C:\Program Files\Go\bin`, and the user's own `PATH` ends `%USERPROFILE%\go\bin`. That gap decides a shape: the toolchain's lookup ends with **the machine's own `PATH`, read from the registry**, because a process that was started before the toolchain was installed keeps the old one, and the process's `PATH` is a promise the machine may have broken. The **module cache is empty** — `C:\Users\leroy\go\pkg\mod` holds no `golang.org` and there is no `cache\download` at all — so `golang.org/x/tools/go/packages` is neither present nor fetchable offline, and the front end is therefore **standard library only**: `go/ast`, `go/parser`, `go/token`, `go/types`, `go/importer`, and the `go list -e -json -export -deps .` stream for the import graph. The repository is **not inside a Go module** (`go env GOMOD` answers `NUL`), so the front end is one file with no `go.mod` of its own, run in the toolchain's **file-list mode** (`go run go-semantics.go …`), which needs the toolchain and writes nothing into the workspace. The seam routes a query by the file's final extension and forwards the language id it mapped, so ONE provider now claims `.py` → `python`, `.java` → `java` and `.go` → `go` and dispatches on that id — the id is still `swarm-compiler`, and it is still one registration. Each front end asks **its own compiler** and none asks a language server; a text search may narrow the candidate files but never decides an answer, and Go's answer is the compiler's own binding: a field and a local that share a name are two objects, and the front end keeps them apart. A missing toolchain is **named, never guessed around**: the call fails with `LSP_COMPILER_UNAVAILABLE` naming `DSH_GO_HOME` and every candidate it tried, because an empty answer reads as "there is nothing here", which is a claim the compiler never made. **Nothing below changes because of this**: the style measurement's front end is still a grammar and its detectors are untouched, the seam is still the host's and the plugin still consumes it, the Python and Java front ends and their paths' answers are unchanged, and a host without the seam still loses nothing. The round is `global-design r22` in `.swarm/ledger.md`; the requirement set is `.swarm/requirements/lsp-go-provider.md`; the report is `.swarm/reports/lsp-go-provider.md`.
 
+**Amended 2026-12-12 (round r23, the user's instruction m19383: *"As we have the semantics provider, we can make the code
+style tool go further base on provider, any way?"*, and the choice m19434: *"Run r23 in full"*): the style measurement asks
+the compiler — one new operation, one contract, three implementations, and the oracle named in the report.** The
+measurement that landed in G13 decides a corpus clause by looking at a LINE's shape. That is the right oracle for the
+clauses about a line and the wrong one for the clauses about a DECLARATION: *"PascalCase for types"*, *"UPPER_SNAKE_CASE
+for constants"*, *"a doc comment starts with the name it documents"*, *"the receiver name is the same on every method of a
+type"* and *"delete commented-out code"* are statements about what a declaration IS, and a line's shape cannot say what a
+declaration is — `max_port = 80` and `parsePort = DEFAULT_PORT` are the same shape and different facts. The compiler
+already knows. So the provider gains ONE operation, `documentSymbols`, and the style tool asks it: the answer is one JSON
+object carrying every symbol of the file with its kind, its type, its signature, the doc THE COMPILER ATTRIBUTES to it,
+its scope, its flags and its receiver, and the comments the file carries with a judgement of whether each one is CODE.
+**One contract, three implementations** — the Python front end (the AST and `symtable`), the Java front end (javac's own
+tree and `Elements.getDocComment`) and the Go front end (`go/ast`, `go/doc`, `go/types`) each answer the SAME shape
+themselves, and the provider passes an answer through unchanged after checking it; the tool never reaches a front end by
+path. The client is IN-PROCESS and belongs to the provider module (`askCompiler`, `assertSymbolsAnswer`), so the tool
+imports the provider rather than forking it, and the HOST's seam keeps its four operations untouched — this round adds
+no fifth host tool. **Two passes, one finding per violation:** the text pass keeps what it decides (and stays the whole
+measurement for TypeScript and Rust, which the seam does not serve), the compiler pass decides what the compiler decides,
+and a violation both passes see is reported ONCE under the merge key `(ruleId, line)`.
+The merge is per (file, clause): where the compiler decided a clause, its verdict is
+the verdict and the text pass's finding for that clause in that file is dropped
+there; where it did not, the text pass's findings stand. And the corpus's clauses
+are read by what the compiler calls a declaration — a constant is judged as a
+constant, a constructor is not judged by the naming clauses, the more specific
+clause wins, the receiver clause points at ONE method and names the type, and the
+doc clause fires only where a doc exists.. **The oracle is named, not implied:**
+every finding carries `oracle` (`text` or `compiler`) and a `message` (the reason the compiler gives — which is how
+`go#15#5` can name the TYPE it is about), and the report carries one `oracles` entry per language the measurement
+covered. **A refusal is a fact about the measurement, not a crash:** the provider's named refusal becomes an entry in that language's `oracles` entry
+(`oracle` "mixed" or "text") with its reason — the file the compiler refused and the
+refusal itself — and the report still says what it did not measure and why; a file
+the compiler refused was measured by the text pass, so it stays in `measured`. To make that half demonstrable, the
+provider reads `DSH_COMPILER_PATH` when the environment carries it — present, even empty — and searches THAT PATH-like
+list instead of the registry's, because the machine's own PATH cannot be taken away by an empty environment and a
+measurement that cannot be shown to fail on a missing toolchain is not a measurement. **The comment-carries-code rule is
+ONE rule in three languages:** the text without its markers, parsed in the language's program positions, and code only
+when the parsed body holds a statement that is neither a bare name nor a bare
+literal nor a bare marker (in Python a name annotated without a value — `TODO: fix` and`type: ignore`; in Go a label over a bare name — `TODO: fix` — are prose) — so `x = 1` and `return null` are
+code, `hello` and `TODO` are prose, and a text that mixes prose and code does not parse and is prose. **The Go package is
+the file's package:** a Go file's declarations come from the `.go` files in its own directory, because `go#15#5` is about a
+TYPE and a type's methods may live in different files of one package — and the package's files are found by reading the
+directory, not by asking the module to list them, because this repository is not inside a Go module (`go env GOMOD`
+answers `NUL`) and a load that depends on the module would fail here for a reason that has nothing to do with the
+operation. **What this does not change:** the corpus (no bullet is added, none reworded), the anchoring check (a bullet
+that moved still stops the measurement), the delegated authorities (gofmt, clippy, prettier, doclint — *"the tool's
+verdict is CI's"* is still open), TypeScript and Rust, and the host's own seam. The requirement set is
+`.swarm/requirements/style-semantic-provider.md`; the decision is
+`.swarm/decisions/2026-12-12-the-style-measurement-reads-the-compiler.md`; the report is
+`.swarm/reports/style-semantic-provider.md`; the round is `global-design r23` in `.swarm/ledger.md`.
+
 ---
 
 ## 0. Why this document exists

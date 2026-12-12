@@ -14,6 +14,10 @@
  *      and so does a corpus that cannot be read;
  *   4. the tool writes nothing: the tree it measured is byte for byte the
  *      tree it was given.
+ *   5. the clauses the corpus names are decided by the compiler, and the
+ *      report says which oracle decided what: a violation both passes see is
+ *      reported once, a compiler finding says why, and a toolchain that is
+ *      missing is named.
  *
  * The fixtures are throwaway trees under the system temp directory, written
  * by this suite and removed afterwards.  The corpus is the repository's own:
@@ -23,6 +27,7 @@
  * The shipped modules this suite covers:
  *   tools/code-style/rules.mjs
  *   tools/code-style/detectors.mjs
+ *   tools/code-style/semantic.mjs
  *   tools/code-style/check.mjs
  *
  * Run it with the host's own binary as Node:
@@ -338,6 +343,426 @@ pub fn ParseValue() -> i32 {
 }
 `,
   },
+
+  // The semantic fixtures: every one of them is a thing the TEXT pass cannot
+  // see, so the only oracle that can decide them is the compiler.  The
+  // `oracle` field names the oracle the report must attribute them to.
+
+  {
+    id: 'java#15#1',
+    dir: 'java-interface-method',
+    file: 'Probe.java',
+    lines: [13],
+    oracle: 'compiler',
+    source: `package probe;
+
+/**
+ * The probe.
+ */
+public interface Probe {
+    /**
+     * Parse the port.
+     *
+     * @param text the text to parse
+     * @return the parsed port
+     */
+    int ParsePort(String text);
+}
+`,
+  },
+  {
+    id: 'java#15#1',
+    dir: 'java-interface-field',
+    file: 'Probe.java',
+    lines: [8],
+    oracle: 'compiler',
+    source: `package probe;
+
+/**
+ * The probe.
+ */
+public interface Probe {
+    /** The maximum port. */
+    int maxPort = 80;
+}
+`,
+  },
+  {
+    id: 'java#15#1',
+    dir: 'java-two-line-signature',
+    file: 'Probe.java',
+    lines: [13],
+    oracle: 'compiler',
+    source: `package probe;
+
+/**
+ * The probe.
+ */
+public class Probe {
+    /**
+     * Parse the port.
+     *
+     * @param text the text to parse
+     * @return the parsed port
+     */
+    public int ParsePort(
+            String text) {
+        return 0;
+    }
+}
+`,
+  },
+  {
+    id: 'java#15#3',
+    dir: 'java-doc-other',
+    file: 'Probe.java',
+    lines: [13],
+    oracle: 'compiler',
+    source: `package probe;
+
+/**
+ * The probe.
+ */
+public class Probe {
+    /**
+     * Parse the port.
+     */
+    public void other() {
+    }
+
+    public void parse() {
+    }
+}
+`,
+  },
+  {
+    id: 'go#15#1',
+    dir: 'go-parameter',
+    file: 'probe.go',
+    lines: [4],
+    oracle: 'compiler',
+    source: `package probe
+
+// Parse parses the value.
+func Parse(parse_value string) int {
+\treturn 0
+}
+`,
+  },
+  {
+    id: 'go#15#1',
+    dir: 'go-local',
+    file: 'probe.go',
+    lines: [5],
+    oracle: 'compiler',
+    source: `package probe
+
+// Parse parses the value.
+func Parse() int {
+\tlocal_value := 0
+\treturn local_value
+}
+`,
+  },
+  {
+    id: 'go#15#5',
+    dir: 'go-receiver-files',
+    file: 'write.go',
+    lines: [4],
+    oracle: 'compiler',
+    extra: {
+      'server.go': `package probe
+
+// Server is the server.
+type Server struct {
+}
+
+// Read reads the value.
+func (d *Server) Read() int {
+\treturn 0
+}
+`,
+    },
+    source: `package probe
+
+// Write writes the value.
+func (dog *Server) Write(value int) {
+}
+`,
+  },
+  {
+    id: 'go#15#5',
+    dir: 'go-receiver-one-file',
+    file: 'receiver.go',
+    lines: [13],
+    oracle: 'compiler',
+    source: `package probe
+
+// Server is the server.
+type Server struct {
+}
+
+// Read reads the value.
+func (d *Server) Read() int {
+\treturn 0
+}
+
+// Write writes the value.
+func (dog *Server) Write() int {
+\treturn 0
+}
+`,
+  },
+  {
+    id: 'python#15#1',
+    dir: 'python-constant',
+    file: 'probe.py',
+    lines: [3],
+    oracle: 'compiler',
+    source: `"""A module."""
+
+max_port = 80
+`,
+  },
+  {
+    id: 'python#15#1',
+    dir: 'python-variable',
+    file: 'probe.py',
+    lines: [3],
+    oracle: 'compiler',
+    source: `"""A module."""
+
+parsePort = DEFAULT_PORT
+`,
+  },
+  {
+    // The corpus routes the docstring's truth to `shared#3#67` and leaves
+    // `python#15#4` open (its reason names the rule that decides the clause),
+    // so this violation is measured under `shared#3#67`.
+    id: 'shared#3#67',
+    dir: 'python-docstring',
+    file: 'probe.py',
+    lines: [4],
+    oracle: 'compiler',
+    source: `"""A module."""
+
+
+def parse_port(text):
+    """Parse the port.
+
+    :param value: the value to parse
+    :return: the parsed port
+    """
+    return 1
+`,
+  },
+  {
+    id: 'shared#3#66',
+    dir: 'comment-java',
+    file: 'Probe.java',
+    lines: [11],
+    oracle: 'compiler',
+    source: `package probe;
+
+/**
+ * The probe.
+ */
+public class Probe {
+    /**
+     * Parse the port.
+     */
+    public void parse() {
+        // int x = 1;
+
+        // TODO: fix
+    }
+}
+`,
+  },
+  {
+    id: 'shared#3#66',
+    dir: 'comment-go',
+    file: 'probe.go',
+    lines: [5],
+    oracle: 'compiler',
+    source: `package probe
+
+// Parse parses the value.
+func Parse() int {
+\t// x := 1
+
+\t// TODO: fix
+\treturn 0
+}
+`,
+  },
+  {
+    id: 'shared#3#66',
+    dir: 'comment-python',
+    file: 'probe.py',
+    lines: [6],
+    oracle: 'compiler',
+    source: `"""A module."""
+
+
+def parse_port(text):
+    """Parse the port."""
+    # x = 1
+
+    # TODO: fix
+    return 1
+`,
+  },
+]
+
+/**
+ * The fixtures that must measure clean, each of them a thing the TEXT pass
+ * cannot decide: a javadoc an annotation separates from its method, a
+ * docstring that names the parameters the signature has, a comment that is
+ * prose.  A clean verdict here is the compiler's, not the text pass's
+ * silence.
+ */
+const CLEAN_FIXTURES = [
+  {
+    name: "a javadoc an annotation separates from its method is still that method's javadoc",
+    id: 'java#15#3',
+    dir: 'java-doc-override',
+    file: 'Probe.java',
+    source: `package probe;
+
+/**
+ * The probe.
+ */
+public class Probe {
+    /**
+     * Parse the port.
+     */
+    @Override
+    public String toString() {
+        return "";
+    }
+}
+`,
+  },
+  {
+    name: 'a docstring that names the parameters the signature has is clean',
+    id: 'python#15#4',
+    dir: 'python-docstring-clean',
+    file: 'probe.py',
+    source: `"""A module."""
+
+
+def parse_port(text):
+    """Parse the port.
+
+    :param text: the text to parse
+    :return: the parsed port
+    """
+    return 1
+`,
+  },
+  {
+    name: 'a java comment that is prose is clean',
+    id: 'shared#3#66',
+    dir: 'comment-prose-java',
+    file: 'Probe.java',
+    source: `package probe;
+
+/**
+ * The probe.
+ */
+public class Probe {
+    /**
+     * Parse the port.
+     */
+    public void parse() {
+        // TODO: fix
+    }
+}
+`,
+  },
+  {
+    name: 'a go comment that is prose is clean',
+    id: 'shared#3#66',
+    dir: 'comment-prose-go',
+    file: 'probe.go',
+    source: `package probe
+
+// Parse parses the value.
+func Parse() int {
+\t// TODO: fix
+
+\treturn 0
+}
+`,
+  },
+  {
+    name: 'a python comment that is prose is clean',
+    id: 'shared#3#66',
+    dir: 'comment-prose-python',
+    file: 'probe.py',
+    source: `"""A module."""
+
+
+def parse_port(text):
+    """Parse the port."""
+    # TODO: fix
+
+    return 1
+`,
+  },
+  {
+    name: 'a python comment that is a type marker is clean',
+    id: 'shared#3#66',
+    dir: 'comment-prose-python-marker',
+    file: 'probe.py',
+    source: `"""A module."""
+
+
+def parse_port(text):
+    """Parse the port."""
+    # type: ignore
+
+    return 1
+`,
+  },
+  {
+    name: 'a java comment that is a type marker is clean',
+    id: 'shared#3#66',
+    dir: 'comment-prose-java-marker',
+    file: 'Probe.java',
+    source: `package probe;
+
+/**
+ * The probe.
+ */
+public class Probe {
+    /**
+     * Parse the port.
+     */
+    public void parse() {
+        // type: ignore
+
+        return;
+    }
+}
+`,
+  },
+  {
+    name: 'a go comment that is a type marker is clean',
+    id: 'shared#3#66',
+    dir: 'comment-prose-go-marker',
+    file: 'probe.go',
+    source: `package probe
+
+// Parse parses the value.
+func Parse() int {
+\t// type: ignore
+
+\treturn 0
+}
+`,
+  },
 ]
 
 /** The clean tree: one file per language, each free of every decided rule. */
@@ -433,9 +858,17 @@ for (const [name, source] of Object.entries(CLEAN)) {
 }
 
 // 1 — every decided rule fires on a fixture built to break it
+//
+// The report of each fixture's run is kept, so a later check can read it
+// without running the tool again.
+const fixtureReports = new Map()
 for (const fixture of FIXTURES) {
   const dir = writeFixture(fixture.dir, fixture.file, fixture.source)
+  for (const [name, source] of Object.entries(fixture.extra ?? {})) {
+    writeFileSync(join(dir, name), source, 'utf8')
+  }
   const result = runJson([dir])
+  fixtureReports.set(fixture.dir, result.report)
   check(
     `the ${fixture.id} fixture is measured`,
     result.status === 1 && result.report !== null,
@@ -462,6 +895,41 @@ for (const fixture of FIXTURES) {
     ),
   )
   check(`the ${fixture.id} finding names the file and a column`, located, 'no location')
+
+  // The report has to say which oracle decided each finding, and why.
+  const locations = result.report.findings.flatMap((finding) => finding.locations)
+  check(
+    `every ${fixture.id} finding names the oracle that decided it`,
+    locations.every((location) => location.oracle === 'text' || location.oracle === 'compiler'),
+    JSON.stringify(locations.map((location) => location.oracle)),
+  )
+  check(
+    `every ${fixture.id} compiler finding carries a message`,
+    locations
+      .filter((location) => location.oracle === 'compiler')
+      .every((location) => typeof location.message === 'string' && location.message.length > 0),
+    JSON.stringify(
+      locations
+        .filter((location) => location.oracle === 'compiler')
+        .map((location) => location.message),
+    ),
+  )
+  const measuredLanguages = [...new Set(result.report.measured.map((file) => file.language))]
+  const oracles = result.report.oracles ?? []
+  check(
+    `the ${fixture.id} report names an oracle for every language it measured`,
+    measuredLanguages.every((language) =>
+      oracles.some((oracle) => oracle.language === language),
+    ),
+    `${JSON.stringify(oracles)} against ${JSON.stringify(measuredLanguages)}`,
+  )
+  if (fixture.oracle !== undefined) {
+    check(
+      `the ${fixture.id} fixture is decided by the ${fixture.oracle} pass`,
+      locations.length > 0 && locations.every((location) => location.oracle === fixture.oracle),
+      JSON.stringify(locations.map((location) => location.oracle)),
+    )
+  }
 }
 
 // 2 — the clean tree measures clean
@@ -581,6 +1049,165 @@ check(
   drifted.stderr,
 )
 check('a rule that moved prints no report', drifted.stdout.trim() === '', drifted.stdout)
+
+// 9 — the semantic clauses: the compiler decides, and the report says so
+//
+// R-STYLE-2 … R-STYLE-8: the clauses the corpus names are decided by the
+// compiler's own model of the code, a violation both passes see is reported
+// once, and the report names the oracle that decided each finding.
+
+// 9.1 — a violation both passes see is reported once (R-STYLE-2)
+//
+// The go-underscore fixture breaks go#15#1 in a way the text pass sees (the
+// name in the func line) and the compiler sees (the name it bound).  One
+// violation, one finding — not one finding per pass.
+const underscoreFinding = fixtureReports
+  .get('go-underscore')
+  ?.findings.find((finding) => finding.ruleId === 'go#15#1')
+check(
+  'a violation both passes see is reported once',
+  underscoreFinding?.locations.length === 1,
+  JSON.stringify(underscoreFinding?.locations),
+)
+check(
+  'the violation both passes see is decided by the compiler',
+  underscoreFinding?.locations[0]?.oracle === 'compiler',
+  JSON.stringify(underscoreFinding?.locations),
+)
+
+// 9.2 — the report names the oracle per language (R-STYLE-2)
+const goOracles = fixtureReports.get('go-underscore')?.oracles ?? []
+check(
+  'the report names the oracle per language',
+  goOracles.length === 1 && goOracles[0].language === 'go' && goOracles[0].oracle === 'compiler',
+  JSON.stringify(goOracles),
+)
+
+// 9.3 — the receiver clause names the type (R-STYLE-5)
+//
+// The same type, measured across two files and across one: the finding has to
+// name the type whose methods disagree, and it has to point at the one method
+// that differs from the others.
+const receiverFinding = fixtureReports
+  .get('go-receiver-files')
+  ?.findings.find((finding) => finding.ruleId === 'go#15#5')
+check(
+  'the receiver finding names the type whose methods disagree across files',
+  receiverFinding?.locations[0]?.message.includes('Server'),
+  JSON.stringify(receiverFinding?.locations),
+)
+check(
+  'the receiver finding across files points at the method that differs',
+  receiverFinding?.locations[0]?.path.endsWith('write.go') &&
+    receiverFinding?.locations[0]?.line === 4,
+  JSON.stringify(receiverFinding?.locations),
+)
+const oneFileReceiver = fixtureReports
+  .get('go-receiver-one-file')
+  ?.findings.find((finding) => finding.ruleId === 'go#15#5')
+check(
+  'the receiver finding names the type when its methods share a file',
+  oneFileReceiver?.locations[0]?.message.includes('Server'),
+  JSON.stringify(oneFileReceiver?.locations),
+)
+check(
+  'the receiver finding in one file points at the method that differs',
+  oneFileReceiver?.locations[0]?.line === 13,
+  JSON.stringify(oneFileReceiver?.locations),
+)
+
+// 9.4 — the clean semantic fixtures: the compiler looked and found nothing
+for (const fixture of CLEAN_FIXTURES) {
+  const dir = writeFixture(fixture.dir, fixture.file, fixture.source)
+  const result = runJson([dir])
+  check(
+    `${fixture.name} measures clean`,
+    result.status === 0 && result.report !== null,
+    `exit ${result.status}: ${result.stderr}`,
+  )
+  check(
+    `${fixture.name} reports no findings`,
+    result.report?.findings.length === 0,
+    JSON.stringify(result.report?.findings),
+  )
+  check(
+    `${fixture.name} is decided by the compiler`,
+    (result.report?.oracles ?? []).length > 0 &&
+      result.report.oracles.every((oracle) => oracle.oracle === 'compiler'),
+    JSON.stringify(result.report?.oracles),
+  )
+}
+
+// 9.5 — the Go toolchain absent: the report says why, and the text pass runs
+// (R-STYLE-8)
+//
+// The provider reads DSH_COMPILER_PATH: when the variable is present, even
+// empty, it searches that list instead of the machine's own PATH.  With both
+// empty the provider finds no Go toolchain and raises its named refusal.
+const refused = runJson([join(workspace, 'go-underscore')], { PATH: '', DSH_COMPILER_PATH: '' })
+const refusedGo = (refused.report?.oracles ?? []).find((oracle) => oracle.language === 'go')
+check(
+  'with the Go toolchain absent the report says why the Go clauses were not decided',
+  refusedGo?.oracle === 'text' &&
+    typeof refusedGo?.reason === 'string' &&
+    /toolchain/i.test(refusedGo.reason),
+  JSON.stringify(refusedGo),
+)
+check(
+  'with the Go toolchain absent the file is still measured',
+  (refused.report?.measured ?? []).some((file) => file.path.endsWith('underscore.go')),
+  JSON.stringify(refused.report?.measured),
+)
+const refusedFinding = refused.report?.findings.find((finding) => finding.ruleId === 'go#15#1')
+check(
+  'with the Go toolchain absent the text measurement still runs',
+  refusedFinding?.locations.length === 1 && refusedFinding.locations[0].oracle === 'text',
+  JSON.stringify(refusedFinding?.locations),
+)
+check(
+  'with the Go toolchain absent the file is not listed as unmeasured',
+  (refused.report?.notMeasured.files ?? []).every((file) => !file.path.endsWith('underscore.go')),
+  JSON.stringify(refused.report?.notMeasured.files),
+)
+
+// 9.6 — the clean tree names the oracle for every language it measured
+const cleanOracles = cleanRun.report?.oracles ?? []
+check(
+  'the clean tree names an oracle for every language it measured',
+  cleanOracles.length === 5,
+  JSON.stringify(cleanOracles),
+)
+for (const [language, oracle] of [
+  ['python', 'compiler'],
+  ['typescript', 'text'],
+  ['java', 'compiler'],
+  ['go', 'compiler'],
+  ['rust', 'text'],
+]) {
+  const entry = cleanOracles.find((candidate) => candidate.language === language)
+  check(
+    `the clean tree measures ${language} with the ${oracle} pass`,
+    entry?.oracle === oracle,
+    JSON.stringify(entry),
+  )
+}
+
+// 9.7 — the report says why a language was not measured semantically (R-STYLE-8)
+//
+// TypeScript and Rust keep the text measurement because the seam does not
+// serve them.  The report says so, by name, per language — an entry without a
+// reason would leave the reader to guess why the compiler was not asked.
+for (const language of ['typescript', 'rust']) {
+  const entry = cleanOracles.find((candidate) => candidate.language === language)
+  check(
+    `the clean tree says why ${language} was not measured semantically`,
+    typeof entry?.reason === 'string' &&
+      entry.reason.length > 0 &&
+      /seam/i.test(entry.reason) &&
+      entry.reason.toLowerCase().includes(language),
+    JSON.stringify(entry),
+  )
+}
 
 rmSync(workspace, { recursive: true, force: true })
 rmSync(corpusRoot, { recursive: true, force: true })

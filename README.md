@@ -553,8 +553,8 @@ package.json                   the manifest: the name, the version, and the `fil
 README.md                     this file: what the bundle does, how it is installed, and how it is checked
 test/                         the suite that travels with the bundle
 tools/task-graph/             the task-graph derivation the `swarm_graph` tool runs: `derive.mjs` reads the artefacts, `ops.mjs` answers the five questions, `index.mjs` is the entry point, `cli.mjs` and `build.mjs` are the command line
-tools/code-style/               the style measurement: `check.mjs` takes an implementation and reports, `rules.mjs` holds the corpus's own rule texts and the anchoring check that refuses to measure a rule that has moved, `detectors.mjs` decides — counts and places, no score, no grade (`node tools/code-style/check.mjs <path>`)
-tools/lsp/                     the compiler-backed LSP provider: `index.mjs` finds an interpreter, a JDK or a Go toolchain and answers the seam's four operations for Python, for Java and for Go, `python-semantics/python-semantics.py` is the analyzer that reads the interpreter's own front end (`ast` and `symtable`), `java-semantics/JavaSemantics.java` is the analyzer that reads javac's own semantic model (`com.sun.source`), and `go-semantics/go-semantics.go` is the analyzer that reads the Go toolchain's own type checker (`go/types`)
+tools/code-style/               the style measurement: `check.mjs` takes an implementation and reports, `rules.mjs` holds the corpus's own rule texts and the anchoring check that refuses to measure a rule that has moved, `detectors.mjs` decides the clauses a line's shape can decide — counts and places, no score, no grade — and `semantic.mjs` asks the compiler for the clauses a declaration's kind decides, through the LSP provider's own in-process client (`node tools/code-style/check.mjs <path>`)
+tools/lsp/                     the compiler-backed LSP provider: `index.mjs` finds an interpreter, a JDK or a Go toolchain and answers the seam's four operations for Python, for Java and for Go — and the fifth question `documentSymbols`, which the style measurement asks in process, so the host's own seam keeps its four — `python-semantics/python-semantics.py` is the analyzer that reads the interpreter's own front end (`ast` and `symtable`), `java-semantics/JavaSemantics.java` is the analyzer that reads javac's own semantic model (`com.sun.source`), and `go-semantics/go-semantics.go` is the analyzer that reads the Go toolchain's own type checker (`go/types`)
 GRAPH-CAPABILITY.md           the task graph written down: every node and edge type, the rule behind each edge, the five questions, the id conventions, and what is a cache
 ```
 
@@ -608,7 +608,10 @@ that it decides each of the fifteen corpus rules it names and cites the rule id
 and the place, that it refuses to measure when a rule it implements has moved in
 the corpus, that a file the corpus has no rule set for is named as not measured
 rather than guessed at, that it writes nothing, and that it reports counts and
-no score (`style-check.test.mjs`). And the LSP provider is held still against the seam and
+no score (`style-check.test.mjs`) — and that the clauses a DECLARATION's kind
+decides are measured from the compiler's own answer: the oracle is named on
+every finding, a violation both passes see is reported once, and a compiler
+that cannot answer is named as not measured with its reason. And the LSP provider is held still against the seam and
 against the compilers: that the plugin registers exactly one provider, that the
 provider claims `.py`, `.java` and `.go` and the seam routes each query to it with the
 language id it mapped, that a host without the seam still activates and

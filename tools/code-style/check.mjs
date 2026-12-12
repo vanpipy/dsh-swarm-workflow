@@ -16,6 +16,14 @@
  *           or a rule that has moved
  *
  * The tool writes no file, anywhere: it reads a tree and prints a report.
+ *
+ * The measurement runs in two passes.  The text pass (`detectors.mjs`) decides
+ * the clauses a line's shape carries.  The semantic pass (`semantic.mjs`) asks
+ * the compiler, through the plugin's LSP provider, what a declaration is: the
+ * comment that belongs to it, the kind of thing it is, whether its docstring
+ * is true.  A compiler that refuses is a fact about the measurement and not a
+ * crash: the refusal travels on with the file it belongs to, and the report
+ * says which oracle decided what.
  */
 
 import { readFileSync, readdirSync, statSync } from 'node:fs'
@@ -24,6 +32,7 @@ import { fileURLToPath } from 'node:url'
 
 import { LANGUAGES, NOT_DECIDED, RULES, loadCorpus, verifyAnchors } from './rules.mjs'
 import { detect } from './detectors.mjs'
+import { measureSemantics } from './semantic.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const DEFAULT_ROOT = resolve(HERE, '..', '..')
@@ -213,7 +222,7 @@ function corpusDescription() {
   return { root: CORPUS_LABEL, languages, sections, label }
 }
 
-function buildReport(targets, measured, notMeasured, groups) {
+function buildReport(targets, measured, notMeasured, groups, oracles = []) {
   const totalLines = measured.reduce((sum, file) => sum + file.lines, 0)
   const findings = groups.reduce((sum, group) => sum + group.locations.length, 0)
   return {
@@ -232,7 +241,13 @@ function buildReport(targets, measured, notMeasured, groups) {
         line: location.line,
         column: location.column,
         message: location.message,
+        oracle: location.oracle ?? 'text',
       })),
+    })),
+    oracles: oracles.map((oracle) => ({
+      language: oracle.language,
+      oracle: oracle.oracle,
+      ...(oracle.reason === undefined ? {} : { reason: oracle.reason }),
     })),
     notMeasured: {
       files: notMeasured,
@@ -268,6 +283,12 @@ function reportText(report) {
     }
   }
   lines.push('')
+  lines.push('ORACLES')
+  for (const oracle of report.oracles ?? []) {
+    const reason = oracle.reason === undefined ? '' : `  (${oracle.reason})`
+    lines.push(`  ${oracle.language}  ${oracle.oracle}${reason}`)
+  }
+  lines.push('')
   lines.push('NOT MEASURED')
   for (const file of report.notMeasured.files) lines.push(`  ${file.path}  ${file.reason}`)
   for (const rule of report.notMeasured.rules) {
@@ -283,6 +304,65 @@ function reportDrift(drift) {
     stderr(`  found: ${entry.found === null || entry.found === undefined ? '(the corpus does not carry the rule)' : entry.found}`)
   }
   stderr('the rules moved; nothing was measured')
+}
+
+/**
+ * The compiler's findings and the text pass's, in one report.
+ *
+ * The text finding the compiler's answer supersedes is dropped — the compiler
+ * bound that declaration and said what it is — and the compiler's finding
+ * takes its place.  A violation both passes see is one finding, and it names
+ * the compiler as its oracle.
+ *
+ * @param {object[]} measured - the files the text pass measured.
+ * @param {object} semantic - what the semantic pass found.
+ * @returns {object[]} the files the compiler answered about that the
+ *   measurement did not ask about.
+ */
+function mergeSemantic(measured, semantic) {
+  const byPath = new Map(measured.map((file) => [file.absolutePath, file]))
+  for (const drop of semantic.suppressions) {
+    const file = byPath.get(drop.path)
+    if (file === undefined) continue
+    file.findings = file.findings.filter(
+      (finding) => !(finding.ruleId === drop.ruleId && finding.line === drop.line),
+    )
+  }
+  const extra = []
+  for (const finding of semantic.findings) {
+    const file = byPath.get(finding.path)
+    if (file === undefined) {
+      extra.push({ path: displayPath(finding.path), findings: [finding] })
+      continue
+    }
+    const existing = file.findings.find(
+      (entry) => entry.ruleId === finding.ruleId && entry.line === finding.line,
+    )
+    if (existing === undefined) {
+      file.findings.push(finding)
+      continue
+    }
+    existing.message = finding.message
+    existing.column = finding.column
+    existing.oracle = 'compiler'
+  }
+  return extra
+}
+
+/**
+ * The workspace the measured files live in.
+ * @param {string[]} paths - the paths the measurement was asked about.
+ * @returns {string} the directory.
+ */
+function workspaceRoot(paths) {
+  const first = paths[0]
+  if (first === undefined) return ''
+  const absolute = resolve(process.cwd(), first)
+  try {
+    return statSync(absolute).isDirectory() ? absolute : dirname(absolute)
+  } catch {
+    return dirname(absolute)
+  }
 }
 
 function measureFiles(files) {
@@ -305,9 +385,10 @@ function measureFiles(files) {
     }
     measured.push({
       path: display,
+      absolutePath: absolute,
       language,
       lines: countLines(text),
-      findings: detect(language, text, display),
+      findings: detect(language, text, display).map((finding) => ({ ...finding, oracle: 'text' })),
     })
   }
   return { measured, notMeasured, failed }
@@ -319,9 +400,9 @@ function measureFiles(files) {
  * @param {string[]} argv  the arguments, without the program name.
  * @param {{root?: string}} [options]  `root` is the directory that holds the
  *   corpus (`skills/`); it defaults to the plugin root the tool ships in.
- * @returns {number} the exit code.
+ * @returns {Promise<number>} the exit code.
  */
-export function main(argv = [], { root = undefined } = {}) {
+export async function main(argv = [], { root = undefined } = {}) {
   const options = parseArgs(argv)
   if (options.help) {
     usage()
@@ -360,8 +441,10 @@ export function main(argv = [], { root = undefined } = {}) {
     stderr(failed)
     return 2
   }
-  const groups = groupFindings(measured)
-  const report = buildReport(options.paths, measured, notMeasured, groups)
+  const semantic = await measureSemantics(measured, { workspaceRoot: workspaceRoot(options.paths) })
+  const extra = mergeSemantic(measured, semantic)
+  const groups = groupFindings([...measured, ...extra])
+  const report = buildReport(options.paths, measured, notMeasured, groups, semantic.oracles)
   stdout(options.json ? JSON.stringify(report, null, 2) : reportText(report))
   return report.counts.findings > 0 ? 1 : 0
 }
@@ -369,5 +452,5 @@ export function main(argv = [], { root = undefined } = {}) {
 const invokedDirectly =
   process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))
 if (invokedDirectly) {
-  process.exitCode = main(process.argv.slice(2))
+  process.exitCode = await main(process.argv.slice(2))
 }

@@ -52,7 +52,48 @@ KIND_EXCEPT = "except"
 
 #: The questions this analyzer answers.  A question that is not one of these is
 #: refused before a file is read.
-OPERATIONS = ("goToDefinition", "findReferences", "goToImplementation", "hover")
+OPERATIONS = ("goToDefinition", "findReferences", "goToImplementation", "hover", "documentSymbols")
+
+#: The kinds a symbol carries in the answer.  The contract fixes this set for
+#: the three front ends, so a symbol's kind is one of these or none of them.
+#: The kinds Python has no use for -- an interface method, an enum, a struct --
+#: are left out: a language reports the kinds it has.
+SYMBOL_FUNCTION = "function"
+SYMBOL_METHOD = "method"
+SYMBOL_CLASS = "class"
+SYMBOL_FIELD = "field"
+SYMBOL_CONSTANT = "constant"
+SYMBOL_VARIABLE = "variable"
+SYMBOL_LOCAL = "local"
+SYMBOL_PARAMETER = "parameter"
+SYMBOL_IMPORT = "import"
+SYMBOL_MODULE = "module"
+
+#: The flags a symbol carries.  The names are the same in the three languages,
+#: so the tool reads one flag vocabulary.
+FLAG_EXPORTED = "exported"
+FLAG_PRIVATE = "private"
+FLAG_CONSTANT = "constant"
+FLAG_METHOD = "method"
+FLAG_RECEIVER = "receiver"
+FLAG_LOCAL = "local"
+FLAG_PARAMETER = "parameter"
+FLAG_FIELD = "field"
+
+#: The flags that mirror a kind, so a reader can filter on the flags alone.
+MIRRORED_FLAGS = {
+    "local": (FLAG_LOCAL,),
+    "parameter": (FLAG_PARAMETER,),
+    "field": (FLAG_FIELD,),
+    "method": (FLAG_METHOD,),
+    "constant": (FLAG_CONSTANT,),
+}
+
+#: The scopes a symbol can stand in: the scope that HOLDS the binding.
+SCOPE_MODULE = "module"
+SCOPE_CLASS = "class"
+SCOPE_FUNCTION = "function"
+SCOPE_BLOCK = "block"
 
 
 class Site:
@@ -704,6 +745,14 @@ class Analyzer:
 
     def _signature(self, node):
         """A function's parameters, as the tree spells them."""
+        parts = self._parameter_parts(node)
+        returns = self._annotation(node)
+        if returns:
+            parts.append(f"-> {returns}")
+        return ", ".join(parts)
+
+    def _parameter_parts(self, node):
+        """A function's parameters, one by one, as the tree spells them."""
         parts = []
         arguments = all_args(node.args)
         for index, argument in enumerate(arguments):
@@ -715,10 +764,7 @@ class Analyzer:
             elif argument is node.args.kwarg:
                 text = f"**{text}"
             parts.append(text)
-        returns = self._annotation(node)
-        if returns:
-            parts.append(f"-> {returns}")
-        return ", ".join(parts)
+        return parts
 
     def _annotation(self, node):
         """The annotation of a function or a parameter, as the tree spells it."""
@@ -733,6 +779,382 @@ class Analyzer:
             return ast.unparse(node)
         except Exception:
             return "<expression>"
+
+    # --- the document's symbols ------------------------------------------------------
+
+    def document_symbols(self):
+        """The symbols the compiler bound in the file, and the comments it saw.
+
+        One question answers a whole file.  The symbols are the names that stand
+        in the scopes the compiler opened, read off the scope tree this module
+        built: a name bound in the module is a module-level name, a name bound
+        in a class body is a field or a method, a name bound in a function is a
+        local or a parameter.  The comments are the ones the compiler's own
+        lexer saw -- a docstring is a string, not a comment, so the compiler
+        never gives one to the lexer as a comment.
+        """
+        values = self._assigned_values()
+        imports = self._imports()
+        symbols = [self._module_symbol()]
+        for scope in self.scopes:
+            for sites in scope.bindings.values():
+                for site in sites:
+                    symbols.append(self._symbol_of(site, scope, values, imports))
+        symbols.sort(key=_symbol_position)
+        return {
+            "kind": "symbols",
+            "files": [self._absolute_path()],
+            "symbols": symbols,
+            "comments": self._comments(),
+        }
+
+    def _absolute_path(self):
+        """The path of the file, as an absolute path."""
+        return os.path.abspath(self.source.path)
+
+    def _module_symbol(self):
+        """The module itself: the name it is written with, and its docstring.
+
+        The module is one declaration, and the docstring the compiler attributes
+        to it is the module's own -- the first statement of the file, when that
+        statement is a string.
+        """
+        name = os.path.splitext(os.path.basename(self.source.path))[0]
+        lines = self.source.lines
+        end_line = max(len(lines) - 1, 0)
+        end_column = self.source.utf16_len(lines[end_line]) if lines else 0
+        return {
+            "path": self._absolute_path(),
+            "range": {
+                "start": {"line": 0, "character": 0},
+                "end": {"line": end_line, "character": end_column},
+            },
+            "symbol": {
+                "kind": SYMBOL_MODULE,
+                "name": name,
+                "type": "",
+                "signature": "",
+                "doc": ast.get_docstring(self.tree) or "",
+                "scope": SCOPE_MODULE,
+                "flags": [],
+                "receiver": None,
+            },
+        }
+
+    def _assigned_values(self):
+        """The value and the annotation each name is bound by, by the name's place.
+
+        A binding site holds the name the tree binds, not the statement that
+        binds it, so the statements are read off the tree here: the name of an
+        assignment is the same tree node the site holds.
+        """
+        found = {}
+        for node in ast.walk(self.tree):
+            if isinstance(node, ast.Assign):
+                for target in node.targets:
+                    self._record_target(target, node.value, None, found)
+            elif isinstance(node, ast.AnnAssign):
+                self._record_target(node.target, node.value, node.annotation, found)
+        return found
+
+    def _record_target(self, target, value, annotation, found):
+        """Record what a target binds, for every name the target holds."""
+        if isinstance(target, ast.Name):
+            found[id(target)] = (value, annotation)
+            return
+        if isinstance(target, (ast.Tuple, ast.List)):
+            for element in target.elts:
+                self._record_target(element, value, annotation, found)
+            return
+        if isinstance(target, ast.Starred):
+            self._record_target(target.value, value, annotation, found)
+
+    def _imports(self):
+        """What every import names, by the alias's place in the tree.
+
+        An alias does not name the module on its own: the alias of
+        `from os import path` names the module `os.path`, and the alias of
+        `import a.b` names the module `a.b` while it binds the name `a`.  The
+        imports are read off the tree here, so the answer can name the module
+        the way the compiler does, and spell the import the way Python writes
+        it.
+        """
+        found = {}
+        for node in ast.walk(self.tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    spelled = f"import {alias.name}"
+                    if alias.asname:
+                        spelled += f" as {alias.asname}"
+                    found[id(alias)] = (alias.name, spelled)
+            elif isinstance(node, ast.ImportFrom):
+                module = "." * node.level
+                if node.module:
+                    module += node.module
+                for alias in node.names:
+                    if alias.name == "*":
+                        continue
+                    spelled = f"from {module} import {alias.name}"
+                    if alias.asname:
+                        spelled += f" as {alias.asname}"
+                    found[id(alias)] = (f"{module}.{alias.name}", spelled)
+        return found
+
+    def _symbol_of(self, site, scope, values, imports):
+        """One symbol: what the compiler bound, and where it stands."""
+        kind = self._symbol_kind(site, scope, values)
+        return {
+            "path": self._absolute_path(),
+            "range": self._symbol_range(site),
+            "symbol": {
+                "kind": kind,
+                "name": site.name,
+                "type": self._symbol_type(site, values, imports),
+                "signature": self._symbol_signature(site, imports),
+                "doc": self._symbol_doc(site),
+                "scope": self._scope_name(scope, site),
+                "flags": self._symbol_flags(site, scope, kind),
+                "receiver": self._symbol_receiver(site, scope, kind),
+            },
+        }
+
+    def _symbol_range(self, site):
+        """The range of the declaration the name stands for.
+
+        A function's range covers its head -- the name and the parameters it
+        binds -- so a reader that asks which parameters belong to it can read
+        the answer off the positions.  Every other declaration's range is the
+        name the compiler bound.
+        """
+        node = site.node
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            arguments = all_args(node.args)
+            if arguments:
+                last = arguments[-1]
+                line = last.lineno
+                column = self.source.utf16_col(line, last.col_offset)
+                return {
+                    "start": {"line": site.line - 1, "character": site.col},
+                    "end": {"line": line - 1, "character": column + self.source.utf16_len(last.arg)},
+                }
+        return site.as_range()
+
+    def _symbol_kind(self, site, scope, values):
+        """The kind the compiler bound, under the names the contract fixes."""
+        if site.kind == KIND_DEF:
+            return SYMBOL_METHOD if scope.kind == "class" else SYMBOL_FUNCTION
+        if site.kind == KIND_CLASS:
+            return SYMBOL_CLASS
+        if site.kind == KIND_PARAM:
+            return SYMBOL_PARAMETER
+        if site.kind == KIND_IMPORT:
+            return SYMBOL_IMPORT
+        if scope.kind == "module":
+            value, _ = values.get(id(site.node), (None, None))
+            return SYMBOL_CONSTANT if isinstance(value, ast.Constant) else SYMBOL_VARIABLE
+        if scope.kind == "class":
+            return SYMBOL_FIELD
+        return SYMBOL_LOCAL
+
+    def _symbol_type(self, site, values, imports):
+        """The type the compiler shows for the name, or "" when it shows none."""
+        node = site.node
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            # a function's type is the type it returns
+            return self._return_annotation(node)
+        if isinstance(node, ast.arg):
+            return self._annotation(node)
+        if site.kind == KIND_IMPORT:
+            # an import binds a name to the module it names
+            module, _ = imports.get(id(node), ("", ""))
+            return module or site.detail or ""
+        if isinstance(node, ast.Name):
+            _, annotation = values.get(id(node), (None, None))
+            if annotation is not None:
+                return self._expression(annotation)
+        return ""
+
+    def _symbol_signature(self, site, imports):
+        """The signature as the compiler spells it, or "" when the name has none."""
+        node = site.node
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            return self._function_signature(node)
+        if isinstance(node, ast.ClassDef):
+            bases = ", ".join(self._expression(base) for base in node.bases)
+            return f"class {node.name}" + (f"({bases})" if bases else "")
+        if site.kind == KIND_IMPORT:
+            _, spelled = imports.get(id(node), ("", ""))
+            if spelled:
+                return spelled
+            return f"import {site.detail}" if site.detail else f"import {site.name}"
+        return ""
+
+    def _function_signature(self, node):
+        """A function's signature, as the compiler spells it.
+
+        The parameters come first and the return comes last, the way Python
+        writes them: `def f(x: int) -> str`.
+        """
+        keyword = "async def" if isinstance(node, ast.AsyncFunctionDef) else "def"
+        parts = self._parameter_parts(node)
+        signature = f"{keyword} {node.name}({', '.join(parts)})"
+        returns = self._return_annotation(node)
+        if returns:
+            signature += f" -> {returns}"
+        return signature
+
+    def _return_annotation(self, node):
+        """The return a function declares, as the tree spells it."""
+        returns = getattr(node, "returns", None)
+        if returns is None:
+            return ""
+        return self._expression(returns)
+
+    def _symbol_doc(self, site):
+        """The docstring the compiler attributes to the declaration, or ""."""
+        node = site.node
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            return ast.get_docstring(node) or ""
+        return ""
+
+    def _scope_name(self, scope, site):
+        """The scope that holds the binding, under the names the contract fixes.
+
+        A name the module holds is a module-level name, and a name a class body
+        holds is a field or a method.  A parameter is held by the signature of
+        the function it belongs to, and a local by the block of the body it is
+        written in -- the two the other front ends spell the same way.
+        """
+        if scope.kind == "module":
+            return SCOPE_MODULE
+        if scope.kind == "class":
+            return SCOPE_CLASS
+        if site.kind == KIND_PARAM:
+            return SCOPE_FUNCTION
+        return SCOPE_BLOCK
+
+    def _symbol_flags(self, site, scope, kind):
+        """The flags the compiler's own facts spell.
+
+        A name the language exposes outside its unit is exported and a name it
+        hides is private; only a name that belongs to a unit -- a module or a
+        class -- is exposed at all.  The rest of the flags mirror the kind, so
+        a reader can filter on the flags alone.
+        """
+        flags = list(MIRRORED_FLAGS.get(kind, ()))
+        if kind == SYMBOL_METHOD:
+            flags.append(FLAG_RECEIVER)
+        if scope.kind in ("module", "class"):
+            if site.name.startswith("_"):
+                flags.append(FLAG_PRIVATE)
+            else:
+                flags.append(FLAG_EXPORTED)
+        return flags
+
+    def _symbol_receiver(self, site, scope, kind):
+        """The receiver a method names, or None when the declaration is not a method."""
+        if kind != SYMBOL_METHOD:
+            return None
+        name = ""
+        arguments = all_args(site.node.args)
+        if arguments:
+            name = arguments[0].arg
+        return {"type": scope.name, "name": name, "pointer": False}
+
+    # --- the comments ---------------------------------------------------------------
+
+    def _comments(self):
+        """Every comment the compiler's lexer saw, and whether it carries code."""
+        path = self._absolute_path()
+        comments = []
+        for token in tokenize.generate_tokens(io.StringIO(self.source.text).readline):
+            if token.type != tokenize.COMMENT:
+                continue
+            row, column = token.start
+            end_row, end_column = token.end
+            text = self._comment_text(token.string)
+            comments.append({
+                "path": path,
+                "range": {
+                    "start": {"line": row - 1, "character": self._column(row, column)},
+                    "end": {"line": end_row - 1, "character": self._column(end_row, end_column)},
+                },
+                "text": text,
+                "code": self._comment_carries_code(text),
+            })
+        return comments
+
+    def _comment_text(self, raw):
+        """A comment's text, without its markers."""
+        return raw.strip().lstrip("#").strip()
+
+    def _column(self, lineno, character):
+        """A column the tokenizer counts in characters, as the seam counts it."""
+        return self.source.utf16_len(self.source.line_text(lineno)[:character])
+
+    def _comment_carries_code(self, text):
+        """Whether the comment's text is a program of this language.
+
+        The text is put into the program positions the language has -- a file's
+        body, a class's body, a function's body -- and parsed there.  It carries
+        code when one of those parses succeeds and the parsed body holds a
+        statement that is not a bare name, not a bare literal and not a bare
+        annotation: a word alone is a word, not a program, and a statement that
+        only declares a name is a declaration, not a program.  The positions are
+        tried one after another, because a statement is a program where the
+        language allows it -- a `return` is a statement in a function's body and
+        not in a file's.
+        """
+        if not text:
+            return False
+        for program in self._comment_programs(text):
+            try:
+                tree = ast.parse(program)
+            except SyntaxError:
+                continue
+            if self._holds_code(tree):
+                return True
+        return False
+
+    def _comment_programs(self, text):
+        """The programs the comment's text can be, one for each body position."""
+        indented = "    " + text.replace("\n", "\n    ")
+        return (text, "class _:\n" + indented, "def _():\n" + indented)
+
+    def _holds_code(self, tree):
+        """Whether the parsed program holds a statement that is more than a word.
+
+        A statement that annotates a name without assigning a value is a
+        declaration, not a program: `TODO: fix` and `type: ignore` parse as
+        annotations, and a comment that only declares a name is not
+        commented-out code.  An annotation that carries a value is a program
+        like any other -- `x: int = 5` assigns a value.
+        """
+        for statement in self._parsed_body(tree):
+            if self._is_declaration(statement):
+                continue
+            if not isinstance(statement, ast.Expr):
+                return True
+            if not isinstance(statement.value, (ast.Name, ast.Constant)):
+                return True
+        return False
+
+    def _is_declaration(self, statement):
+        """Whether the statement only annotates a name, without a value."""
+        return isinstance(statement, ast.AnnAssign) and statement.value is None
+
+    def _parsed_body(self, tree):
+        """The statements the parsed comment holds."""
+        body = tree.body
+        if body and isinstance(body[0], (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            return body[0].body
+        return body
+
+
+def _symbol_position(symbol):
+    """Where a symbol stands, so the symbols can be read in source order."""
+    start = symbol["range"]["start"]
+    return (start["line"], start["character"])
 
 
 def read_source(path):
@@ -769,6 +1191,10 @@ def answer(request):
         analyzer = Analyzer(text, path)
     except SyntaxError as error:
         return {"error": f"the compiler cannot parse this file: {error.msg} (line {error.lineno})"}
+    if operation == "documentSymbols":
+        # the whole file is the unit of this question, so the position in the
+        # request says nothing about it
+        return analyzer.document_symbols()
     found = analyzer.occurrence_at(line, character)
     if found is None:
         if operation == "hover":
