@@ -456,16 +456,8 @@ Do not delegate to reduce your own effort, and do not delegate a task whose
 expected result cannot be evaluated.
 Decompose by deliverable, not by arbitrary file or line division. Give every
 parallel lane its own file set.
-A lane owns one front end, one module, one file set. A lane that carries three
-at once grows its context past the point where it can still hold its own plan,
-and the compaction loop that follows costs it the edits it never made: one
-measured lane spent a whole turn re-reading a single Go file twenty-three
-times and wrote nothing. Split the work and give each part its own brief, its
-own board task and its own files.
-The design — the plan, the shape, the diagnosis — is written down before the
-lane starts, in the requirement of record and in the board task, and the brief
-names it. A lane that designs inside its own context window has to re-read to
-remember its own design, and that re-read is the treadmill.
+One front end per lane, and the design outside the window: the delegation
+briefing carries both rules.
 When Code Health or Change Risk indicates tight coupling, unstable interfaces,
 shared state, or a broad side-effect surface, reduce parallelism or sequence the
 dependent work, and put the relevant health findings and risks in the brief.
@@ -510,8 +502,8 @@ the Code Health findings, the material dependencies, the behavioral risks, and
 the quality constraints that apply.
 If a material field is missing, say so in the brief rather than assuming it.
 Do not assume the worker has read the skill or inherited your context.
-**A brief without a target list, an evidence budget, or a stop condition is not
-ready to dispatch.**  Those three fields keep a lane finite.
+The delegation briefing carries the fields a brief must name, and the gate that
+keeps a lane finite.
 ### 12.6 Investigation Management
 A delegated investigation names one concrete question, why it matters, what
 evidence settles it, and what decision it unblocks.
@@ -537,15 +529,8 @@ change, and  `job_output`  with  `wait: true`  collects a background job.  Do
 other work meanwhile. If workers are still running, wait again before yielding.
 A stalled lane is met with a  `wait_agent`  timeout, then  `interrupt_agent`  or
 `swarm_child`  with  `action: stop` .
-Measure the lane before you stop it:  `node tools/lane/activity.mjs --lane
-<substring>`  reads the lane's own session record and reports its verdict —
-`working` , `reading` , `thrashing`  or `idle`  — with the reads per path, the
-edits, the compactions and the distance from the last edit.  The verdict is
-decided turn by turn and the lane's verdict is its last turn's, so a lane that
-worked for hours and is now looping is reported as looping.  A `thrashing`
-verdict is a stop condition; an `idle`  verdict is a question, not a verdict —
-read the lane's last turn before you decide.  The instrument reads the store
-and writes nothing into it.
+Measure the lane before you stop it: the delegation briefing carries the
+instrument and what each of its verdicts means.
 The swarm system is optimistic by default, with no locks: two conflicting agents
 resolve it directly, by messaging each other, rather than escalating through the
 coordinator, who still owns the shared plan and the final integration.
@@ -554,14 +539,8 @@ missing deliverable.
 ### 12.8 Enforcing a Lane's Bound
 A brief is a request, not a stop. A worker that met its completion criteria
 will not halt because the brief asked, so the coordinator enforces the bound.
-The fixed escalation order, described in the delegation briefing: list the lane
-with  `list_agents` , or with  `swarm_child`  and  `action: list` ; message it
-with  `send_message` , or with  `swarm_child`  and  `action: steer` , to report
-what it has and mark the rest unverified; do not repeat a message that was
-ignored; stop it with  `swarm_child`  and  `action: stop` , with
-`interrupt_agent` , or with  `job_kill`  for a background job; and record in the
-round ledger row and in the shared board task which targets were completed,
-which were left unverified, and that the remainder is not covered.
+The fixed escalation order is in the delegation briefing: list the lane, message
+it, stop it, record the loss.
 The ladder ends at the report: a lane that overran its bound is stopped, and
 its overreach is recorded, not negotiated.
 A stopped lane is a partial result, and the coordinator's own report has to say

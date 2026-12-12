@@ -652,9 +652,7 @@ A complete assignment should specify label, role, objective, context, known
 facts and evidence, open questions, scope, out-of-scope boundaries,
 constraints, expected output, acceptance criteria, dependencies, ownership, a
 target list, an evidence budget, a stop condition (the exit criteria the role
-lists below name), a report contract, and validation expectations. A brief
-without a target list, an evidence budget, or a stop condition is not ready to
-dispatch.
+lists below name), a report contract, and validation expectations.
 
 If essential information is missing, identify it. Do not compensate for an
 unclear assignment with unbounded investigation.
@@ -701,9 +699,9 @@ the active runtime version.
 
 Practice that makes the policy above work; it does not change the policy.
 
-- **Give every parallel lane its own file set.** An ownership list is
-  advisory, not a lock: two workers handed the same files collide. Lanes
-  that must share a file run in sequence.
+- **File ownership is advisory, not a lock.** Two workers handed the same files
+  collide, and lanes that must share a file run in sequence. The rule is in
+  policy section 12.2.
 - **Run the independent verification once, at acceptance.**
 - **Put an open product decision in front of the human before you delegate.**
   A worker cannot make that call. Ask once, up front, and write the answer into
@@ -718,86 +716,41 @@ Practice that makes the policy above work; it does not change the policy.
   test is a reported coverage gap, never a silent pass.
 - **Accept a worker's executed evidence as the evidence for that claim.**
   Re-run a check only when the files changed after that worker's run.
-- **Never poll with sleeps or wait loops.** Wait on the condition instead: the
-  host notifies you when a child finishes, `wait_agent` waits for the next
-  teammate status, message or shared-task change, and `job_output` with
-  `wait: true` collects a background job.
+- **Never poll with sleeps or wait loops.** Wait on the condition instead; the
+  policy's section 12.7 names the surfaces that wait for you.
 - **Keep one ledger row per round.** The round ledger is `todo_write`: the
   lanes spawned, what each owns, the verdict, and the evidence source.
 - **Bound your own read phase.** The coordinator's own read phase, budget, and
   stop condition are the same rules a lane follows; a brief bounds a worker,
-  nothing bounds the coordinator's own reading. Before your own first read,
-  state the finite set of things you need to know and read only those. A named
-  section, category, or file is the scope, not a licence to read the whole
-  specification. The soft default is 45 tool calls before the first edit,
-  scaled to the target set at 5 tool calls per target item, with a floor of 20
-  and a cap of 45. See section 2.3.1, section 2.3.3, and section 2.3.4.
-- **Bound your own verification phase.** The verification phase has a target
-  set too, and it ends when the acceptance criteria are checked, when a check
-  cannot fail, when the remaining question could change the delivered result,
-  or when the budget is spent. See section 2.3.5.
-- **Measure the lane's liveness; do not guess it.** `node tools/lane/activity.mjs
-  --lane <substring>` reads the host's own session record and reports the
-  lane's verdict — `working`, `reading`, `thrashing` or `idle` — with the reads
-  per path, the edits, the compactions and the distance from the last edit.
-  The verdict is decided turn by turn and the lane's verdict is its last turn's:
-  a lane that worked for hours and is now looping must be reported as looping.
-  A `thrashing` verdict is a stop condition; an `idle` verdict is a question,
-  not a verdict — read the lane's last turn before you decide. The instrument
-  reads the store and writes nothing into it.
-- **Give every lane one front end.** A lane owns one module, one front end, one
-  file set. A lane that carries three at once grows its context past the point
-  where it can still hold its own plan, and the compaction loop that follows
-  costs it the edits it never made: one measured lane spent a whole turn
-  re-reading a single Go file twenty-three times and wrote nothing. Split the
-  work and give each part its own brief, its own board task and its own files.
-- **Design outside the window.** The design — the plan, the shape, the
-  diagnosis — is written down before the lane starts, in the requirement of
-  record and in the board task, and the brief names it. A lane that designs
-  inside its own context window has to re-read to remember its own design, and
-  that re-read is the treadmill. See section 2.3.4.
+  nothing bounds the coordinator's own reading. A named section, category, or
+  file is the scope, not a licence to read the whole specification. See the
+  policy's sections 2.2.2 to 2.2.4, and section 2.3.1, section 2.3.3, and
+  section 2.3.4.
+- **Bound your own verification phase.** The same target set, the same budget
+  and the same four end conditions a lane follows. See section 2.3.5 and the
+  policy's section 2.2.5.
+- **The lane's liveness is measured, not guessed.** The delegation briefing
+  carries the instrument and what each of its verdicts means.
+- **Give every lane one front end.** The delegation briefing carries the rule
+  and the measurement behind it.
+- **Design outside the window.** The delegation briefing carries the rule for
+  the coordinator; section 2.3.4 carries the worker's reading of it.
 
 ### 11.1 Stopping a Lane That Overran Its Brief
 
 A worker that has met its completion criteria and keeps searching will not
 stop: message first, stop second.
 
-1. **Check the lane before acting.** `wait_agent` waits for the next teammate
-   status, message or shared-task change, and returns immediately when no
-   other member is running or provisioning. `list_agents` shows each durable
-   teammate's status and availability; `swarm_child` with `action: list`
-   shows your own child lanes; `team_task_list`, or `swarm_task` with
-   `action: list`, reads the shared board. A member that is running with
-   fresh activity is working; one whose activity grows while its targets are
-   covered is expanding scope.
-2. **Message the lane.** Ask it to report what it has and mark the rest
-   unverified. Name the requirement it still owes, and say it must not open
-   new targets. `send_message` addresses a native teammate and steers a
-   running target at its nearest step boundary; `swarm_child` with `action:
-   steer` addresses a child lane by its id.
-3. **Do not repeat the message.** A worker that ignored a request to wrap up
-   will not honour a soft instruction. Repeating it costs a round trip and
-   buys nothing. A successful send does not mean the recipient has processed
-   it, so watch the lane rather than resending.
-4. **Stop the lane.** `swarm_child` with `action: stop` stops a child lane,
-   `interrupt_agent` interrupts a native teammate's turn and keeps its inbox,
-   and `job_kill` cancels a background job. A coordinator only ever stops
-   workers it owns.
-5. **Record the loss.** Write into the round ledger row and the shared board
-   task which targets were completed, which were left unverified, and that
-   the remainder is not covered. A stopped lane is never reported as
-   finished.
+The ladder is the delegation briefing's "Enforcing the bound" list: check the
+lane, message it, stop it, record the loss. Two rules travel with it. A
+successful send does not mean the recipient has processed it, so watch the lane
+rather than resending. Stopping keeps what the worker wrote — a stopped lane's
+transcript stays on disk, and `job_output` still reads a background job's
+output — but the unwritten remainder is lost: stopping is last, not first.
 
-The ladder ends at the report. A lane that overran is stopped and its overreach
-is recorded, not negotiated.
-
-Stopping keeps what the worker wrote: a stopped lane's transcript stays on
-disk, and `job_output` still reads a background job's output. The unwritten
-remainder is lost: stopping is last, not first.
-
-The lane's own record now answers the question the ladder starts with: `node
-tools/lane/activity.mjs --lane <substring>` reports a lane's recent tool calls,
-its reads per path, its edits, its compactions and its verdict, read from the
+The lane's own record answers the question the ladder starts with: the
+delegation briefing carries the instrument that reads a lane's recent tool
+calls, its reads per path, its edits, its compactions and its verdict from the
 on-disk transcript. That is evidence about the lane's ACTIVITY, not about the
 lane's RESULT: the result is the lane's own report and the shared board.
 

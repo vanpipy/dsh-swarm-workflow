@@ -50,6 +50,7 @@ const suites = [
   'lsp-java.test.mjs',
   'lsp-go.test.mjs',
   'lane-activity.test.mjs',
+  'prompt-dedup.test.mjs',
 ]
 
 /** The prefix a suite prints the checks it executed behind. */

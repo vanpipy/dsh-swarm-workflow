@@ -19,12 +19,8 @@ What to spawn workers for:
 
 - Spawn when work parallelizes: features, bugs, tests, refactors.
 - Do not spawn a reviewer, auditor, critic, or verifier for work in your own
-  tree: there is no native review command here and no tool exposes one, so
-  review the diff and run the checks yourself, then name the review in your
-  report and say what you verified and what you did not. Spawn a Reviewer
-  worker only when the work is not in your tree, or the review needs a lens
-  you state in the brief. Each implementation worker validates its own
-  change.
+  tree: policy section 12.4 says how to review it yourself and when to spend a
+  Reviewer worker instead.
 - Avoid a worker whose only job is gathering: fold it into the task.
 
 Only the Coordinator delegates. The delegation surfaces are `subagent` (a
@@ -96,46 +92,18 @@ design, and that re-read is the treadmill. The brief's *Context and known
 evidence* section is where the design travels, so the lane spends its budget
 on the work instead of on rediscovering the plan.
 
-**The coordinator's own read phase is bounded too.** The coordinator's own
-read phase, budget, and stop condition are the same rules a lane follows. In
-a corpus of 334 sessions, 78% of sufficiency declarations were in coordinator
-sessions, not delegated lanes; one ran 774 tool calls after its last
-file write. The end event happens when a threshold is met. It does not wait
-for an announcement: an agent that has met a threshold is bound whether or not
-it says so.
-The next call is one of four: the implementation action the end event was about,
-a validation or test action, a plan or todo write when the task asked for one,
-or the report. It must not be another read, search, or browse of the same
-subject.
-Before its first read, the coordinator must state the finite set
-it needs and read only those. The target set is written before the first
-read and frozen when it is written. The second read of a path needs a reason
-and the third stops it.
-The count is by path, not by call, so a slice, a grep, or a search over a path
-read in full counts as a read of that path.
-The read budget is a soft default of 45 tool calls, scaled at 5 tool calls per target item,
-floor 20, cap 45, set before the first read.
+**The coordinator's own read phase is bounded too.** The coordinator's read
+phase, budget, and stop condition are the same rules a lane follows: the
+policy's sections 2.2.2 to 2.2.4 carry the budget, the target set and the end
+event, and the end event binds the next call.
 
-Coordination is not reading. Spawning a lane, messaging a lane, waiting on a
-lane, writing a `todo_write` row and moving a board task are coordination
-calls, and they do not consume the read budget. The host notifies the
-Coordinator when a child finishes. `wait_agent` waits for the next teammate
-status, message or shared-task change, and `job_output` with `wait: true`
-collects a background job. Never poll with sleeps. A stalled lane is met with
-a `wait_agent` timeout, then `interrupt_agent` or a child-lane stop.
+Coordination calls are not reads: the policy's section 2.2.2 lists the calls
+that do not consume the read budget, and section 12.7 carries the waiting
+surfaces.
 
-**The coordinator's own tail is bounded too.** The same corpus: a median of
-14 tool calls after the last mutation. The verification phase has a target
-set: the acceptance criteria, one check each, and ends at the first of:
-the criteria are checked, a check cannot fail, a question that could change
-the result, or the budget is spent.
-The verification phase runs the project's own checks.
-A criterion the project's checks cannot falsify is reported as unverifiable,
-not replaced by a new oracle, a mutation test, or a side experiment.
-A probe or scratch file is neither a deliverable nor evidence; the artefacts
-under `.swarm/` -- the requirement set, the decisions and the lane reports --
-are evidence.
-Its budget is 2 tool calls per acceptance criterion, cap 20.
+**The coordinator's own tail is bounded too.** The same rules a lane follows:
+the policy's section 2.2.5 carries the verification phase's target set, its
+budget and the four conditions that end it.
 
 Enforcing the bound.
 
