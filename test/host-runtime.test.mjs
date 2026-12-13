@@ -117,6 +117,18 @@ if (container === null) {
   check('the host\'s registry declares list()', /\blist\s*\(\s*\)/.test(source))
   check('the host\'s registry declares the live agent lookup', /\bget\s*\(\s*id\s*\)\s*\{/.test(source))
 
+  // The reader's own contract: a path the container does not carry reads as
+  // null, not as a raised error. A reader that raises cannot be asked about a
+  // package the host does not ship, and the bundle's own probe of the host
+  // asks that question.
+  let missingRead = 'not read'
+  try {
+    missingRead = readAsarFile(container, 'dsh/node_modules/@deepseek-ai/dsh-not-shipped/package.json')
+  } catch (error) {
+    missingRead = `raised: ${String(error?.message ?? error)}`
+  }
+  check('a path the container does not carry reads as null', missingRead === null, missingRead === null ? '' : missingRead)
+
   if (cordis !== null) {
     // The registry the bundle sees: the host's own member set, with the live
     // agents it keeps. A call to a member the host removed raises, which is

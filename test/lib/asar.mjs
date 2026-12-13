@@ -126,7 +126,10 @@ function entryAt(header, path) {
 export function readAsarFile(asarPath, filePath) {
   const { header, base } = readAsarHeader(asarPath)
   const node = entryAt(header, filePath)
-  if (node === undefined || node.files !== undefined || node.unpacked === true) return null
+  // `entryAt` answers null for a path the container does not carry, so the
+  // guard has to name null as well as undefined: a reader that raises cannot
+  // be asked about a file the host does not ship.
+  if (node === null || node === undefined || node.files !== undefined || node.unpacked === true) return null
   const fd = openSync(asarPath, 'r')
   try {
     const buffer = Buffer.alloc(node.size)
