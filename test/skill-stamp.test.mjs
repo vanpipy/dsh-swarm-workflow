@@ -135,7 +135,7 @@ try {
 
   const ctx = new ModelContext()
   ctx.provide('systemPrompt', { section: (definition) => { sections.push(definition); return () => {} } })
-  ctx.provide('agents', { list: () => [], get: () => undefined, roots: () => [], isOwnedBy: () => false })
+  ctx.provide('agents', { list: () => [], get: () => undefined })
   ctx.provide('skills', {
     register: (definition) => {
       registrations.push(definition)
@@ -144,7 +144,7 @@ try {
   })
   ctx.provide('tools', {
     register: () => () => {},
-    schemas: () => [{ name: 'subagent' }, { name: 'todo_write' }],
+    getAll: () => [{ name: 'subagent' }, { name: 'todo_write' }],
   })
 
   ctx.plugin({ inject: bundle.inject, apply: bundle.apply })

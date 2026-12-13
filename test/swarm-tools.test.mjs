@@ -47,9 +47,12 @@ async function checkThrows(name, run, needle) {
   }
 }
 
-const agent = { id: 'session-lead' }
-const worker = { id: 'session-worker' }
-const root = { id: 'session-root' }
+// The host records the creator of a Session in that Session's header, so the
+// lineage the host exposes is the header: session-worker was created by
+// session-lead, and session-lead by session-root.
+const agent = { id: 'session-lead', session: { header: { parentSession: 'session-root' } } }
+const worker = { id: 'session-worker', session: { header: { parentSession: 'session-lead', origin: 'subagent' } } }
+const root = { id: 'session-root', session: { header: {} } }
 const signal = new AbortController().signal
 
 /**
@@ -67,19 +70,16 @@ function tool(tools, name) {
 /**
  * A stub host.
  *
- * The lineage is the one the host exposes: a session has no parent field, so
- * the owner is found with isOwnedBy. session-worker is owned by session-lead,
- * and session-lead by session-root.
+ * The agent registry answers with the live agents and the agent of one id, the
+ * way the host's own registry does.
  * @param {object} overrides - the services the host has.
  * @returns {object} the plugin context.
  */
 function hostCtx(overrides = {}) {
-  const owners = { 'session-worker': 'session-lead', 'session-lead': 'session-root' }
   return {
     agents: {
-      roots: () => [root],
       list: () => [root, agent, worker],
-      isOwnedBy: (childId, owner) => owners[childId] === owner?.id,
+      get: (id) => [root, agent, worker].find((entry) => entry.id === id),
     },
     // Every real host has a tool registry; the graph is registered on it
     // alone, so it does not need any of the three services below.
@@ -564,6 +564,60 @@ function undefinedPaths(value, path = 'result') {
 
   const noSubagents = buildSwarmTools(hostCtx())
   check('a host without the subagents service has no child tool', noSubagents.some((entry) => entry.name === 'swarm_child') === false, JSON.stringify(noSubagents.map((entry) => entry.name)))
+}
+
+// --- the host this bundle now runs on ---------------------------------------
+
+// The installed host answers differently: the tree root comes from its
+// subagents service, Team is a selection on that root rather than a
+// membership per agent, a session's children come from the descendant listing
+// of the same service, and a tool probe reads the definitions the registry
+// holds. The scenarios below run against that host.
+{
+  const descendantRows = [
+    { kind: 'child', id: 'child-direct', mode: 'continuable', label: 'lane', activity: 'running', parentId: agent.id, depth: 1 },
+    { kind: 'child', id: 'child-deep', mode: 'one-shot', activity: 'inactive', parentId: 'child-direct', depth: 2 },
+    { kind: 'diagnostic', id: 'child-broken', reason: 'unavailable' },
+  ]
+  const installedTeams = {
+    isEnabled: () => true,
+    listTasks: () => [],
+    getTask: () => { throw new Error('no task') },
+    updateTask: async () => { throw new Error('no update') },
+  }
+  const installedSubagents = {
+    rootOf: (candidate) => (candidate === worker ? agent : candidate),
+    listDescendants: async (sessionId) => {
+      if (sessionId !== agent.id) throw new Error(`wrong session ${sessionId}`)
+      return descendantRows
+    },
+    sendMessage: async () => 'message-1',
+    interrupt: () => {},
+  }
+  const installed = hostCtx({
+    agentTeams: installedTeams,
+    subagents: installedSubagents,
+    tools: { register: () => () => {}, getAll: () => [{ name: 'swarm_task' }, { name: 'swarm_child' }] },
+  })
+  const installedTools = buildSwarmTools(installed)
+
+  const lanes = await tool(installedTools, 'swarm_child').execute({ action: 'list' }, { agent, signal })
+  check('the child lanes are the rows one edge from the session',
+    lanes.children.length === 1 && lanes.children[0].id === 'child-direct', JSON.stringify(lanes.children))
+  check('a child lane carries the activity the host reports',
+    lanes.children[0].activity === 'running', JSON.stringify(lanes.children[0]))
+  check('a child lane carries no undefined value', undefinedPaths(lanes).length === 0, undefinedPaths(lanes).join(', '))
+
+  const board = await tool(installedTools, 'swarm_task').execute({ action: 'list' }, { agent: worker, signal })
+  check('a lane in a Team-enabled tree reads the board as itself',
+    board.relayed === false && board.authority === worker.id, JSON.stringify({ relayed: board.relayed, authority: board.authority }))
+  check('the role comes from the tree position of the caller',
+    board.authorityRole === 'teammate', JSON.stringify(board.authorityRole))
+  check('a board read carries no undefined value', undefinedPaths(board).length === 0, undefinedPaths(board).join(', '))
+
+  const leadBoard = await tool(installedTools, 'swarm_task').execute({ action: 'list' }, { agent, signal })
+  check('the root of the tree leads the team',
+    leadBoard.authorityRole === 'lead', JSON.stringify(leadBoard.authorityRole))
 }
 
 // --- the report -------------------------------------------------------------

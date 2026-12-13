@@ -87,11 +87,10 @@ function hostCtx(overrides = {}) {
   const services = { ...overrides }
   return {
     agents: {
-      roots: () => [rootAgent],
       get: (id) => (id === rootAgent.id ? rootAgent : undefined),
       list: () => [rootAgent, agent],
-      isOwnedBy: (childId, owner) => childId === agent.id && owner?.id === rootAgent.id,
     },
+    subagents: { rootOf: (candidate) => (candidate === agent ? rootAgent : candidate) },
     tools: { register: () => () => {} },
     get: (key) => services[key],
   }
@@ -1109,7 +1108,7 @@ if (taskGraph !== null) {
     writeScopes: entry.writeScopes,
   }))
   const teams = {
-    tryMembership: (candidate) => (candidate === agent ? { role: 'lead' } : undefined),
+    isEnabled: () => true,
     listTasks: (caller) => {
       reads.push(caller)
       return BOARD_TASKS
@@ -1146,11 +1145,21 @@ if (taskGraph !== null) {
   check('the graph tool did not write to the board', writes.length === 0, `writes: ${writes.length}`)
   check('the graph tool says who the board was read under', answer.relayed === false && answer.authority === agent.id, `${answer.relayed} / ${answer.authority}`)
   // The authority model the board tool publishes is the same one the graph
-  // reads the board under: a lane outside the team reads it through an
-  // ancestor the team service recognises, and the answer says which one.
+  // reads the board under. On a host that keeps a membership per agent, a
+  // lane outside the team reads it through an ancestor the team service
+  // recognises, and the answer says which one.
   const worker = { id: 'session-worker' }
-  const relayAnswer = await graphTool.execute({ op: 'coverage', root: workspace }, { agent: worker, parent: agent, signal })
+  const memberTeams = {
+    ...teams,
+    tryMembership: (candidate) => (candidate === agent ? { role: 'lead' } : undefined),
+  }
+  const memberTools = buildSwarmTools(hostCtx({ agentTeams: memberTeams }))
+  const relayAnswer = await tool(memberTools, 'swarm_graph').execute({ op: 'coverage', root: workspace }, { agent: worker, parent: agent, signal })
   check('the graph says the board was read through an ancestor', relayAnswer.relayed === true && relayAnswer.authority === agent.id, `${relayAnswer.relayed} / ${relayAnswer.authority}`)
+  // On a host that carries Team as a selection on the tree root, every member
+  // of that tree is a member of the team, and each reads the board as itself.
+  const treeAnswer = await graphTool.execute({ op: 'coverage', root: workspace }, { agent: worker, parent: agent, signal })
+  check('the graph reads the tree board as the calling member', treeAnswer.relayed === false && treeAnswer.authority === worker.id, `${treeAnswer.relayed} / ${treeAnswer.authority}`)
   check('the graph tool names the keys its result carries', Array.isArray(answer.resultKeys) && answer.resultKeys.length > 0, JSON.stringify(answer.resultKeys))
   check(
     'the graph tool declares every key it answers with',

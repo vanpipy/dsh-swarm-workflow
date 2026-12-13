@@ -171,8 +171,6 @@ function mountHost(options = {}) {
   ctx.provide('agents', {
     list: () => [],
     get: () => undefined,
-    roots: () => [],
-    isOwnedBy: () => false,
   })
   ctx.provide('skills', { register: () => () => {} })
   ctx.provide('tools', {
@@ -180,12 +178,12 @@ function mountHost(options = {}) {
       registered.push(definition.name)
       return () => {}
     },
-    schemas: () => [],
+    getAll: () => [],
   })
   ctx.provide('commands', { register: () => () => {} })
   ctx.provide('worktrees', { create: async () => ({}) })
-  ctx.provide('agentTeams', { tryMembership: () => undefined })
-  ctx.provide('subagents', { listChildren: async () => [] })
+  ctx.provide('agentTeams', { isEnabled: () => false })
+  ctx.provide('subagents', { rootOf: (agent) => agent, listDescendants: async () => [] })
   if (options.seam !== undefined) ctx.provide('lsp', options.seam)
   ctx.plugin({ inject: bundle.inject, apply: bundle.apply })
   return { registered, ctx }

@@ -92,21 +92,23 @@ function sectionNumber(title) {
 function hostServices(registered, sections = [], options = {}) {
   const services = {
     systemPrompt: { section: (definition) => { sections.push(definition); return () => {} } },
-    agents: { list: () => [], get: () => undefined, roots: () => [], isOwnedBy: () => false },
+    // The host's own registry: it holds the live agents and answers for one
+ // id. The tree queries it used to carry are gone from the host.
+    agents: { list: () => [], get: () => undefined },
     skills: options.skills ?? { register: () => () => {} },
   }
   if (options.tools !== false) {
     services.tools = {
       register: (definition) => { registered.push(definition.name); return () => {} },
-      schemas: () => [{ name: 'subagent' }, { name: 'spawn_teammate' }],
+      getAll: () => [{ name: 'subagent' }, { name: 'spawn_teammate' }],
     }
   }
   return services
 }
 
-const teams = { tryMembership: () => undefined }
+const teams = { isEnabled: () => false }
 const worktrees = { create: async () => ({}) }
-const subagents = { listChildren: async () => [] }
+const subagents = { rootOf: (agent) => agent, listDescendants: async () => [] }
 
 /**
  * The scenarios every host runs.
@@ -251,7 +253,7 @@ async function scenarios(makeHost, label) {
           registered.push(definition.name)
           return () => {}
         },
-        schemas: () => [{ name: 'subagent' }, { name: 'spawn_teammate' }],
+        getAll: () => [{ name: 'subagent' }, { name: 'spawn_teammate' }],
       })
       ctx.plugin({ inject: bundle.inject, apply: bundle.apply })
       await tick()

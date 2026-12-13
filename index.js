@@ -783,6 +783,53 @@ function resolveAgent(context) {
 }
 
 /**
+ * The root of the tree an agent belongs to, when the host can name it.
+ *
+ * A host with the subagents service resolves the live tree root: a delegated
+ * worker then names the Coordinator, and an ordinary session names itself. A
+ * host that has no subagents service answers from the agent registry instead,
+ * where the live agents that are not delegated children are the roots.
+ *
+ * An agent the host cannot place has no root here, and it is not the
+ * Coordinator.
+ * @param {object} ctx - the plugin context.
+ * @param {object} agent - the agent whose root is looked for.
+ * @returns {object | undefined} the root, when the host names one.
+ */
+function treeRootOf(ctx, agent) {
+  const subagents = optionalService(ctx, 'subagents')
+  if (subagents !== undefined && typeof subagents.rootOf === 'function') {
+    try {
+      const root = subagents.rootOf(agent)
+      if (root !== undefined && root !== null) return root
+    } catch {
+      // The host cannot place this agent; the registry answers below.
+    }
+  }
+  // A host without the subagents service still keeps the runtime roots in its
+  // agent registry.
+  if (typeof ctx.agents.roots === 'function') {
+    try {
+      const roots = ctx.agents.roots()
+      if (Array.isArray(roots)) return roots.find((root) => root?.id === agent?.id)
+    } catch {
+      // The registry cannot place this agent either.
+    }
+  }
+  let agents = []
+  try {
+    agents = ctx.agents.list()
+  } catch {
+    return undefined
+  }
+  const live = agents.find((candidate) => candidate?.id === agent?.id)
+  if (live === undefined) return undefined
+  // A delegated child is owned by its parent, so it is not a root.
+  if (live.session?.header?.origin === 'subagent') return undefined
+  return live
+}
+
+/**
  * Whether an assembly belongs to the session's main agent, the swarm Coordinator.
  *
  * Top-level agents are the runtime roots; a delegated subagent is owned by its
@@ -797,7 +844,8 @@ function isCoordinator(ctx, context) {
   // session's own agent is the Coordinator. A delegated worker always resolves
   // to an agent that is not a root, so it never takes this branch.
   if (agent === undefined) return true
-  return ctx.agents.roots().some((root) => root.id === agent.id)
+  const root = treeRootOf(ctx, agent)
+  return root !== undefined && root.id === agent.id
 }
 
 /**
@@ -817,6 +865,24 @@ function toolService(ctx) {
     return undefined
   }
   return undefined
+}
+
+/**
+ * The tool names a registry offers in one scope.
+ *
+ * A host that lists the registrations it holds answers with the definitions
+ * themselves; an older host answers with the schemas it renders.
+ * @param {object} registry - the host's tool registry.
+ * @param {object | undefined} scope - the viewing scope, when there is one.
+ * @returns {string[]} the visible tool names.
+ */
+function visibleToolNames(registry, scope) {
+  if (typeof registry.getAll === 'function') {
+    const definitions = scope === undefined ? registry.getAll() : registry.getAll(scope)
+    return definitions.map((definition) => definition.name)
+  }
+  const schemas = scope === undefined ? registry.schemas() : registry.schemas(scope)
+  return schemas.map((schema) => schema.name)
 }
 
 /**
@@ -840,14 +906,13 @@ function probeToolNames(ctx, context) {
   if (cached !== undefined && now - cached.at < CAPABILITY_TTL_MS) return cached.names
   let names
   try {
-    const schemas = scope === undefined ? tools.schemas() : tools.schemas(scope)
-    names = schemas.map((schema) => schema.name)
+    names = visibleToolNames(tools, scope)
   } catch {
     names = undefined
   }
   if (names === undefined || names.length === 0) {
     try {
-      names = tools.schemas().map((schema) => schema.name)
+      names = visibleToolNames(tools, undefined)
     } catch {
       return undefined
     }
@@ -1345,6 +1410,45 @@ export function buildSwarmToolDefinitions(ctx) {
   }
 
   /**
+   * The child lanes of a session, from the host's subagent catalog.
+   *
+   * A host that lists a session's descendants answers with the whole subtree,
+   * and the direct children are the rows one edge away from the session. A
+   * host that lists the children directly answers with those rows.
+   * @param {object} subagents - the host's subagents service.
+   * @param {object} agent - the calling agent.
+   * @param {AbortSignal} [signal] - cancellation.
+   * @returns {Promise<object[]>} the direct child rows.
+   */
+  const listChildLanes = async (subagents, agent, signal) => {
+    if (typeof subagents.listDescendants !== 'function') {
+      return await subagents.listChildren(agent.id, signal)
+    }
+    const rows = await subagents.listDescendants(agent.id, signal)
+    return rows.filter((row) => row?.kind === 'child' && (row.depth ?? 1) === 1)
+  }
+
+  /**
+   * One child lane, in the shape the tool result declares.
+   *
+   * Every field the host reports is carried through, and a field the host
+   * does not report is absent rather than empty: the result must not claim a
+   * lane is idle when the host never said so.
+   * @param {object} child - the host's row for one child.
+   * @returns {object} the projected lane.
+   */
+  const projectChildLane = (child) => {
+    const lane = {
+      id: textOrEmpty(child.id),
+      mode: textOrEmpty(child.mode),
+      label: child.label ?? null,
+    }
+    if (typeof child.activity === 'string') lane.activity = child.activity
+    if (typeof child.createdAt === 'number') lane.createdAt = child.createdAt
+    return lane
+  }
+
+  /**
    * The graph module, loaded on demand.
    *
    * The module lives in the package (tools/task-graph/), not in the workspace,
@@ -1366,43 +1470,63 @@ export function buildSwarmToolDefinitions(ctx) {
   }
 
   /**
+   * The role the team root gives a member: it leads the team, or it is a
+   * teammate of the root that leads it.
+   * @param {object} agent - the calling agent.
+   * @returns {string} the role, never undefined.
+   */
+  const teamRoleOf = (agent) => {
+    const subagents = optionalService(ctx, 'subagents')
+    if (subagents === undefined || typeof subagents.rootOf !== 'function') return ''
+    try {
+      return subagents.rootOf(agent) === agent ? 'lead' : 'teammate'
+    } catch {
+      return ''
+    }
+  }
+
+  /**
    * The team this session belongs to, when it belongs to one.
+   *
+   * A host that keeps a membership per agent names it here. A host that
+   * carries Team as a selection on the tree root answers instead: a caller
+   * whose tree has Team on belongs to that team, and the role is the one the
+   * tree root gives it — the root leads it, a member is a teammate of it.
    * @param {object} agent - the calling agent.
    * @returns {object | undefined} the membership.
    */
   const membershipOf = (agent) => {
     const teams = requireTeams()
     try {
-      return teams.tryMembership(agent)
-    } catch {
-      return undefined
+      if (typeof teams.tryMembership === 'function') return teams.tryMembership(agent)
+      if (teams.isEnabled(agent) !== true) return undefined
+      return { role: teamRoleOf(agent) }
+    } catch (error) {
+      // A session without a live root has no team; every other failure is
+      // the host's own and is reported rather than read as an absence.
+      if (error?.code === 'UNAUTHORIZED') return undefined
+      throw error
     }
   }
 
   /**
-   * The agent that owns an agent, when the host still knows.
+   * The agent that created an agent, when the host still knows it.
    *
-   * The host exposes no parent accessor, so the lineage is walked with
-   * isOwnedBy, which is true only while the exact child entry is live under
-   * that owner.
-   * @param {object} agent - the agent whose owner is looked for.
-   * @returns {object | undefined} the owner, when one is live.
+   * The host records the creator in the child's Session header, so the lineage
+   * is walked through that field: the creator is the live agent that owns
+   * that Session id. A creator that is no longer live ends the walk.
+   * @param {object} agent - the agent whose creator is looked for.
+   * @returns {object | undefined} the creator, when one is live.
    */
   const ownerOf = (agent) => {
-    let agents = []
+    const creatorId = agent?.session?.header?.parentSession
+    if (typeof creatorId !== 'string' || creatorId.length === 0) return undefined
     try {
-      agents = ctx.agents.list()
+      const creator = ctx.agents.get(creatorId)
+      return creator === undefined || creator === null ? undefined : creator
     } catch {
-      agents = []
+      return undefined
     }
-    return agents.find((candidate) => {
-      if (candidate?.id === agent?.id) return false
-      try {
-        return ctx.agents.isOwnedBy(agent.id, candidate) === true
-      } catch {
-        return false
-      }
-    })
   }
 
   /**
@@ -1911,17 +2035,12 @@ export function buildSwarmToolDefinitions(ctx) {
         if (action === 'list') {
           let children
           try {
-            children = await subagents.listChildren(agent.id, exec.signal)
+            children = await listChildLanes(subagents, agent, exec.signal)
           } catch (error) {
             throw new Error(`swarm_child could not list the child lanes: ${error?.message ?? String(error)}`)
           }
           return {
-            children: children.map((child) => ({
-              id: textOrEmpty(child.id),
-              mode: textOrEmpty(child.mode),
-              label: child.label ?? null,
-              createdAt: child.createdAt === undefined ? null : child.createdAt,
-            })),
+            children: children.map(projectChildLane),
           }
         }
         const target = args?.target
@@ -1930,7 +2049,7 @@ export function buildSwarmToolDefinitions(ctx) {
         }
         let children
         try {
-          children = await subagents.listChildren(agent.id, exec.signal)
+          children = await listChildLanes(subagents, agent, exec.signal)
         } catch (error) {
           throw new Error(`swarm_child could not read the child lanes: ${error?.message ?? String(error)}`)
         }

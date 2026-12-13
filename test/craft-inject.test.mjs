@@ -380,9 +380,9 @@ const skillRegistrations = []
 const commandRegistrations = []
 const host = new ModelContext()
 host.provide('systemPrompt', { section: () => () => {} })
-host.provide('agents', { list: () => [], get: () => undefined, roots: () => [], isOwnedBy: () => false })
+host.provide('agents', { list: () => [], get: () => undefined })
 host.provide('skills', { register: (definition) => { skillRegistrations.push(definition); return () => {} } })
-host.provide('tools', { register: () => () => {}, schemas: () => [] })
+host.provide('tools', { register: () => () => {}, getAll: () => [] })
 host.provide('commands', { register: (definition) => { commandRegistrations.push(definition); return () => {} } })
 host.plugin({ inject: bundle.inject, apply: bundle.apply })
 

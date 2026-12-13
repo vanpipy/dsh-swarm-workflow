@@ -259,19 +259,19 @@ function mountHost(options = {}) {
   const registered = []
   const ctx = new ModelContext()
   ctx.provide('systemPrompt', { section: () => () => {} })
-  ctx.provide('agents', { list: () => [], get: () => undefined, roots: () => [], isOwnedBy: () => false })
+  ctx.provide('agents', { list: () => [], get: () => undefined })
   ctx.provide('skills', { register: () => () => {} })
   ctx.provide('tools', {
     register: (definition) => {
       registered.push(definition.name)
       return () => {}
     },
-    schemas: () => [],
+    getAll: () => [],
   })
   ctx.provide('commands', { register: () => () => {} })
   ctx.provide('worktrees', { create: async () => ({}) })
-  ctx.provide('agentTeams', { tryMembership: () => undefined })
-  ctx.provide('subagents', { listChildren: async () => [] })
+  ctx.provide('agentTeams', { isEnabled: () => false })
+  ctx.provide('subagents', { rootOf: (agent) => agent, listDescendants: async () => [] })
   if (options.seam !== undefined) ctx.provide('lsp', options.seam)
   ctx.plugin({ inject: bundle.inject, apply: bundle.apply })
   return { registered, ctx }
@@ -371,7 +371,7 @@ function tool(tools, name) {
     },
   }
   const tools = bundle.buildSwarmTools({
-    agents: { roots: () => [], list: () => [], get: () => undefined, isOwnedBy: () => false },
+    agents: { list: () => [], get: () => undefined },
     tools: { register: () => () => {} },
     lsp: seam,
   })
@@ -414,7 +414,7 @@ function tool(tools, name) {
     },
   }
   const refusingTools = bundle.buildSwarmTools({
-    agents: { roots: () => [], list: () => [], get: () => undefined, isOwnedBy: () => false },
+    agents: { list: () => [], get: () => undefined },
     tools: { register: () => () => {} },
     lsp: refusing,
   })
@@ -424,7 +424,7 @@ function tool(tools, name) {
     }, { agent, signal }), 'LSP_UNAVAILABLE')
 
   const withoutSeam = bundle.buildSwarmTools({
-    agents: { roots: () => [], list: () => [], get: () => undefined, isOwnedBy: () => false },
+    agents: { list: () => [], get: () => undefined },
     tools: { register: () => {} },
   })
   check('a host without the seam builds no LSP tool', withoutSeam.some((entry) => entry.name === 'swarm_lsp') === false,
@@ -831,7 +831,7 @@ if (javaLauncher === null) {
   mountHost({ seam: javaSeam })
   await waitFor(() => javaSeam.providers.length > 0)
   const javaTools = bundle.buildSwarmTools({
-    agents: { roots: () => [], list: () => [], get: () => undefined, isOwnedBy: () => false },
+    agents: { list: () => [], get: () => undefined },
     tools: { register: () => () => {} },
     lsp: javaSeam,
   })
@@ -954,7 +954,7 @@ if (javaLauncher === null) {
     },
   }
   const tools = bundle.buildSwarmTools({
-    agents: { roots: () => [], list: () => [], get: () => undefined, isOwnedBy: () => false },
+    agents: { list: () => [], get: () => undefined },
     tools: { register: () => () => {} },
     lsp: seam,
   })

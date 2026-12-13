@@ -116,3 +116,23 @@ function entryAt(header, path) {
   }
   return node
 }
+
+/**
+ * Read one file of the container as text.
+ * @param {string} asarPath - the path of the container.
+ * @param {string} filePath - the path of the file inside the container.
+ * @returns {string|null} the file's text, or null when the path is not there.
+ */
+export function readAsarFile(asarPath, filePath) {
+  const { header, base } = readAsarHeader(asarPath)
+  const node = entryAt(header, filePath)
+  if (node === undefined || node.files !== undefined || node.unpacked === true) return null
+  const fd = openSync(asarPath, 'r')
+  try {
+    const buffer = Buffer.alloc(node.size)
+    readSync(fd, buffer, 0, node.size, base + Number(node.offset))
+    return buffer.toString('utf8')
+  } finally {
+    closeSync(fd)
+  }
+}

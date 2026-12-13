@@ -129,9 +129,9 @@ const skillRegistrations = []
 const commandRegistrations = []
 const host = new ModelContext()
 host.provide('systemPrompt', { section: () => () => {} })
-host.provide('agents', { list: () => [], get: () => undefined, roots: () => [], isOwnedBy: () => false })
+host.provide('agents', { list: () => [], get: () => undefined })
 host.provide('skills', { register: (definition) => { skillRegistrations.push(definition); return () => {} } })
-host.provide('tools', { register: () => () => {}, schemas: () => ALL.map((name) => ({ name })) })
+host.provide('tools', { register: () => () => {}, getAll: () => ALL.map((name) => ({ name })) })
 host.provide('commands', { register: (definition) => { commandRegistrations.push(definition); return () => {} } })
 host.plugin({ inject: bundle.inject, apply: bundle.apply })
 
@@ -704,9 +704,9 @@ const missingBundle = await import(pathToFileURL(join(sandbox, 'swarm-bundle.mjs
 const missingCommands = []
 const missingHost = new ModelContext()
 missingHost.provide('systemPrompt', { section: () => () => {} })
-missingHost.provide('agents', { list: () => [], get: () => undefined, roots: () => [], isOwnedBy: () => false })
+missingHost.provide('agents', { list: () => [], get: () => undefined })
 missingHost.provide('skills', { register: () => () => {} })
-missingHost.provide('tools', { register: () => () => {}, schemas: () => ALL.map((name) => ({ name })) })
+missingHost.provide('tools', { register: () => () => {}, getAll: () => ALL.map((name) => ({ name })) })
 missingHost.provide('commands', { register: (definition) => { missingCommands.push(definition); return () => {} } })
 missingHost.plugin({ inject: missingBundle.inject, apply: missingBundle.apply })
 const missingCommand = missingCommands.find((definition) => definition.name === 'swarm')
