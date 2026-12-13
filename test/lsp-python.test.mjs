@@ -33,8 +33,14 @@ import {
   resolvePythonInterpreter,
 } from '../tools/lsp/index.mjs'
 import { isUpperSnakeCase } from '../tools/code-style/detectors.mjs'
+import { adoptHostRuntime } from './lib/host-interpreter.mjs'
 
 // --- the report -------------------------------------------------------------------
+
+// The front end runs under an interpreter. The host ships one beside its own
+// tools, and the suite adopts that payload, so the arm measures the compiler
+// instead of refusing on a machine whose PATH carries no interpreter.
+adoptHostRuntime()
 
 const checks = []
 const check = (name, ok, detail = '') => {

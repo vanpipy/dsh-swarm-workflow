@@ -50,9 +50,15 @@ import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { LANGUAGES, NOT_DECIDED, RULES } from '../tools/code-style/rules.mjs'
+import { adoptHostRuntime } from './lib/host-interpreter.mjs'
 
 const checks = []
 let failures = 0
+
+// The clauses the corpus names are decided by a compiler. The host ships an
+// interpreter beside its own tools, and the suite adopts that payload, so the
+// measurement asks the compiler instead of naming a toolchain it did not find.
+adoptHostRuntime()
 
 /**
  * Record one check.

@@ -22,6 +22,7 @@
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
+import { adoptHostRuntime } from './lib/host-interpreter.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const suites = [
@@ -63,6 +64,16 @@ let failed = 0
 let checks = 0
 const perSuite = []
 const skippedArms = []
+
+// The arms that measure a compiler need an interpreter. The host ships one
+// beside its own tools, and the suite adopts that payload before it spawns a
+// suite, so the arms measure instead of refusing on a machine whose PATH
+// carries no interpreter. The adoption is reported: a run that measured
+// something has to say what it measured.
+const hostRuntime = adoptHostRuntime()
+if (hostRuntime !== null) {
+  console.log(`HOST RUNTIME: the installed host's payload = ${hostRuntime}`)
+}
 
 for (const suite of suites) {
   console.log(`\n=== ${suite} ===`)

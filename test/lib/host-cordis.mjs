@@ -28,7 +28,7 @@ const PACKAGES = ['cordis', 'cosmokit']
  * host is known to use are tried, the installed one first.
  * @returns {string[]} the roots.
  */
-function installRoots() {
+export function installRoots() {
   const roots = []
   if (process.env.DSH_INSTALL_ROOT !== undefined && process.env.DSH_INSTALL_ROOT !== '') {
     roots.push(process.env.DSH_INSTALL_ROOT)

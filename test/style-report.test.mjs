@@ -38,9 +38,15 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { RULES } from '../tools/code-style/rules.mjs'
+import { adoptHostRuntime } from './lib/host-interpreter.mjs'
 
 const checks = []
 let failures = 0
+
+// The naming clauses are decided by a compiler. The host ships an interpreter
+// beside its own tools, and the suite adopts that payload, so the arm measures
+// the naming clause instead of naming a toolchain it did not find.
+adoptHostRuntime()
 
 /**
  * Record one check.

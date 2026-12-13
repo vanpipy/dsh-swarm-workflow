@@ -61,17 +61,24 @@ import { ModelContext } from './lib/cordis-model.mjs'
 import {
   createCompilerProvider,
   GO_SEMANTICS_SCRIPT,
+  pythonCandidates,
   resetInterpreterCache,
   resolveGoLauncher,
   resolveJavaLauncher,
   resolvePythonInterpreter,
   SWARM_LSP_PROVIDER_ID,
 } from '../tools/lsp/index.mjs'
+import { adoptHostRuntime } from './lib/host-interpreter.mjs'
 
 const here = dirnameOf(import.meta.url)
 const root = resolve(here, '..')
 const fixture = join(here, 'fixtures', 'lsp', 'shadowing.py')
 const fixtureLines = readFileSync(fixture, 'utf8').split(/\r?\n/)
+
+// The front end runs under an interpreter. The host ships one beside its own
+// tools, and the suite adopts that payload, so the arm measures the compiler
+// instead of refusing on a machine whose PATH carries no interpreter.
+adoptHostRuntime()
 
 /**
  * The directory a module URL lives in.
@@ -454,6 +461,42 @@ function tool(tools, name) {
       workspaceRoot: root,
     }),
     { needle: 'DSH_PYTHON' })
+}
+
+// --- 4b. the interpreter the host itself named --------------------------------------
+
+{
+  // The packaged host tells the processes it runs where its own runtime
+  // payload is, and that payload carries the interpreter. A plugin that runs
+  // inside the host reads that setting instead of searching for a directory
+  // the host never uses.
+  const named = pythonCandidates({
+    env: { DSH_PRIMARY_RUNTIME: 'C:\\host\\runtime' },
+    execPath: 'C:\\host\\DeepSeek Harness.exe',
+  })
+  const primary = named.find((entry) => entry.source === 'the host primary runtime')
+  check('the runtime the host names is searched for its interpreter',
+    primary !== undefined && primary.command === 'C:\\host\\runtime\\dependencies\\python\\python.exe',
+    primary === undefined ? 'no primary runtime candidate' : primary.command)
+  check('the interpreter of the named runtime is offered for every layout',
+    named.filter((entry) => entry.source === 'the host primary runtime').length === 4,
+    named.filter((entry) => entry.source === 'the host primary runtime').map((entry) => entry.command).join(','))
+
+  const unnamed = pythonCandidates({
+    env: { DSH_PRIMARY_RUNTIME: '   ' },
+    execPath: 'C:\\host\\DeepSeek Harness.exe',
+  })
+  check('a host that names no runtime offers no primary runtime candidate',
+    unnamed.some((entry) => entry.source === 'the host primary runtime') === false,
+    unnamed.map((entry) => entry.source).join(','))
+
+  const explicit = pythonCandidates({
+    env: { DSH_PYTHON: 'D:\\chosen\\python.exe', DSH_PRIMARY_RUNTIME: 'C:\\host\\runtime' },
+    execPath: 'C:\\host\\DeepSeek Harness.exe',
+  })
+  check('a person who chose an interpreter is still asked first',
+    explicit[0] !== undefined && explicit[0].command === 'D:\\chosen\\python.exe' && explicit[0].source === 'DSH_PYTHON',
+    explicit[0] === undefined ? 'no candidate' : `${explicit[0].source}:${explicit[0].command}`)
 }
 
 // --- 5. the answers come from the compiler --------------------------------------

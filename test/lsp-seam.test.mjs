@@ -42,9 +42,15 @@ import {
   resetInterpreterCache,
   resolvePythonInterpreter,
 } from '../tools/lsp/index.mjs'
+import { adoptHostRuntime } from './lib/host-interpreter.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const root = resolve(here, '..')
+
+// The front end runs under an interpreter. The host ships one beside its own
+// tools, and the suite adopts that payload, so the arm measures the compiler
+// instead of refusing on a machine whose PATH carries no interpreter.
+adoptHostRuntime()
 
 /** The code the refusal carries: an operation the seam does not serve. */
 const UNSUPPORTED = 'LSP_UNSUPPORTED_OPERATION'

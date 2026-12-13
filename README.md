@@ -182,9 +182,16 @@ the code `LSP_COMPILER_UNAVAILABLE`, and the failure names what is missing
 (`DSH_PYTHON`) and every candidate that was tried. It does not return an empty
 answer: an answer with no places reads as "there is nothing here", which is a
 claim the compiler never made. The interpreter is looked for in this order: the
-explicit setting, the runtime beside the running node, the Python the DSH
-runtime shipped, then the names on `PATH`. The last of those is a promise the
-machine may not keep, so it is the last one tried.
+explicit setting, the runtime beside the running node, the runtime the host
+names, the Python the DSH runtime shipped, then the names on `PATH`. The last
+of those is a promise the machine may not keep, so it is the last one tried.
+
+The runtime the host names is the one the packaged host ships: it fills
+`DSH_PRIMARY_RUNTIME` with the payload it runs its own skills under, and that
+payload carries the interpreter beside the rest of its tools. A plugin running
+inside the host asks the host's own setting instead of searching a directory the
+host never uses — the host knows where that payload is, and a plugin that
+guesses an install path breaks when the host moves.
 
 Java is held to the same rule, and its compiler is the machine's: the JDK is
 looked for in `DSH_JAVA_HOME`, then `JAVA_HOME`, then `java` and `javac` on
@@ -652,6 +659,15 @@ wording, so a legitimate rewording does not break them.
 
 ## Notes
 
+* The compiler-backed arms measure on the installed host. The provider asks the
+  host for its runtime payload (`DSH_PRIMARY_RUNTIME`) and offers the
+  interpreter under it, so the Python front end answers inside the running app
+  without a user-scope environment variable that a running process cannot
+  inherit. The suite finds that payload by itself — in the install roots it
+  already knows — and reports the adoption (`HOST RUNTIME: the installed
+  host's payload = …`), so `npm test` measures the compiler-backed arms on the
+  installed host with nothing set by hand. Java and Go are the machine's own:
+  the host ships no JDK and no Go toolchain.
 * The bundle names the host it runs on: `engines.dsh` in `package.json` is
   `^0.3.0-rc.1`, so the host's own compatibility preflight refuses this bundle
   on a host it cannot run it on, instead of loading it and failing later. The

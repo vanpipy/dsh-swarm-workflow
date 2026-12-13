@@ -161,11 +161,37 @@ export function pythonCandidates(options = {}) {
       })
     }
   }
+  candidates.push(...primaryRuntimePythonCandidates(options))
   candidates.push(...runtimePythonCandidates(options))
   for (const name of ['python3', 'python']) {
     candidates.push({ command: name, kind: 'name', source: 'PATH' })
   }
   return candidates
+}
+
+/**
+ * The interpreter inside the runtime the host itself named.
+ *
+ * The packaged host fills `DSH_PRIMARY_RUNTIME` with the runtime payload it
+ * runs its own skills under, and that payload carries the interpreter beside
+ * the rest of its tools. The host knows where that payload is; a plugin
+ * running inside it does not have to guess, so it asks the host's own
+ * setting instead of searching a directory the host never uses.
+ * @param {object} [options] - where to look.
+ * @param {object} [options.env] - the environment to read.
+ * @returns {object[]} the candidates.
+ */
+function primaryRuntimePythonCandidates(options = {}) {
+  const env = options.env ?? process.env
+  const root = firstNonEmpty(env.DSH_PRIMARY_RUNTIME)
+  if (root === null) return []
+  const python = path.join(root, 'dependencies', 'python')
+  return [
+    { command: path.join(python, 'python.exe'), kind: 'path', source: 'the host primary runtime' },
+    { command: path.join(python, 'python3.exe'), kind: 'path', source: 'the host primary runtime' },
+    { command: path.join(python, 'bin', 'python3'), kind: 'path', source: 'the host primary runtime' },
+    { command: path.join(python, 'bin', 'python'), kind: 'path', source: 'the host primary runtime' },
+  ]
 }
 
 /**
