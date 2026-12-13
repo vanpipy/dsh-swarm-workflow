@@ -27,5 +27,8 @@
       "immediately": true,
       "inject": ["@deepseek-ai/dsh-client-ui-conversation"]
     }
+  },
+  "dependencies": {
+    "typescript": "^5.9.3"
   }
 }

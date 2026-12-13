@@ -50,6 +50,7 @@ const suites = [
   'lsp-python.test.mjs',
   'lsp-java.test.mjs',
   'lsp-go.test.mjs',
+  'lsp-typescript.test.mjs',
   'lane-activity.test.mjs',
   'prompt-dedup.test.mjs',
   'host-runtime.test.mjs',

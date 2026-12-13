@@ -302,9 +302,10 @@ function mountHost(options = {}) {
     provider?.extensionToLanguage?.['.py'] === 'python', JSON.stringify(provider?.extensionToLanguage?.['.py']))
   // The registration is a registry of languages, not of one file type: it
   // claims the extensions the seam routes to a front end by, and nothing else
-  // (R-JAVA-1, R-GO-1).
-  check('the provider claims no extension but Python, Java and Go',
-    Object.keys(provider?.extensionToLanguage ?? {}).every((extension) => extension === '.py' || extension === '.java' || extension === '.go'),
+  // (R-JAVA-1, R-GO-1, R-TS-1).
+  const claimed = ['.py', '.java', '.go', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs']
+  check('the provider claims no extension but Python, Java, Go and TypeScript',
+    Object.keys(provider?.extensionToLanguage ?? {}).every((extension) => claimed.includes(extension)),
     JSON.stringify(Object.keys(provider?.extensionToLanguage ?? {})))
   check('the provider reserves an id of its own', provider?.id === SWARM_LSP_PROVIDER_ID, String(provider?.id))
   check('the LSP tool is registered alongside the provider', registered.includes('swarm_lsp'), registered.join(','))
@@ -334,7 +335,7 @@ function mountHost(options = {}) {
   await checkRejects('a question about a file nobody claims is the seam\'s refusal',
     () => seam.query({
       operation: 'hover',
-      filePath: 'src/app.ts',
+      filePath: 'src/app.rs',
       position: { line: 0, character: 0 },
       workspaceRoot: root,
     }),
@@ -614,13 +615,17 @@ if (interpreter === null) {
   // the whole of it, and the seam routes by it.
   check('the plugin registers exactly one provider on the seam',
     seam.providers.length === 1, `got ${seam.providers.length}`)
-  check('the one registration claims .py, .java and .go, and nothing else',
-    JSON.stringify(Object.keys(claims).sort()) === JSON.stringify(['.go', '.java', '.py']),
+  check('the one registration claims the Python, Java, Go and TypeScript extensions, and nothing else',
+    JSON.stringify(Object.keys(claims).sort()) === JSON.stringify(['.cjs', '.go', '.java', '.js', '.jsx', '.mjs', '.py', '.ts', '.tsx']),
     JSON.stringify(Object.keys(claims)))
   check('the registration maps .py to the python language id',
     claims['.py'] === 'python', String(claims['.py']))
   check('the registration maps .java to the java language id',
     claims['.java'] === 'java', String(claims['.java']))
+  check('the registration maps .ts to the typescript language id',
+    claims['.ts'] === 'typescript', String(claims['.ts']))
+  check('the registration maps .js to the typescript language id',
+    claims['.js'] === 'typescript', String(claims['.js']))
 
   // What the provider is HANDED is observed through the provider's own
   // `query`: the seam's routing record says which route it took, and the
@@ -684,6 +689,29 @@ if (interpreter === null) {
     handedFor('test/fixtures/lsp/shadowing.py')?.languageId === 'python',
     JSON.stringify(handedFor('test/fixtures/lsp/shadowing.py')))
 
+  // A TypeScript question takes that road too: the seam routes it by the
+  // file's extension and hands the provider the language id the routing
+  // derived.
+  try {
+    await seam.query({
+      operation: 'hover',
+      filePath: 'test/fixtures/lsp/ts/user.ts',
+      position: { line: 0, character: 0 },
+      workspaceRoot: root,
+    })
+  } catch {
+    // The TypeScript front end may be absent on this machine. The ROUTING is
+    // what this check is about, and the routing happens before the answer.
+  }
+  const typescriptRoute = seam.routed.find((entry) => entry.extension === '.ts')
+  check('a TypeScript question reaches the one registration',
+    typescriptRoute?.provider === provider, JSON.stringify(seam.routed.map((entry) => entry.extension)))
+  check('the seam derives the typescript language id for a TypeScript question',
+    typescriptRoute?.languageId === 'typescript', String(typescriptRoute?.languageId))
+  check('the provider is handed the typescript language id the seam derived',
+    handedFor('test/fixtures/lsp/ts/user.ts')?.languageId === 'typescript',
+    JSON.stringify(handedFor('test/fixtures/lsp/ts/user.ts')))
+
   // The provider dispatches on that id: a machine with no compiler at all
   // refuses, and the refusal names the compiler the question asked for — the
   // Java front end for a Java question, the Python front end for a Python
@@ -708,6 +736,15 @@ if (interpreter === null) {
       languageId: 'python',
     }),
     { code: 'LSP_COMPILER_UNAVAILABLE', needle: 'no Python interpreter was found' })
+  await checkRejects('a TypeScript question reaches the TypeScript front end',
+    () => withoutCompilers.query({
+      operation: 'hover',
+      filePath: 'test/fixtures/lsp/ts/user.ts',
+      position: { line: 0, character: 0 },
+      workspaceRoot: root,
+      languageId: 'typescript',
+    }),
+    { code: 'LSP_COMPILER_UNAVAILABLE', needle: 'no TypeScript compiler was found' })
 }
 
 // --- 7. the Java front end answers from the compiler (R-JAVA-2, R-JAVA-3) ---------
@@ -1373,6 +1410,80 @@ if (goLauncher === null) {
 }
 
 // --- the report -----------------------------------------------------------------
+
+// --- 12. the TypeScript arm answers from the compiler's language service --------
+
+{
+  const tsRoot = join(here, 'fixtures', 'lsp', 'ts')
+  const tsFixture = join(tsRoot, 'user.ts')
+  const tsBase = join(tsRoot, 'base.ts')
+
+  /**
+   * Where a name sits in a TypeScript fixture, the front end's own way:
+   * zero-based, as its own contract says.
+   * @param {string} file - the file to look in.
+   * @param {string} needle - the text of the line the name is on.
+   * @param {string} name - the name itself.
+   * @returns {{line: number, character: number}} the position.
+   */
+  function tsAt(file, needle, name) {
+    const lines = readFileSync(file, 'utf8').split(/\r?\n/)
+    const index = lines.findIndex((line) => line.includes(needle))
+    return { line: index, character: lines[index].indexOf(name) }
+  }
+
+  const seam = fakeSeam()
+  mountHost({ seam })
+  await waitFor(() => seam.providers.length > 0)
+
+  const use = tsAt(tsFixture, 'return greet(name)', 'greet')
+  const declaration = tsAt(tsBase, 'export function greet(', 'greet')
+
+  // The seam routes the question by the file's extension, the provider answers
+  // in the seam's own shape, and the answer names the file the name is bound
+  // in — across the module boundary, from the compiler's own language service.
+  const answer = await seam.query({
+    operation: 'goToDefinition',
+    filePath: tsFixture,
+    position: use,
+    workspaceRoot: tsRoot,
+  })
+  check('the provider answers a TypeScript question with the seam\'s own shape',
+    answer?.kind === 'locations'
+      && Array.isArray(answer.locations)
+      && answer.locations.length === 1,
+    `the answer was ${JSON.stringify(answer)}`)
+  check('the answer names the file the name is bound in, across the module boundary',
+    String(answer?.locations?.[0]?.uri ?? '').endsWith('/ts/base.ts')
+      && answer.locations[0].range.start.line === declaration.line
+      && answer.locations[0].range.start.character === declaration.character,
+    `the answer was ${JSON.stringify(answer)}`)
+
+  // A machine with no TypeScript compiler is a NAMED failure, and the name says
+  // what to change and what was tried — the same shape the Java and Go arms
+  // have. The candidate list is offered on purpose, so the question is asked
+  // exactly the same way on every machine.
+  resetInterpreterCache()
+  const withoutCompiler = createCompilerProvider({
+    typescriptCandidates: [{ location: 'swarm-lsp-no-such-typescript', kind: 'path', source: 'the suite' }],
+  })
+  const tsQuestion = {
+    operation: 'goToDefinition',
+    filePath: tsFixture,
+    position: use,
+    workspaceRoot: tsRoot,
+    languageId: 'typescript',
+  }
+  await checkRejects('a TypeScript question with no compiler fails instead of answering',
+    () => withoutCompiler.query(tsQuestion),
+    { code: 'LSP_COMPILER_UNAVAILABLE', needle: 'no TypeScript compiler was found' })
+  await checkRejects('the TypeScript failure names the setting to change',
+    () => withoutCompiler.query(tsQuestion),
+    { needle: 'DSH_TYPESCRIPT' })
+  await checkRejects('the TypeScript failure names what was tried, and the list is never empty',
+    () => withoutCompiler.query(tsQuestion),
+    { needle: 'swarm-lsp-no-such-typescript' })
+}
 
 const failed = checks.filter((entry) => !entry.ok)
 console.log(`SUITE CHECKS: ${checks.length}`)

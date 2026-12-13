@@ -215,14 +215,36 @@ nothing is left behind. The front end is standard library only — no module of
 its own and no dependency to fetch — so it runs on a machine with no module
 cache and no network.
 
-The provider ships at `tools/lsp/index.mjs`, and the three analyzers it drives
-at `tools/lsp/python-semantics/python-semantics.py`,
-`tools/lsp/java-semantics/JavaSemantics.java` and
-`tools/lsp/go-semantics/go-semantics.go` — one directory per language, so
-the three front ends have the same shape; all four are in the package, so an
-installed plugin carries its own front ends. The Java one is run in the
-compiler's source-file mode, which needs a JDK and writes nothing, so no
-cache and no class files are left behind.
+TypeScript and JavaScript are answered the same way, from the TypeScript
+compiler's own language service — the compiler builds its own program and the
+service answers from that program, so a name that is shadowed, imported
+through a re-export, or declared in a `.d.ts` beside the implementation is
+answered by the compiler's binding and not by a text search. There is no
+language server in this path either, and the plugin ships none: the compiler
+is the front end. The compiler is a library, so this one answers in process —
+no child process, no second copy of the tree.
+
+The compiler is held to the same rule as the other three, and its copy is the
+one the bundle installs: the compiler is looked for in `DSH_TYPESCRIPT`, then
+the workspace's own `typescript`, then the copy the plugin carries, and a
+machine with none of them gets the same refusal — the same code, and a failure
+that names the TypeScript compiler it did not find and every candidate it
+tried. The plugin carries the compiler as a dependency, so an installed
+bundle answers TypeScript without the machine carrying a toolchain of its own.
+The front end reads the project's own `tsconfig.json` when there is one, so
+the compiler decides the paths, the module resolution and the strictness the
+way the project's own build does; a project with no `tsconfig.json` is read
+with the compiler's defaults.
+
+The provider ships at `tools/lsp/index.mjs`, and the analyzers it drives at
+`tools/lsp/python-semantics/python-semantics.py`,
+`tools/lsp/java-semantics/JavaSemantics.java`,
+`tools/lsp/go-semantics/go-semantics.go` and
+`tools/lsp/typescript-semantics/typescript-semantics.mjs` — one directory per
+language, so the four front ends have the same shape; all five are in the
+package, so an installed plugin carries its own front ends. The Java one is
+run in the compiler's source-file mode, which needs a JDK and writes nothing,
+so no cache and no class files are left behind.
 
 The seam itself is the host's, not the plugin's: the host mounts
 `@deepseek-ai/dsh-lsp`, and a profile that wants the capability mounts it
@@ -561,7 +583,7 @@ README.md                     this file: what the bundle does, how it is install
 test/                         the suite that travels with the bundle
 tools/task-graph/             the task-graph derivation the `swarm_graph` tool runs: `derive.mjs` reads the artefacts, `ops.mjs` answers the five questions, `index.mjs` is the entry point, `cli.mjs` and `build.mjs` are the command line
 tools/code-style/               the style measurement: `check.mjs` takes an implementation and reports, `rules.mjs` holds the corpus's own rule texts and the anchoring check that refuses to measure a rule that has moved, `detectors.mjs` decides the clauses a line's shape can decide — counts and places, no score, no grade — and `semantic.mjs` asks the compiler for the clauses a declaration's kind decides, through the LSP provider's own in-process client (`node tools/code-style/check.mjs <path>`)
-tools/lsp/                     the compiler-backed LSP provider: `index.mjs` finds an interpreter, a JDK or a Go toolchain and answers the seam's four operations for Python, for Java and for Go — and the fifth question `documentSymbols`, which the style measurement asks in process, so the host's own seam keeps its four — `python-semantics/python-semantics.py` is the analyzer that reads the interpreter's own front end (`ast` and `symtable`), `java-semantics/JavaSemantics.java` is the analyzer that reads javac's own semantic model (`com.sun.source`), and `go-semantics/go-semantics.go` is the analyzer that reads the Go toolchain's own type checker (`go/types`)
+tools/lsp/                     the compiler-backed LSP provider: `index.mjs` finds an interpreter, a JDK, a Go toolchain or the TypeScript compiler and answers the seam's four operations for Python, for Java, for Go and for TypeScript/JavaScript — and the fifth question `documentSymbols`, which the style measurement asks in process, so the host's own seam keeps its four — `python-semantics/python-semantics.py` is the analyzer that reads the interpreter's own front end (`ast` and `symtable`), `java-semantics/JavaSemantics.java` is the analyzer that reads javac's own semantic model (`com.sun.source`), `go-semantics/go-semantics.go` is the analyzer that reads the Go toolchain's own type checker (`go/types`), and `typescript-semantics/typescript-semantics.mjs` is the front end that reads the TypeScript compiler's own language service, in process
 tools/lane/                    the lane's own activity, measured: `activity.mjs` reads the host's session record and reports what a lane did — the turns, the steps, the reads per path, the edits, the compactions, the distance from the last edit — and the verdict, decided turn by turn, so a lane that is looping is told apart from a lane that is thinking
 GRAPH-CAPABILITY.md           the task graph written down: every node and edge type, the rule behind each edge, the five questions, the id conventions, and what is a cache
 ```
@@ -574,7 +596,7 @@ npm test
 
 The runner starts every suite in its own process and exits non-zero when one
 fails, and its last line names how many suites ran and how many checks they
-made (`ALL SUITES PASSED (27 suites, N checks)`). The suites under `test/` cover
+made (`ALL SUITES PASSED (28 suites, N checks)`). The suites under `test/` cover
 the prompt composition and gating (`render-prompt.test.mjs`), the primitives
 against stub host services (`swarm-tools.test.mjs`), the derived task graph and
 its own tool (`swarm-graph.test.mjs`), the parsing and
@@ -638,7 +660,10 @@ interface method resolves to the implementation; for Go a field shadowed by a
 local resolves to the one under the cursor, the field and the local keep their
 own reference sets, a promoted member resolves to the field it was promoted
 from, and an interface method resolves to the method that implements it
-(`lsp-provider.test.mjs`). Each front end is held still on its own: that the Python analyzer tells a module-level constant from a variable by the constant form, and follows an import to the definition it names and to the use sites in the importing file (`lsp-python.test.mjs`); that the Java analyzer refuses a file that does not compile and names the compiler's own diagnostic, resolves an imported type across the packages under either workspace root, and answers a whole package at once (`lsp-java.test.mjs`); that the Go analyzer leaves the defining package and answers a use site in the importing package with the declaration that use names (`lsp-go.test.mjs`); and that the seam refuses an operation it does not serve instead of answering an empty one (`lsp-seam.test.mjs`). And the lane's own activity is held still: that a lane is found by its session id, by a substring of its label and by its parent session, that a lane which re-reads one path, compacts and never edits is reported thrashing while a lane that edits is reported working and a lane that only reads is reported reading, that a lane that has been silent is reported idle with the verdict of its last turn named beside it, that one file read by two spellings is one file, that the distance from the last edit is reported in steps, that a lane that is not there and a transcript that cannot be decoded are both refused by name, and that the store is read and never written (`lane-activity.test.mjs`). And the shipped prompt is held still against itself: that every rule the bundle states is present in the file that owns it and in no other file, that the file which lost a rule carries the pointer that names its home, that no long sentence of the shipped prompt is stated twice except the two mirrors the source names — the policy and its method mirror, and the craft files' shared core — and that the four prompt files stay inside the size budget the round reached (`prompt-dedup.test.mjs`). And the bundle is held still against the installed host: the host's own packed container is read, the host's own agent registry build is read out of it and checked for the members it carries, a path the container does not carry reads as null instead of raising, the host's own cordis runtime is extracted from it, the bundle is applied to a context that runtime built, and the prompt is assembled for the Coordinator, for a delegated worker and for a delegated worker the host cannot place — three different answers, and none of them raises (`host-runtime.test.mjs`). The report the measurement writes is held still too: that one path base runs through the whole report, that the walk skips the directories that hold no source, that the files the compiler refused are listed as a list, and that the oracle's reason names the refusal (`style-report.test.mjs`). The method
+(`lsp-provider.test.mjs`); and for TypeScript a name imported across a module
+boundary resolves to the declaration that import names, the reference set keeps
+the import clause among its binding sites, and a JavaScript file is answered by
+the same compiler (`lsp-provider.test.mjs`). Each front end is held still on its own: that the Python analyzer tells a module-level constant from a variable by the constant form, and follows an import to the definition it names and to the use sites in the importing file (`lsp-python.test.mjs`); that the Java analyzer refuses a file that does not compile and names the compiler's own diagnostic, resolves an imported type across the packages under either workspace root, and answers a whole package at once (`lsp-java.test.mjs`); that the Go analyzer leaves the defining package and answers a use site in the importing package with the declaration that use names (`lsp-go.test.mjs`); that the TypeScript front end answers a name across a module boundary from the compiler's own program, keeps the import clause among the binding sites, answers a JavaScript file with the same compiler, and refuses the symbol question it does not serve (`lsp-typescript.test.mjs`); and that the seam refuses an operation it does not serve instead of answering an empty one (`lsp-seam.test.mjs`). And the lane's own activity is held still: that a lane is found by its session id, by a substring of its label and by its parent session, that a lane which re-reads one path, compacts and never edits is reported thrashing while a lane that edits is reported working and a lane that only reads is reported reading, that a lane that has been silent is reported idle with the verdict of its last turn named beside it, that one file read by two spellings is one file, that the distance from the last edit is reported in steps, that a lane that is not there and a transcript that cannot be decoded are both refused by name, and that the store is read and never written (`lane-activity.test.mjs`). And the shipped prompt is held still against itself: that every rule the bundle states is present in the file that owns it and in no other file, that the file which lost a rule carries the pointer that names its home, that no long sentence of the shipped prompt is stated twice except the two mirrors the source names — the policy and its method mirror, and the craft files' shared core — and that the four prompt files stay inside the size budget the round reached (`prompt-dedup.test.mjs`). And the bundle is held still against the installed host: the host's own packed container is read, the host's own agent registry build is read out of it and checked for the members it carries, a path the container does not carry reads as null instead of raising, the host's own cordis runtime is extracted from it, the bundle is applied to a context that runtime built, and the prompt is assembled for the Coordinator, for a delegated worker and for a delegated worker the host cannot place — three different answers, and none of them raises (`host-runtime.test.mjs`). The report the measurement writes is held still too: that one path base runs through the whole report, that the walk skips the directories that hold no source, that the files the compiler refused are listed as a list, and that the oracle's reason names the refusal (`style-report.test.mjs`). The method
 suite also reads the craft files
 themselves: it asserts that each of the nine still carries the sections its
 design names — the three checks and the twelve shared pieces in the shared
@@ -668,6 +693,16 @@ wording, so a legitimate rewording does not break them.
   host's payload = …`), so `npm test` measures the compiler-backed arms on the
   installed host with nothing set by hand. Java and Go are the machine's own:
   the host ships no JDK and no Go toolchain.
+* The TypeScript compiler is the bundle's own: `typescript` is a dependency of
+  `package.json`, so an installed bundle answers TypeScript and JavaScript
+  without the machine carrying a toolchain of its own. The front end runs the
+  compiler in process, reads the project's own `tsconfig.json` when there is
+  one, and refuses with the same code the other arms refuse with
+  (`LSP_COMPILER_UNAVAILABLE`) when the compiler cannot be found at all. A
+  compiler that loads but does not offer the API the front end drives — a
+  language service, and a way to read a source file — is refused by name and
+  with the version it reports, so the answer comes from a compiler that can
+  answer it.
 * The bundle names the host it runs on: `engines.dsh` in `package.json` is
   `^0.3.0-rc.1`, so the host's own compatibility preflight refuses this bundle
   on a host it cannot run it on, instead of loading it and failing later. The

@@ -28,6 +28,15 @@ import { isCamelCase, isPascalCase, isSnakeCase, isUpperSnakeCase } from './dete
 /** The provider's own table: the extension → the language the seam serves. */
 const SERVED = compilerProvider.EXTENSION_TO_LANGUAGE ?? {}
 
+/**
+ * The languages whose front end answers the symbol question.
+ *
+ * The seam serves more languages than it answers this question for: the
+ * TypeScript front end answers the four navigation questions and not the
+ * symbol one, so TypeScript files keep the text measurement.
+ */
+const SYMBOL_LANGUAGES = compilerProvider.DOCUMENT_SYMBOL_LANGUAGES ?? Object.values(SERVED)
+
 /** The operation the seam answers with the symbols this pass reads. */
 const OPERATION = 'documentSymbols'
 
@@ -751,11 +760,11 @@ export async function measureSemantics(measured, options = {}) {
   const refused = []
   const oracles = []
   for (const [language, files] of groups) {
-    if (!Object.values(SERVED).includes(language)) {
+    if (!SYMBOL_LANGUAGES.includes(language)) {
       oracles.push({
         language,
         oracle: 'text',
-        reason: `the seam does not serve ${language}; the text measurement decides it`,
+        reason: `the seam does not answer the symbol question for ${language}; the text measurement decides it`,
       })
       continue
     }

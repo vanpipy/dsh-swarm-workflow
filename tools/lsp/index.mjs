@@ -2,7 +2,7 @@
  * The compiler-backed provider for the host's LSP seam.
  *
  * The host's seam routes a navigation question to a provider by file
- * extension. This provider answers for three languages, from three compilers,
+ * extension. This provider answers for four languages, from four compilers,
  * through one registration:
  *
  *   - Python: the interpreter that is on the machine reads the file with the
@@ -14,11 +14,17 @@
  *     that asks javac's semantic model (`java-semantics/JavaSemantics.java`);
  *   - Go: the Go toolchain's own compiler answers the same way, through a
  *     front end that asks go/types (`go-semantics/go-semantics.go`).
+ *   - TypeScript and JavaScript: the TypeScript compiler's own language
+ *     service answers the same way, through a front end that asks the
+ *     compiler's own model (`typescript-semantics/typescript-semantics.mjs`).
+ *     That compiler is a library and not a program to run, so this one front
+ *     end answers in this process, in the provider's own.
  *
  * The seam hands the provider the language id its own routing derived, so the
  * provider dispatches on that id: a `.java` question reaches the Java front
- * end, a `.go` question reaches the Go front end and a `.py` question reaches
- * the Python front end, through one registration.
+ * end, a `.go` question reaches the Go front end, a `.py` question reaches the
+ * Python front end and a `.ts` question reaches the TypeScript front end,
+ * through one registration.
  *
  * The seam's protocol is one JSON request in and one JSON answer out. This
  * module is the half that speaks to the compiler and hands the answer back
@@ -37,18 +43,37 @@
  * machine with no Go toolchain is the same story with the toolchain's name,
  * and the toolchain is found even when the process's own PATH has gone stale,
  * because the machine's own PATH is read from the registry; and a file the
- * compiler cannot parse is reported as exactly that.
+ * compiler cannot parse is reported as exactly that. A machine with no
+ * TypeScript compiler is the same story: the setting that names it is named,
+ * and every candidate that was tried is named with the reason it failed.
  */
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import * as typescriptFrontEnd from './typescript-semantics/typescript-semantics.mjs'
 
 /** The id the provider reserves on the seam. */
 export const SWARM_LSP_PROVIDER_ID = 'swarm-compiler'
 
-/** The extensions the provider answers for, and the language each one names. */
-export const EXTENSION_TO_LANGUAGE = Object.freeze({ '.py': 'python', '.java': 'java', '.go': 'go' })
+/**
+ * The extensions the provider answers for, and the language each one names.
+ *
+ * The TypeScript compiler reads JavaScript as well as TypeScript, so one
+ * front end answers for both, and the language id is the compiler's own name
+ * for it either way.
+ */
+export const EXTENSION_TO_LANGUAGE = Object.freeze({
+  '.py': 'python',
+  '.java': 'java',
+  '.go': 'go',
+  '.ts': 'typescript',
+  '.tsx': 'typescript',
+  '.js': 'typescript',
+  '.jsx': 'typescript',
+  '.mjs': 'typescript',
+  '.cjs': 'typescript',
+})
 
 /** The questions the provider answers. */
 export const LSP_OPERATIONS = Object.freeze([
@@ -75,6 +100,9 @@ export const GO_SEMANTICS_SCRIPT = fileURLToPath(new URL('./go-semantics/go-sema
 
 /** The go launcher, as the machine names it. */
 const GO_BINARY = process.platform === 'win32' ? 'go.exe' : 'go'
+
+/** The TypeScript compiler the plugin ships with, as the plugin names it. */
+const PLUGIN_COMPILER_LOCATION = fileURLToPath(new URL('../../node_modules/typescript', import.meta.url))
 
 /**
  * The registry keys that hold the machine's own PATH, in the order the machine
@@ -104,6 +132,9 @@ let cachedGoLauncher = null
 /** The machine's own PATH values, read from the registry once per session. */
 let cachedMachinePathValues = null
 
+/** The TypeScript compiler that was found, so the search happens once per session. */
+let cachedTypeScriptCompiler = null
+
 /**
  * Forget the compilers this module found.
  *
@@ -121,6 +152,8 @@ export function resetInterpreterCache() {
   cachedJavaLauncher = null
   cachedGoLauncher = null
   cachedMachinePathValues = null
+  cachedTypeScriptCompiler = null
+  typescriptFrontEnd.resetServiceCache()
 }
 
 /**
@@ -255,6 +288,41 @@ export function goCandidates(options = {}) {
   for (const directory of machinePathDirectories(options)) {
     candidates.push({ command: path.join(directory, GO_BINARY), kind: 'path', source: 'the machine PATH' })
   }
+  return candidates
+}
+
+/**
+ * The TypeScript compilers this machine may have, in the order they are tried.
+ *
+ * The explicit setting comes first, because a person who set it meant it. The
+ * workspace's own compiler comes next, because a project that has a compiler
+ * installed has one that knows that project's own types. The plugin's own copy
+ * comes last, because the plugin declares the compiler it needs and so ships
+ * with it.
+ *
+ * A compiler is a directory of files and not a program on PATH, so a
+ * candidate names the place the package sits in, not a command to run.
+ * @param {object} [options] - where to look.
+ * @param {object} [options.env] - the environment to read.
+ * @param {string} [options.workspaceRoot] - the workspace the question is about.
+ * @returns {object[]} the candidates, each with the location and where it came from.
+ */
+export function typescriptCandidates(options = {}) {
+  const env = options.env ?? process.env
+  const candidates = []
+  const explicit = firstNonEmpty(env.DSH_TYPESCRIPT)
+  if (explicit !== null) {
+    candidates.push({ location: explicit, kind: 'path', source: 'DSH_TYPESCRIPT' })
+  }
+  const workspace = firstNonEmpty(options.workspaceRoot, env.DSH_WORKSPACE_ROOT)
+  if (workspace !== null) {
+    candidates.push({
+      location: path.join(workspace, 'node_modules', 'typescript'),
+      kind: 'path',
+      source: 'the workspace',
+    })
+  }
+  candidates.push({ location: PLUGIN_COMPILER_LOCATION, kind: 'path', source: 'the plugin' })
   return candidates
 }
 
@@ -729,6 +797,94 @@ async function goLauncherFrom(candidates, options = {}) {
 }
 
 /**
+ * The TypeScript compiler this machine has.
+ *
+ * The search happens once and the answer is kept: a navigation question is
+ * asked many times in a session and the compiler does not change in the
+ * middle of one.
+ *
+ * A caller that already knows which compiler to use says so, and a caller
+ * that wants the search to fail on purpose says so too: the option
+ * `typescriptCandidates` replaces the list this machine offers, the same way
+ * `candidates` does for the other languages, so the question asked of "a
+ * machine with no TypeScript compiler" is asked exactly, on every machine. An
+ * explicitly offered list is searched every time and its answer is not
+ * remembered: it is the caller's question, and a compiler found by an earlier
+ * search would answer a different one.
+ * @param {object} [options] - where to look.
+ * @param {string} [options.typescriptPath] - the compiler the caller already knows.
+ * @param {object[]} [options.typescriptCandidates] - the candidates to try, instead of the ones this machine offers.
+ * @param {object[]} [options.candidates] - the candidates to try, instead of the ones this machine offers.
+ * @param {object} [options.env] - the environment to read.
+ * @param {string} [options.workspaceRoot] - the workspace the question is about.
+ * @returns {Promise<object>} the compiler, with the version it reports and the
+ *   place it was found in.
+ */
+export async function resolveTypeScriptCompiler(options = {}) {
+  if (typeof options.typescriptPath === 'string' && options.typescriptPath.trim().length > 0) {
+    const loaded = typescriptFrontEnd.tryLoadCompiler(options.typescriptPath.trim())
+    if (loaded.compiler === null) {
+      throw compilerMissing('TypeScript compiler', 'Set DSH_TYPESCRIPT to the compiler to use', [
+        `${options.typescriptPath.trim()} (${loaded.reason})`,
+      ])
+    }
+    return { compiler: loaded.compiler, version: loaded.version, location: options.typescriptPath.trim() }
+  }
+  const offered = Array.isArray(options.typescriptCandidates)
+    ? options.typescriptCandidates
+    : (Array.isArray(options.candidates) ? options.candidates : null)
+  if (offered !== null) return typeScriptCompilerFrom(offered, { cache: false })
+  if (cachedTypeScriptCompiler !== null) return cachedTypeScriptCompiler
+  return typeScriptCompilerFrom(typescriptCandidates(options))
+}
+
+/**
+ * The compiler the first candidate that loads offers.
+ *
+ * @param {object[]} candidates - the candidates to try.
+ * @param {object} [options] - how the result is kept.
+ * @param {boolean} [options.cache] - whether a compiler found here is remembered for the session.
+ * @returns {Promise<object>} the compiler, with the version it reports and the
+ *   place it was found in.
+ */
+async function typeScriptCompilerFrom(candidates, options = {}) {
+  const remember = options.cache !== false
+  const tried = []
+  for (const candidate of candidates) {
+    const location = candidateLocation(candidate)
+    if (location.length === 0) continue
+    const loaded = typescriptFrontEnd.tryLoadCompiler(location)
+    if (loaded.compiler === null) {
+      tried.push(`${location} (${loaded.reason})`)
+      continue
+    }
+    const found = { compiler: loaded.compiler, version: loaded.version, location }
+    if (remember) cachedTypeScriptCompiler = found
+    return found
+  }
+  throw compilerMissing('TypeScript compiler', 'Set DSH_TYPESCRIPT to the compiler to use', tried)
+}
+
+/**
+ * The place a candidate names the compiler in.
+ *
+ * A candidate may name it as its own place, or as a command — the shape the
+ * other three languages use — because the same list is read by all of them.
+ * @param {object} candidate - the candidate.
+ * @returns {string} the place, or an empty string when the candidate names
+ *   nothing.
+ */
+function candidateLocation(candidate) {
+  if (typeof candidate?.location === 'string' && candidate.location.trim().length > 0) {
+    return candidate.location.trim()
+  }
+  if (typeof candidate?.command === 'string' && candidate.command.trim().length > 0) {
+    return candidate.command.trim()
+  }
+  return ''
+}
+
+/**
  * The file the question is about, as an absolute path.
  *
  * A relative path is resolved against the workspace root the seam was given,
@@ -965,6 +1121,49 @@ export async function runGoAnalysis(request, options = {}) {
 }
 
 /**
+ * Ask the TypeScript compiler one question.
+ *
+ * The compiler is a library and not a program to run, so the front end that
+ * asks it lives in this process and answers in the same shape the other three
+ * front ends answer in. The positions are the seam's own: zero-based, exactly
+ * as the other front ends receive them.
+ *
+ * The compiler's own failures carry the seam's own codes, so a failure that
+ * named itself is carried on unchanged. A failure the compiler raised without
+ * saying what it was is named here, and nothing is guessed in its place.
+ *
+ * @param {object} request - the seam's request.
+ * @param {object} [options] - how to ask.
+ * @param {string} [options.typescriptPath] - the compiler to use.
+ * @param {object[]} [options.candidates] - the candidates to try, instead of the ones this machine offers.
+ * @param {object} [options.env] - the environment to read.
+ * @param {string} [options.workspaceRoot] - the workspace the question is about.
+ * @returns {Promise<object>} the front end's answer.
+ */
+export async function runTypeScriptAnalysis(request, options = {}) {
+  const found = await resolveTypeScriptCompiler(options)
+  const position = request?.position ?? {}
+  try {
+    return typescriptFrontEnd.answer(found.compiler, {
+      operation: typeof request?.operation === 'string' ? request.operation : '',
+      filePath: resolveFilePath(request),
+      position: {
+        line: Number.isInteger(position.line) ? position.line : 0,
+        character: Number.isInteger(position.character) ? position.character : 0,
+      },
+      workspaceRoot: typeof request?.workspaceRoot === 'string' ? request.workspaceRoot : '',
+    })
+  } catch (error) {
+    if (error !== null && typeof error === 'object' && typeof error.code === 'string') throw error
+    const failure = new Error(
+      `the TypeScript compiler could not answer: ${error?.message ?? String(error)}`,
+    )
+    failure.code = 'LSP_COMPILER_FAILED'
+    throw failure
+  }
+}
+
+/**
  * The directory the Go front end runs in.
  *
  * The front end runs in its own directory, so the module context it works in
@@ -1051,10 +1250,28 @@ function workspaceUri(request) {
  */
 function languageFor(request) {
   const languageId = typeof request?.languageId === 'string' ? request.languageId.trim() : ''
-  if (languageId.length > 0) return languageId
+  if (languageId.length > 0) return normalizeLanguage(languageId)
   const filePath = typeof request?.filePath === 'string' ? request.filePath.trim() : ''
   const extension = path.extname(filePath).toLowerCase()
   return EXTENSION_TO_LANGUAGE[extension] ?? 'python'
+}
+
+/**
+ * The front end a language id names.
+ *
+ * The TypeScript compiler reads JavaScript as well as TypeScript, so the
+ * ids a host may derive for the two — `typescript`, `typescriptreact`,
+ * `javascript` and `javascriptreact` — all name the same front end and the
+ * same compiler. An id this provider does not know is carried on unchanged,
+ * and the door refuses it by name.
+ *
+ * @param {string} languageId - the id the host derived.
+ * @returns {string} the id the dispatch table knows.
+ */
+function normalizeLanguage(languageId) {
+  const lowered = languageId.toLowerCase()
+  if (lowered.startsWith('typescript') || lowered.startsWith('javascript')) return 'typescript'
+  return languageId
 }
 
 /**
@@ -1063,7 +1280,24 @@ function languageFor(request) {
  * The table is the dispatch: one registration, one answer per language, and
  * the front ends are the same shape — a question in, an answer out.
  */
-const FRONT_ENDS = Object.freeze({ python: runAnalysis, java: runJavaAnalysis, go: runGoAnalysis })
+const FRONT_ENDS = Object.freeze({
+  python: runAnalysis,
+  java: runJavaAnalysis,
+  go: runGoAnalysis,
+  typescript: runTypeScriptAnalysis,
+})
+
+/**
+ * The languages whose front end answers the symbol question.
+ *
+ * The style measurement asks a compiler for the symbols of a file, and the
+ * Python, Java and Go front ends answer that question. The TypeScript front
+ * end answers the seam's four navigation questions — where a name is bound,
+ * where it is used, what implements it and what it is — and not this one, so
+ * TypeScript is not in this table: the style measurement keeps its text pass
+ * for those files and says, per language, why the compiler was not asked.
+ */
+export const DOCUMENT_SYMBOL_LANGUAGES = Object.freeze(['python', 'java', 'go'])
 
 /**
  * The operations the provider answers, as one sentence names them.
@@ -1082,9 +1316,9 @@ function servedOperations() {
  * The provider the plugin registers on the seam.
  *
  * The seam routes by extension, so the provider answers for the languages its
- * own table names — Python, Java and Go — and for nothing else. A question
- * about a file this provider does not handle is the seam's to refuse, not this
- * one's.
+ * own table names — Python, Java, Go and TypeScript, the last of which reads
+ * JavaScript as well — and for nothing else. A question about a file this
+ * provider does not handle is the seam's to refuse, not this one's.
  *
  * The candidate list is the one the question's own language reads: a Python
  * question reads it as interpreters, a Java question reads it as JDKs, a Go

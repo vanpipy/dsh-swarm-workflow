@@ -1,16 +1,16 @@
 {
   "version": 1,
-  "updatedBy": "G29 — round r29 (\"the interpreter the host names\"), the module-coverage baseline",
+  "updatedBy": "G30 — round r31 (\"the TypeScript compiler\"), the module-coverage baseline",
   "updatedAt": "2026-12-13",
   "previous": {
-    "round": "G28",
-    "updatedBy": "G28 — round r28 (\"the bundle runs on the installed host\"), the module-coverage baseline",
+    "round": "G29",
+    "updatedBy": "G29 — round r29 (\"the interpreter the host names\"), the module-coverage baseline",
     "updatedAt": "2026-12-13",
     "shippedModules": 15,
-    "shippedJavaScriptLines": 10987,
-    "note": "The G28 record, kept so the movement is visible: it moved one shipped module: index.js from 2539 lines to 2658 lines, because the bundle now reads the host's own surfaces — the tree root comes from the subagents service, the creator of a session from the session header, the child lanes from the descendant listing, the tool probe from the registry's own definitions, and the team membership from the tree's own selection; its longest function, buildSwarmToolDefinitions, keeps its name and grows from a 856-line span to a 910-line span, moving from line 1310 to line 1375. The shipped JavaScript set moves from 15 modules and 10868 lines to 15 modules and 10987 lines. Nothing else moved: client.js, craft/inject.mjs, craft/parse-craft.mjs, the five tools/task-graph modules, the four tools/code-style modules, tools/lane/activity.mjs and tools/lsp/index.mjs are byte for byte as G26 recorded them, and the three front ends under tools/lsp/python-semantics/, tools/lsp/java-semantics/ and tools/lsp/go-semantics/ are not shipped JavaScript and are not in this record. The reasons and the evidence are in the requirement of record for this round (.swarm/requirements/host-0.3.0-rc.1-compatibility.md) and in this file's previous record."
+    "shippedJavaScriptLines": 11013,
+    "note": "The G29 record, kept so the movement is visible: it moved tools/lsp/index.mjs from 1 214 lines to 1 240 lines. Its longest function, runJavaAnalysis, kept its 60-line span and moved from line 841 to line 867, because the module gained 26 lines above it. The module came to name the interpreter the host itself ships: the candidate list reads the host's DSH_PRIMARY_RUNTIME — the desktop host sets it to the runtime the app runs on — and offers the interpreter under that runtime's dependencies/python, so a Python LSP front end answers inside the running app without a user-scope environment variable that a running process cannot inherit. The shipped JavaScript set moved from 15 modules and 10 987 lines to 15 modules and 11 013 lines. The reasons are in the requirement of record for G29 (.swarm/requirements/host-runtime-interpreter.md)."
   },
-  "previousNote": "This round (G29, 2026-12-13) moved tools/lsp/index.mjs from 1 214 lines to 1 240 lines. Its longest function, runJavaAnalysis, kept its 60-line span and moved from line 841 to line 867, because the module gained 26 lines above it. The module came to name the interpreter the host itself ships: the candidate list reads the host's DSH_PRIMARY_RUNTIME — the desktop host sets it to the runtime the app runs on — and offers the interpreter under that runtime's dependencies/python, so a Python LSP front end answers inside the running app without a user-scope environment variable that a running process cannot inherit. The shipped JavaScript set moved from 15 modules and 10 987 lines to 15 modules and 11 013 lines. The reasons are in the requirement of record for G29 (.swarm/requirements/host-runtime-interpreter.md).",
+  "previousNote": "This round (G30, 2026-12-13) moved two shipped modules and added a third: tools/lsp/index.mjs from 1 240 lines to 1 474 lines, because the TypeScript arm was wired into it — the language id the host names is normalised to the front end that serves it, the front-end table gained its TypeScript entry, the compiler's discovery chain, its named refusal and the candidate override came with it, and the table of the languages that answer the symbol question was published; its longest function, runJavaAnalysis, keeps its 60-line span and moves from line 867 to line 1 023. tools/code-style/semantic.mjs moved from 769 lines to 778 lines, because the style measurement now asks the compiler for the symbol question only for the languages whose front end answers that question, so TypeScript keeps its text pass and the report says why; its longest function, goPass, keeps its 84-line span and moves from line 429 to line 438. The third module is new: tools/lsp/typescript-semantics/typescript-semantics.mjs at 666 lines, whose longest function, readProject, is 46 lines from line 212. The shipped JavaScript set moves from 15 modules and 11 013 lines to 16 modules and 11 922 lines. Nothing else moved: index.js keeps the span G28 recorded it (2 658 lines, buildSwarmToolDefinitions at 910 lines from line 1 375) — its own text changed only in the provider's description, which names the fourth front end — and client.js, craft/inject.mjs, craft/parse-craft.mjs, the five tools/task-graph modules, the three other tools/code-style modules and tools/lane/activity.mjs are as G26 recorded them. The front ends under tools/lsp/python-semantics/, tools/lsp/java-semantics/ and tools/lsp/go-semantics/ are not shipped JavaScript and are not in this record. The reasons and the evidence are in the requirement of record for this round (.swarm/requirements/typescript-compiler-arm.md) and in this file's previous record.",
   "designOfRecord": {
     "source": ".swarm/designs/plugin-global-design.md §5 (the design of record), read 2026-12-09",
     "enforced": false,
@@ -115,11 +115,29 @@
     },
     {
       "path": "tools/code-style/semantic.mjs",
-      "lineSpan": 769,
+      "lineSpan": 778,
       "longestFunction": {
         "name": "goPass",
         "span": 84,
-        "start": 429
+        "start": 438
+      }
+    },
+    {
+      "path": "tools/lsp/index.mjs",
+      "lineSpan": 1474,
+      "longestFunction": {
+        "name": "runJavaAnalysis",
+        "span": 60,
+        "start": 1023
+      }
+    },
+    {
+      "path": "tools/lsp/typescript-semantics/typescript-semantics.mjs",
+      "lineSpan": 666,
+      "longestFunction": {
+        "name": "readProject",
+        "span": 46,
+        "start": 212
       }
     },
     {
@@ -129,15 +147,6 @@
         "name": "profileOf",
         "span": 214,
         "start": 260
-      }
-    },
-    {
-      "path": "tools/lsp/index.mjs",
-      "lineSpan": 1240,
-      "longestFunction": {
-        "name": "runJavaAnalysis",
-        "span": 60,
-        "start": 867
       }
     },
     {
