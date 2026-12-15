@@ -16,19 +16,37 @@
     "./swarm-prompt.md": "./swarm-prompt.md",
     "./skills/*": "./skills/*"
   },
-  "files": ["index.js", "client.js", "cordis.patch.yml", "locale/*.json", "icon.svg", "prompt-overlay.md", "swarm-prompt.md", "skills/", "craft/", "test/", "tools/", "GRAPH-CAPABILITY.md"],
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "prompt-overlay.md",
+    "swarm-prompt.md",
+    "skills/",
+    "craft/",
+    "test/",
+    "tools/",
+    "GRAPH-CAPABILITY.md"
+  ],
   "scripts": {
     "test": "node test/run.mjs"
   },
   "dsh": {
-    "bundle": { "patch": "./cordis.patch.yml" },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
     "client": {
       "platform": "web",
       "immediately": true,
-      "inject": ["@deepseek-ai/dsh-client-ui-conversation"]
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
     }
   },
   "dependencies": {
+    "@deepseek-ai/schemastery": "^3.20.0",
     "typescript": "^5.9.3"
   }
 }

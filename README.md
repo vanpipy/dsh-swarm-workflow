@@ -62,6 +62,7 @@ file never drift apart.
 | `swarm_graph` | answers five questions about the work in progress: coverage, conflicts, critical path, frontier, expansion |
 | `swarm_child` | lists, steers and stops the delegated child lanes |
 | `swarm_lsp` | answers the four navigation operations from a compiler's semantic model, through the host's LSP seam |
+| `swarm_review` | reads and writes the review queue: the work the workspace's own artefacts propose, the items in the queue, and the claims and findings a review produced |
 | `/swarm` | prints what the swarm can do in this session (when the host has a command registry) |
 
 The table lists what the bundle ships. Each surface appears in a session only
@@ -71,7 +72,8 @@ and `/swarm` needs the host's command registry. `swarm_graph` is the
 exception: it needs the tool registry alone, because it derives the graph from
 the workspace's own artefacts and reads the board only as a bonus — a host
 without a board still gets the tool, and the answer says the board was
-unavailable.
+unavailable. `swarm_review` is the second exception: the review queue is the
+workspace's own artefacts as well, so it waits for the tool registry alone.
 
 `swarm_lsp` is the one tool here that needs a service nobody else needs: the host's
 **LSP seam** (`@deepseek-ai/dsh-lsp`), which the plugin waits for and registers its
@@ -140,6 +142,126 @@ edge type, the rule behind each edge, the five questions, the id conventions
 and which of them the current reader honours, and what under `.swarm/graph/`
 is a cache — are written down in [`GRAPH-CAPABILITY.md`](GRAPH-CAPABILITY.md),
 with the `file:line` that implements each name.
+
+### `swarm_review`
+
+`swarm_review` is the review queue: one JSON file per item under
+`.swarm/reviews/`, each file named for the work it reviews. The id is the
+file's base name, and it is the item's identity everywhere.
+
+| Operation | What it does |
+| --- | --- |
+| `scan` | proposes the requirement sets and the reviewer reports that have no queue item yet — and writes nothing |
+| `list` | returns every item in the queue, the count per state, and the total |
+| `show` | returns one item, with its claims and its findings |
+| `record` | writes the claims, the findings and the new state into that one item's file |
+
+The queue is derived from the workspace's own artefacts, so `scan` reads
+`.swarm/requirements/` and `.swarm/reports/` and proposes the work that has not
+been queued yet: a requirement set named `<work>-review.md` and the reviewer
+report named `<work>-review-reviewer.md` are one piece of work and one item.
+`scan` writes nothing, ever. `list` and `show` read; only `record` writes, and
+it writes one file — an id that carries a separator, or one that would land
+outside `.swarm/reviews/`, is refused before anything is written.
+
+An item carries the state it is in (`needs-review`, `in-review`,
+`changes-requested`, `accepted`, `stale`), the claims a reviewer made against
+the requirement set (`met`, `not-met`, `not-demonstrated`, `not-in-scope`), the
+findings it raised (`blocking`, `material`, `non-blocking`) and the provenance
+of the review: the requirement set, the report, the session and the time. The
+shape is a contract — the client half reads the same files.
+
+An item also carries **where the work lives**: the repository's directory, the
+feature branch the work is on, and the upstream branch it is based on (`main`,
+or whatever the remote's default branch is). `record` derives those facts from
+git when the caller does not name them: the branch that carries the item's
+revision, or the branch that is checked out; the upstream from the tracked
+upstream, the remote's default branch, or the remote branch that carries the
+revision. The facts the caller does name always win. Every git call is bounded
+and every failure is absorbed — a directory that is not a repository yields no
+facts, and reading the facts never fails a review. `scan` reports the facts of
+the workspace it scanned.
+
+The subject of an item names where the work lives: the directory of the
+repository, the branch the work is on, and the branch that work is based on —
+`main`, or whatever the repository's remote calls its default branch. `record`
+derives the three from the repository itself: the branch that carries the
+revision the item names, and the upstream branch of that work. A caller that
+names them itself wins — the derivation only fills in what the caller left
+out. Every git call is bounded and every failure is absorbed: a directory that
+is not a repository yields no facts, and reading the facts never fails a
+review.
+
+### The review queue page
+
+The client half of this bundle puts the same queue on screen. The **Review
+queue** row in the left sidebar opens a page that reads the item files
+directly — `<workspace>/.swarm/reviews/` — through the host's Remote face, so
+the page shows what the workspace holds now, not a copy the tool happened to
+return. The row carries the count of the items that are not accepted yet.
+
+The page opens on a segmented switcher over the item states: `All`, `Needs
+review`, `In review`, `Changes requested`, `Accepted`. `stale` is a state of
+an item but not a segment: such an item shows under `All` only. Each segment
+carries the count of the items it would show.
+
+The list column is the list column of the shipped **Code review** page: a
+header row — the title, the state of the read and a refresh button — a search
+field under it, the switcher as underline tabs, and the items as rows. A row
+gives the item's title, the requirement set it reviews, its state, how many of
+its claims are met, the open findings, the time the item was last touched, and
+the repository facts of the item: the name of the directory, the branch the
+work is on and the branch it is based on — `swarm-lab · feature/x → main`. The
+detail of the selected item carries the same facts in a **Repository** card:
+the directory, the feature branch, the upstream branch, the base revision and
+the revision. An item that records no repository says so rather than guessing.
+
+The queue is highlighted, so the work stands out:
+
+- the first item of the list is selected when the page opens, and the
+  selected row is marked as the current one, the way the reference page marks
+  it;
+- the state of every item is carried by a mark in the state colour;
+- an item that still carries open findings is marked in the severity colour:
+  a bar down its left edge, and the count of the open findings in that
+  colour;
+- the count at the end of the **Review queue** row in the sidebar is a badge
+  in the accent colour.
+
+The refresh button reads the queue again — the queue files under
+`.swarm/reviews`, through the host's Remote face. The page never writes, so
+this is how the items the `swarm_review` tool has just recorded reach the
+list. The search field narrows the list by title, requirement set, id, state
+or repository fact.
+
+The **Review queue** row itself can be taken out of the sidebar: the switch
+that does it — *Show the review queue in the sidebar* — sits on a row of its
+own under the Components row of the plugin's own page in the host's **Plugins**
+app, under **Swarm Workflow**, right under the switch that enables the plugin.
+The host draws that list itself and offers no slot on the line of a component
+row nor between the sections, so the plugin draws the row itself and puts it
+back when the host redraws the list. That row is laid out like the component
+row above it: the plugin reads the parts of the row the host drew — its line,
+its icon, its column of text and the class of its title — and builds its own
+row from them, so the name of the setting stands in the column of the title
+and the switch stands at the end of the line, where the host puts its own
+switch. A host that draws no parts of its own row gets a plain line. The
+plugin owns no Settings section and no row page of its own, and the Settings
+app carries no *Swarm workflow* section any more. The switch takes the row
+and its badge away and puts them back, live, with no reload; the page stays
+registered either way and says so when the row is hidden. On a host that
+exposes no settings service the switch is drawn locked and says why; on a
+host that does not serve the host's own switcher primitive the plugin draws
+the switch itself.
+
+The status line says where the data came from — `live · N items · <session>`
+when the Remote face answered, and the reason when it did not: no session
+workspace holds the queue, the Remote face is not reachable, or the tool's own
+last answer is being shown instead. That last answer renders in the transcript
+(`tool.call.toolview`) and is what the page falls back to.
+
+The page never writes. The queue is written by the `swarm_review` tool, so the
+page and the tool cannot drift.
 
 ### `swarm_lsp`
 
@@ -577,11 +699,12 @@ skills/swarm-engineering/reviewer.md the reviewer's craft (the plugin's prose)
 skills/swarm-engineering/languages/  the language pieces, one file per language (python, java, go, typescript, rust)
 craft/                       the runtime craft injection: `craft-map.json` is the mapping table, `inject.mjs` decides what a turn earns, `craft-notice.md` is the passage the prompt carries
 cordis.patch.yml              the profile row (id: swarm-workflow)
-client.js, locale/, icon.svg  the Web-GUI side (the card renders the English literals today, so the locale files are carried for the face that is not wired up yet and no code path reads them)
+client.js, locale/, icon.svg  the Web-GUI side: the board card, the composer dock entry and the review queue page (the card and the page render the English literals today, so the locale files are carried for the face that is not wired up yet and no code path reads them)
 package.json                   the manifest: the name, the version, and the `files` allowlist that decides what ships
 README.md                     this file: what the bundle does, how it is installed, and how it is checked
 test/                         the suite that travels with the bundle
 tools/task-graph/             the task-graph derivation the `swarm_graph` tool runs: `derive.mjs` reads the artefacts, `ops.mjs` answers the five questions, `index.mjs` is the entry point, `cli.mjs` and `build.mjs` are the command line
+tools/review/                 the review queue the `swarm_review` tool reads and writes: `item.mjs` holds the item's shape — the states, the verdicts, the severities — `scan.mjs` derives the items the workspace's own artefacts propose, `store.mjs` owns the item files and the ids they may carry, `repo.mjs` reads the repository facts — the directory, the feature branch, the upstream branch — and it is the only module that calls git, and `index.mjs` is the entry point
 tools/code-style/               the style measurement: `check.mjs` takes an implementation and reports, `rules.mjs` holds the corpus's own rule texts and the anchoring check that refuses to measure a rule that has moved, `detectors.mjs` decides the clauses a line's shape can decide — counts and places, no score, no grade — and `semantic.mjs` asks the compiler for the clauses a declaration's kind decides, through the LSP provider's own in-process client (`node tools/code-style/check.mjs <path>`)
 tools/lsp/                     the compiler-backed LSP provider: `index.mjs` finds an interpreter, a JDK, a Go toolchain or the TypeScript compiler and answers the seam's four operations for Python, for Java, for Go and for TypeScript/JavaScript — and the fifth question `documentSymbols`, which the style measurement asks in process, so the host's own seam keeps its four — `python-semantics/python-semantics.py` is the analyzer that reads the interpreter's own front end (`ast` and `symtable`), `java-semantics/JavaSemantics.java` is the analyzer that reads javac's own semantic model (`com.sun.source`), `go-semantics/go-semantics.go` is the analyzer that reads the Go toolchain's own type checker (`go/types`), and `typescript-semantics/typescript-semantics.mjs` is the front end that reads the TypeScript compiler's own language service, in process
 tools/lane/                    the lane's own activity, measured: `activity.mjs` reads the host's session record and reports what a lane did — the turns, the steps, the reads per path, the edits, the compactions, the distance from the last edit — and the verdict, decided turn by turn, so a lane that is looping is told apart from a lane that is thinking
@@ -596,10 +719,17 @@ npm test
 
 The runner starts every suite in its own process and exits non-zero when one
 fails, and its last line names how many suites ran and how many checks they
-made (`ALL SUITES PASSED (28 suites, N checks)`). The suites under `test/` cover
+made (`ALL SUITES PASSED (31 suites, N checks)`). The suites under `test/` cover
 the prompt composition and gating (`render-prompt.test.mjs`), the primitives
 against stub host services (`swarm-tools.test.mjs`), the derived task graph and
-its own tool (`swarm-graph.test.mjs`), the parsing and
+its own tool (`swarm-graph.test.mjs`), the review queue and its own tool
+(`review-queue.test.mjs`), the review queue page and the switch on its own row
+under the Components row of the plugin's own page that shows or hides its
+sidebar row
+(`review-queue-page.test.mjs`), the plugin's own settings field — the volatile
+`showReviewQueueInSidebar` and the request to the host's settings service not to
+generate a second page for it
+(`settings-config.test.mjs`), the parsing and
 registration timing (`gating.test.mjs`), the verbatim guarantee — that the
 shipped text still carries the user's own anchors and none of the host's
 (`verbatim.test.mjs`) — and the skill re-registration stamp, which has to cover

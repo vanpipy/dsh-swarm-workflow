@@ -25,6 +25,7 @@
  * this session can actually call.
  */
 import { readFileSync, statSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { resolve as resolvePath } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { craftMessage, createLedger, parseSections, selectCards } from './craft/inject.mjs'
@@ -64,6 +65,62 @@ import { craftMessage, createLedger, parseSections, selectCards } from './craft/
  * the seam's own codes are what a lane sees.
  */
 export const inject = ['systemPrompt', 'agents', 'skills']
+
+/**
+ * The namespace the Host's settings service stores this plugin's values under.
+ *
+ * The Host derives the namespace from the profile entry's `options.id`, and the
+ * entry this plugin inserts is the row `swarm-workflow` of `cordis.patch.yml`.
+ * The client half cannot import this module, so the name is published here and
+ * a test holds the client's literal against it.
+ */
+export const REVIEW_QUEUE_SETTINGS_NAMESPACE = 'swarm-workflow'
+
+/**
+ * The field the review queue switch lives in.
+ *
+ * It is published for the same reason the namespace is: the client half spells
+ * the name out, and the test proves the two spellings are one name.
+ */
+export const REVIEW_QUEUE_SETTINGS_FIELD = 'showReviewQueueInSidebar'
+
+/**
+ * The schema library this plugin's `Config` is built with.
+ *
+ * The plugin declares @deepseek-ai/schemastery as its own runtime dependency
+ * (see package.json): the plugin lives outside the Host's node_modules, so it
+ * cannot borrow the Host's copy. The library is loaded here instead of being
+ * imported, because the suites copy this bundle into a sandbox and import
+ * that copy, and a copy carries the craft directory but not the dependency. A
+ * copy that cannot load the library still loads: it simply has no `Config`.
+ * The installed plugin always has the dependency, so it always has one.
+ */
+function loadSchemastery() {
+  try {
+    const loaded = createRequire(import.meta.url)('@deepseek-ai/schemastery')
+    return loaded?.default ?? loaded
+  } catch {
+    return undefined
+  }
+}
+
+/** The schema library, or undefined in a copy that was made without it. */
+const schemastery = loadSchemastery()
+
+/**
+ * The plugin's own configuration: one switch, on by default.
+ *
+ * The field is volatile, because the Host's settings service only lets a
+ * volatile field be edited live, and because a volatile value is persisted into
+ * the active profile's Cordis patch — so the switch survives a restart. The
+ * default is on, so a plugin that was never configured still shows the review
+ * queue in the sidebar.
+ */
+export const Config = schemastery === undefined
+  ? undefined
+  : schemastery.object({
+    [REVIEW_QUEUE_SETTINGS_FIELD]: schemastery.boolean().default(true).volatile(),
+  })
 
 /** Placement of the swarm section: after the tool sections, before the deliverable references. */
 const SECTION_ORDER = 8000
@@ -1090,11 +1147,11 @@ export function renderPrompt(raw, names, options = {}) {
  * The names of the host-backed tools this plugin contributes.
  *
  * They are the swarm's own way into the host's primitives: the retained Git
- * worktree, the shared board, the child lanes and the language server. Every
- * one of them asks a host service for the answer, so the host keeps the
- * behaviour and the plugin only makes it reachable from a lane.
+ * worktree, the shared board, the child lanes, the language server and the
+ * review queue. Every one of them asks a host service for the answer, so the
+ * host keeps the behaviour and the plugin only makes it reachable from a lane.
  */
-export const SWARM_TOOL_NAMES = ['swarm_worktree', 'swarm_task', 'swarm_graph', 'swarm_child', 'swarm_lsp']
+export const SWARM_TOOL_NAMES = ['swarm_worktree', 'swarm_task', 'swarm_graph', 'swarm_child', 'swarm_lsp', 'swarm_review']
 
 /**
  * The host service behind each swarm tool.
@@ -1102,12 +1159,13 @@ export const SWARM_TOOL_NAMES = ['swarm_worktree', 'swarm_task', 'swarm_graph', 
  * A tool is registered only when the host has that service, so the prompt
  * never advertises a primitive that this host can only fail at.
  *
- * The graph is the one exception. It derives itself from the workspace's own
- * artefacts — the requirement blocks, the lane reports, the decisions — and
- * reads the board only as a bonus, so it is gated on the tool registry itself.
- * Gating it on the board service would have taken the whole capability away
- * from a host that has no teams service, and the board's absence is something
- * the tool can report rather than something it can be prevented from.
+ * The graph and the review queue are the exceptions. Both derive themselves
+ * from the workspace's own artefacts — the requirement blocks, the lane
+ * reports, the decisions — and read the board only as a bonus, so they are
+ * gated on the tool registry itself. Gating them on the board service would
+ * have taken the whole capability away from a host that has no teams service,
+ * and the board's absence is something a tool can report rather than
+ * something it can be prevented from.
  * @type {Record<string, string>}
  */
 export const SWARM_TOOL_SERVICES = {
@@ -1116,6 +1174,7 @@ export const SWARM_TOOL_SERVICES = {
   swarm_child: 'subagents',
   swarm_graph: 'tools',
   swarm_lsp: 'lsp',
+  swarm_review: 'tools',
 }
 
 /**
@@ -1467,6 +1526,27 @@ export function buildSwarmToolDefinitions(ctx) {
       throw new Error(`swarm_graph could not load the graph module: ${error?.message ?? String(error)}`)
     }
     return graphModule
+  }
+
+  /**
+   * The review queue module, loaded on demand.
+   *
+   * The queue lives in the package (tools/review/), not in the workspace, for
+   * the same reason the graph module does: a workspace directory can be
+   * deleted with one command while a shipped plugin cannot. The import is
+   * lazy, so a missing module costs the caller one clear message instead of
+   * the whole plugin failing to load.
+   * @returns {Promise<object>} the module.
+   */
+  let reviewModule = null
+  const loadReview = async () => {
+    if (reviewModule !== null) return reviewModule
+    try {
+      reviewModule = await import('./tools/review/index.mjs')
+    } catch (error) {
+      throw new Error(`swarm_review could not load the review module: ${error?.message ?? String(error)}`)
+    }
+    return reviewModule
   }
 
   /**
@@ -2266,6 +2346,248 @@ export function buildSwarmToolDefinitions(ctx) {
         return lspAnswer(answer, { line: line - 1, character: character - 1 })
       },
     },
+    {
+      name: 'swarm_review',
+      description:
+        'The review queue: the items a Reviewer lane records, and the proposals the workspace artefacts make. ' +
+        'op=scan proposes the requirement sets and the reviewer reports that have no queue item yet, and writes nothing. ' +
+        'op=list returns every item with the count per state. ' +
+        'op=show returns one item with its claims and its findings. ' +
+        'op=record writes the claims, the findings and the new state into that one item file under .swarm/reviews/. ' +
+        'A recording carries the repository facts of the work: the directory, the branch and the branch it is based on. ' +
+        'The caller may name them; the ones it leaves out are read from the repository. ' +
+        'The tool takes an optional root; without one it walks up from the session working directory to the workspace that holds .swarm/.',
+      parameters: {
+        type: 'object',
+        properties: {
+          op: {
+            type: 'string',
+            enum: ['scan', 'list', 'show', 'record'],
+            description: 'Which question to ask the queue.',
+          },
+          root: {
+            type: 'string',
+            description: 'The workspace root to read, as an absolute path. Without it the tool walks up from the session working directory to the first directory that holds .swarm/.',
+          },
+          id: {
+            type: 'string',
+            description: 'The id of the item, which is the base name of its file under .swarm/reviews/. op=show and op=record need it.',
+          },
+          state: {
+            type: 'string',
+            enum: ['needs-review', 'in-review', 'changes-requested', 'accepted', 'stale'],
+            description: 'The state the item moves to. op=record needs it.',
+          },
+          claims: {
+            type: 'array',
+            description: 'The claims the reviewer makes about the criteria of the requirement set.',
+            items: {
+              type: 'object',
+              properties: {
+                id: { type: 'string', description: 'The criterion the claim is about.' },
+                verdict: {
+                  type: 'string',
+                  enum: ['met', 'not-met', 'not-demonstrated', 'not-in-scope'],
+                  description: 'What the reviewer concluded about the criterion.',
+                },
+                evidence: { type: 'string', description: 'The file and line, or the command and its output, that backs the verdict.' },
+              },
+              required: ['id', 'verdict'],
+              additionalProperties: false,
+            },
+          },
+          findings: {
+            type: 'array',
+            description: 'The findings the reviewer made.',
+            items: {
+              type: 'object',
+              properties: {
+                id: { type: 'string', description: 'The id of the finding.' },
+                severity: {
+                  type: 'string',
+                  enum: ['blocking', 'material', 'non-blocking'],
+                  description: 'How much the finding matters.',
+                },
+                summary: { type: 'string', description: 'What the finding says.' },
+                open: { type: 'boolean', description: 'Whether the finding is still open.' },
+              },
+              required: ['id', 'severity'],
+              additionalProperties: false,
+            },
+          },
+          title: {
+            type: 'string',
+            description: 'The title of the item. op=record keeps the title already in the queue unless a new one is given.',
+          },
+          subject: {
+            type: 'object',
+            description: 'What the item covers.',
+            properties: {
+              kind: {
+                type: 'string',
+                enum: ['requirement-set', 'reviewer-report'],
+                description: 'The kind of work the item covers.',
+              },
+              path: { type: 'string', description: 'The requirement set the item covers, relative to the workspace root.' },
+              repo: { type: 'string', description: 'The repository the work happened in, as a directory.' },
+              branch: { type: 'string', description: 'The feature branch the work is on.' },
+              upstream: { type: 'string', description: 'The branch the feature branch is based on, such as main.' },
+              base: { type: 'string', description: 'The base revision of the work.' },
+              head: { type: 'string', description: 'The head revision of the work.' },
+            },
+            required: ['kind'],
+            additionalProperties: false,
+          },
+          session: {
+            type: 'string',
+            description: 'The session the recording was made in. op=record keeps it in the provenance of the item.',
+          },
+        },
+        required: ['op'],
+        additionalProperties: false,
+      },
+      output: {
+        schema: {
+          type: 'object',
+          properties: {
+            op: { type: 'string', description: 'Which question was asked.' },
+            root: { type: 'string', description: 'The workspace root the queue was read from.' },
+            proposals: {
+              type: 'array',
+              description: 'The items the workspace artefacts propose, for op=scan.',
+              items: {
+                type: 'object',
+                properties: {
+                  id: { type: 'string', description: 'The id the proposal would carry.' },
+                  title: { type: 'string', description: 'The title the requirement set or the report gives.' },
+                  requirementSet: { type: 'string', description: 'The requirement set the item would cover.' },
+                  report: { type: 'string', description: 'The reviewer report the item would cover.' },
+                  sources: {
+                    type: 'array',
+                    description: 'Every artefact the item would be built from.',
+                    items: { type: 'string' },
+                  },
+                },
+                required: ['id'],
+                additionalProperties: false,
+              },
+            },
+            items: {
+              type: 'array',
+              description: 'Every item in the queue, for op=list.',
+              items: {
+                type: 'object',
+                properties: {
+                  id: { type: 'string' },
+                  title: { type: 'string' },
+                  state: { type: 'string' },
+                  subject: { type: 'object' },
+                  claims: { type: 'array' },
+                  findings: { type: 'array' },
+                  provenance: { type: 'object' },
+                },
+                required: ['id', 'state'],
+                additionalProperties: false,
+              },
+            },
+            item: { type: 'object', description: 'The item, for op=show and op=record.' },
+            repository: {
+              type: 'object',
+              description: 'The repository facts of the workspace: the directory, the branch, and the branch it is based on.',
+              properties: {
+                repo: { type: 'string' },
+                branch: { type: 'string' },
+                upstream: { type: 'string' },
+              },
+              additionalProperties: false,
+            },
+            counts: {
+              type: 'object',
+              description: 'The count per state, for op=list.',
+              additionalProperties: { type: 'number' },
+            },
+            total: { type: 'number', description: 'How many items the queue holds, for op=list.' },
+            written: { type: 'string', description: 'The file op=record wrote, relative to the workspace root.' },
+            degraded: { type: 'boolean', description: 'Whether the answer is degraded.' },
+            degradedReason: { type: 'string', description: 'Why the answer is degraded.' },
+          },
+          required: ['op', 'root', 'degraded', 'degradedReason'],
+          additionalProperties: false,
+        },
+        render: (args, value) => {
+          const lines = [`swarm_review ${value.op} — ${value.root}`]
+          if (value.op === 'scan') {
+            const ids = value.proposals.map((proposal) => proposal.id)
+            lines.push(`  ${value.proposals.length} proposal(s): ${ids.length === 0 ? 'none' : ids.join(', ')}`)
+            if (value.repository && value.repository.repo !== '') {
+              lines.push(`  repository: ${value.repository.repo} · ${value.repository.branch || 'no branch'} · ${value.repository.upstream || 'no upstream'}`)
+            }
+          }
+          if (value.op === 'list') {
+            const counts = Object.entries(value.counts).map(([state, count]) => `${state}=${count}`).join(' ')
+            lines.push(`  ${value.total} item(s): ${counts}`)
+            for (const item of value.items) lines.push(`  ${item.id} — ${item.state}`)
+          }
+          if (value.op === 'show') {
+            lines.push(`  ${value.item.id} — ${value.item.state} — ${value.item.claims.length} claim(s), ${value.item.findings.length} finding(s)`)
+          }
+          if (value.op === 'record') {
+            lines.push(`  wrote ${value.written}`)
+          }
+          return [textBlock(lines.join('\n'))]
+        },
+      },
+      execute: async (args, exec) => {
+        const review = await loadReview()
+        const op = typeof args?.op === 'string' ? args.op : ''
+        let sessionRoot = ''
+        try {
+          sessionRoot = await resolveWorkspaceRoot(ctx, args, exec)
+        } catch {
+          // A host without a working directory still gets the queue: the root
+          // the caller named is enough, and the walk-up needs only a place to
+          // start from.
+          sessionRoot = ''
+        }
+        const { root } = review.resolveReviewRoot(args?.root, sessionRoot)
+        if (op === 'scan') {
+          const queued = review.listItems(root).map((item) => item.id)
+          const proposals = review.scanProposals(root, queued)
+          return { op, root, proposals, repository: review.repoFacts(root), degraded: false, degradedReason: '' }
+        }
+        if (op === 'list') {
+          const items = review.listItems(root)
+          return { op, root, items, counts: review.countByState(items), total: items.length, degraded: false, degradedReason: '' }
+        }
+        if (op === 'show') {
+          const item = review.readItem(root, args?.id)
+          if (item === null) {
+            throw new Error(`swarm_review has no item with the id ${JSON.stringify(args?.id ?? '')} in ${review.REVIEWS_DIR}`)
+          }
+          return { op, root, item, degraded: false, degradedReason: '' }
+        }
+        if (op === 'record') {
+          const recorded = review.recordReview(root, {
+            id: args?.id,
+            state: args?.state,
+            claims: args?.claims,
+            findings: args?.findings,
+            title: args?.title,
+            subject: args?.subject,
+            session: args?.session,
+          })
+          return {
+            op,
+            root,
+            item: recorded.item,
+            written: `${review.REVIEWS_DIR}/${recorded.item.id}.json`,
+            degraded: false,
+            degradedReason: '',
+          }
+        }
+        throw new Error(`swarm_review does not know the op ${JSON.stringify(op)}; use one of: scan, list, show, record.`)
+      },
+    },
   ]
 
   return definitions
@@ -2655,4 +2977,18 @@ export function apply(ctx) {
     }
   }
   registerWhenAvailable(ctx, 'commands', 'swarm-command', registerCommand)
+
+  // The plugin owns its own settings page: the client half registers a
+  // `settings.section` for it, so the Host must not auto-generate a second
+  // page for this Config.
+  //
+  // The settings service is optional. A host without it loads this plugin
+  // anyway — the switch is simply not there to read — so the service is asked
+  // for, never required.
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['settings'], (child) => {
+      if (child?.settings?.configure === undefined) return
+      child.effect(() => child.settings.configure({ auto: false }, ctx.fiber))
+    })
+  }
 }
