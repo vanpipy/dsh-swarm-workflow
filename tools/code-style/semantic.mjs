@@ -227,7 +227,7 @@ function commentFindings(comments) {
     if (comment.code !== true) continue
     const text = String(comment.text ?? '').trim().split(/\r\n|\n|\r/)[0]
     findings.push({
-      ruleId: 'shared#3#66',
+      ruleId: 'shared#3#63',
       path: comment.path,
       line: comment.range.start.line + 1,
       column: comment.range.start.character + 1,
@@ -298,7 +298,7 @@ function pythonPass(symbols) {
     for (const promised of docParameters(doc)) {
       if (actual.has(promised)) continue
       findings.push(
-        finding('shared#3#67', entry, where, `the docstring names '${promised}', which the signature does not have`),
+        finding('shared#3#64', entry, where, `the docstring names '${promised}', which the signature does not have`),
       )
     }
     const promisedReturn = docReturn(doc)
@@ -306,7 +306,7 @@ function pythonPass(symbols) {
     if (promisedReturn !== '' && declaredReturn !== '' && promisedReturn !== declaredReturn) {
       findings.push(
         finding(
-          'shared#3#67',
+          'shared#3#64',
           entry,
           where,
           `the docstring promises '${promisedReturn}', the signature declares '${declaredReturn}'`,

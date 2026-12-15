@@ -9,28 +9,18 @@ whenToUse: Read in any lane before a non-trivial edit: the core the role files a
 
 The `swarm-engineering` skill owns the **process**: what a Developer, Tester or
 Reviewer lane does, in what order, and what its report has to carry. This
-directory owns the **craft**: how the code is shaped, what makes a check worth
-running, and what a reviewer looks for in the code itself. The two do not
-overlap, and nothing here repeats the skill's roles — it gives them something
-to work with.
+directory owns the **craft**: how code is shaped, what makes a check worth
+running, what a reviewer looks for in the code itself. The two do not overlap.
 
-| File | What it is |
-| --- | --- |
-| `shared.md` | this file: the core every lane uses |
-| `developer.md` | the developer's craft: how a Developer applies the core to an edit |
-| `tester.md` | the tester's craft: how a Tester applies the core to a check |
-| `reviewer.md` | the reviewer's craft: how a Reviewer applies the core to a change |
-| `languages/<language>.md` | the language pieces, one file per language |
-
-The language-specific pieces live under `languages/`, so that a language can
-grow without this file growing with it. The language files that ship with this
-bundle are `languages/python.md`, `languages/java.md`, `languages/go.md`,
-`languages/typescript.md` and `languages/rust.md`; each one carries its own
-nineteen numbered sections — that language's reading of the same ground, in
-its own idioms — while the twelve pieces in §3 stay the shared rules behind
-them. A brief names the file and the piece:
-"read §3 of the tester's craft before you write the check". A brief that names
-a role and no piece leaves the lane guessing what good looks like.
+`shared.md` is this file, the core every lane uses. `developer.md`,
+`tester.md` and `reviewer.md` apply that core to an edit, a check and a
+change. The language-specific pieces live under `languages/`, so a language
+grows without this file growing: `languages/python.md`, `languages/java.md`,
+`languages/go.md`, `languages/typescript.md` and `languages/rust.md` each carry
+that language's reading of the same ground in its own idioms, while the twelve
+pieces in §3 stay the shared rules behind them. A brief names the file and the
+piece: "read §3 of the tester's craft before you write the check". A brief
+that names a role and no piece leaves the lane guessing what good looks like.
 
 Everything here is a rule you can be shown to have followed or broken. If a
 piece cannot be checked, it is advice, not guidance — treat advice as optional
@@ -43,15 +33,15 @@ that finished and a lane that knows whether it finished.
 
 ### 2.1 Make the check falsifiable
 
-**The principle.** A check that cannot fail is not a check. A check that passes
-for a reason other than the one it claims to measure is worse than no check,
-because it buys confidence it cannot pay for.
+**The principle.** A check that cannot fail is not a check. One that passes
+for a reason other than the one it claims to measure is worse than no check:
+it buys confidence it cannot pay for.
 
-**In practice.** Two failures are common and both are invisible to the author.
-A check that compares the wrong thing — a substring where a call was meant, a
-name where a behaviour was meant — passes for a reason that has nothing to do
-with the requirement. And a check whose guarding branch can never be reached
-never runs, so it reports a healthy number for a condition nobody exercises.
+**In practice.** A check that compares the wrong thing — a substring where a
+call was meant, a name where a behaviour was meant — passes for a reason that
+has nothing to do with the requirement. And a check whose guarding branch can
+never be reached never runs, so it reports a healthy number for a condition
+nobody exercises.
 
 **How you show it.** After you write a check, make it fail on purpose and show
 that it fails: invert it, break the input, or revert the fix in a throwaway
@@ -65,24 +55,24 @@ method is what turns it into evidence.
 
 **In practice.** When a number matters, compute it again by a different route:
 a second tool, a different algorithm, a hand count, a different granularity. If
-the two methods disagree, the disagreement is the finding — it points at the
+the methods disagree, the disagreement is the finding — it points at the
 measurement, not at the code.
 
-**How you show it.** The report gives both numbers and names the methods. When
-the methods agree, the number is evidence. When they cannot be run apart, say
-that instead of presenting the single number as settled.
+**How you show it.** The report gives both numbers and names the methods; when
+they cannot be run apart, say that instead of presenting one number as
+settled.
 
 ### 2.3 Validate where the artifact runs
 
 **The principle.** A check runs under some interpreter, some toolchain, some
 runtime, some set of stubs. It proves something about that environment and
-nothing else. The consumer is the environment: the artifact must be validated
-where it will actually be used.
+nothing else. The consumer is the environment: validate the artifact where it
+will actually be used.
 
 **In practice.** A unit test on a stubbed service says the call shape is right;
 it does not say the real service accepts the result. A script run in a
 temporary directory says something about a tree that is not the tree being
-measured. A test run under a different interpreter does not speak for the
+measured. A test under a different interpreter does not speak for the
 interpreter the package declares.
 
 **How you show it.** The evidence names the environment it ran in, and where an
@@ -92,36 +82,35 @@ section rather than in a footnote.
 ## 3. The pieces that hold in every language
 
 Each piece is a set of rules with a named trap. The examples are Python because
-that is the language the first language file covered; the rules are not
-Python's, and the language file for the language in play has the rest.
+that is the first language file; the rules are not Python's.
 
 ### 3.1 Boundaries and modules
 
-* A module has one reason to change. If you cannot name that reason in a
-  sentence, the module is two modules.
-* Depend on the public name of a neighbour, never on its internals. A private
-  helper that another module imports is a public helper with worse manners.
-* No cycles. A cycle means the shared concept sits at the wrong level: move it
+* A module has one reason to change; if you cannot name it in a sentence, the
+  module is two modules.
+* Depend on the public name of a neighbour, never on its internals: a private
+  helper another module imports is a public helper with worse manners.
+* No cycles. A cycle means the shared concept sits at the wrong level — move it
   down until the dependency points one way.
-* The public surface is a promise. Everything outside it may change without
-  notice, so everything outside it is free to be simpler.
-* A module called `utils`, `helpers` or `common` is a module nobody owns.
-  Name it after what it is for.
+* The public surface is a promise: everything outside it may change without
+  notice, so it is free to be simpler.
+* A module called `utils`, `helpers` or `common` is a module nobody owns. Name
+  it after what it is for.
 
 ### 3.2 Types and contracts
 
 * Model the states a thing can be in, not only the state you expect. A status
   field, a sum type, a sealed hierarchy — make the illegal state impossible
   to represent rather than defensive to handle.
-* Parse at the boundary, trust inside. Validate the outside input once, convert
+* Parse at the boundary, trust inside: validate the outside input once, convert
   it to your own type, and let the rest of the code assume validity.
 * Name a type after what it is, not after its shape. `Customer`, not
   `StringList`.
 * Return the smallest useful type. A function that returns a dict of four keys
-  when the caller wanted one of them is a function with an accidental API.
-* Say how a function fails. A signature that can raise, return an error value or
-  return nothing are three different contracts, and the caller has to know which
-  one it is.
+  when the caller wanted one of them has an accidental API.
+* Say how a function fails. A signature that can raise, return an error value
+  or return nothing are three different contracts, and the caller has to know
+  which one it is.
 
 ### 3.3 Errors, exit codes and streams
 
@@ -155,8 +144,8 @@ Python's, and the language file for the language in play has the rest.
 * Prefer immutable values. A change produces a new value, so there is no
   half-updated state to reason about.
 * Copy at the boundary. Do not hand out a mutable structure you still hold.
-* Put the shape of the data in the code, so a reader does not have to infer it
-  from how it is used.
+* Put the shape of the data in the code, so a reader does not infer it from
+  how it is used.
 * Serialise at the edge. Keep the in-memory form typed and the wire form
   explicit.
 
@@ -175,18 +164,16 @@ Python's, and the language file for the language in play has the rest.
 
 * Everything from the outside is untrusted — the file, the argument, the
   response, the environment variable.
-* Validate and convert at the boundary; inside, you may assume.
 * Encoding is explicit. Never rely on the platform default.
 * Newlines: read and write in binary when the bytes matter; otherwise normalise
   on read and write `\n`.
-* Paths are not strings. Use the path type and build paths, never concatenate
+* Paths are not strings: use the path type and build paths, never concatenate
   them.
 * Pass an argument list to an external command, never a shell string.
 
 ### 3.8 Performance, and how you know
 
-* Measure before you change. The number comes from a profiler, not from a
-  feeling.
+* Measure before you change: the number comes from a profiler, not a feeling.
 * Optimise what the profile names, not what worries you.
 * Complexity first. An `O(n²)` loop beats any constant-factor tuning.
 * A faster version that is harder to read needs a measurement and a comment
@@ -199,13 +186,12 @@ Python's, and the language file for the language in play has the rest.
   function under test.
 * Arrange, act, assert — in that order, and the assertion says what was
   expected.
-* A test that cannot fail is a liability; see §2.1.
 * Cover the boundaries: empty, one, many, negative, huge, unicode, malformed.
 * Assert on behaviour, not on wording — unless the wording *is* the contract,
   such as a command's output format. Then pin it and say so in the test.
 * No sleeps, no network, no dependence on the wall clock. Seed the randomness.
-* Test the public surface. A test that breaks on a private rename is a test of
-  the implementation, not of the behaviour.
+* Test the public surface. A test that breaks on a private rename tests the
+  implementation, not the behaviour.
 * Build the smallest fixture that exercises the behaviour.
 
 ### 3.10 Security and secrets
@@ -214,10 +200,10 @@ Python's, and the language file for the language in play has the rest.
   never as a default value that hides a missing configuration.
 * Never build a command line by concatenating input.
 * Never evaluate data as code. Parse it.
-* Normalise a path that came from outside and check that the result stays under
-  the root.
+* Normalise a path from outside and check that the result stays under the
+  root.
 * Do not log secrets, tokens or whole payloads.
-* Validate what you did not produce. Everything else is your own output and
+* Validate what you did not produce. Everything else is your own output,
   already consistent.
 
 ### 3.11 Diagnostics and logging
@@ -229,7 +215,6 @@ Python's, and the language file for the language in play has the rest.
 * A library logs; a program prints. A library that prints takes over the
   caller's terminal.
 * Structured fields beat formatted sentences whenever a machine reads it.
-* Never swallow an exception to keep a log clean.
 
 ### 3.12 Naming, comments and documentation
 
@@ -242,35 +227,32 @@ Python's, and the language file for the language in play has the rest.
 
 ## 4. The same piece in another stack
 
-The craft is the same in every language; the idiom is not. The pieces for the
-language in play live in that language's own file under `languages/` — read the
-one that matches the repository you are working in. A language that deserves
-its own file gets one, under `languages/`. The paragraphs below carry the same
-ground in brief, for the stacks they name.
+The craft is the same in every language; the idiom is not. Read the language
+file for the language in play, under `languages/`.
 
-**TypeScript and JavaScript.** `strict` on, and no escape hatch without a
-reason. `unknown` at a boundary, narrowed immediately; `any` is a hole. `===`,
-never `==`. A truthiness test treats `0` and `""` as absent — test explicitly.
-An `await` inside a `try` catches rejection; a promise that is never awaited
-does not. `Promise.allSettled` when partial failure is acceptable. The event
-loop blocks on synchronous work, so keep it off the hot path. `structuredClone`
-for a deep copy. `node:test` plus `node:assert` keeps the test surface free of
-dependencies. A formatter and a linter are the record, not a reviewer's taste.
+**TypeScript and JavaScript.** `strict` on, with no escape hatch without a
+reason. `unknown` at a boundary, narrowed at once; `any` is a hole. `===`,
+never `==`. Truthiness treats `0` and `""` as absent — test explicitly. An
+`await` inside a `try` catches rejection; an unawaited promise does not.
+`Promise.allSettled` when partial failure is acceptable. The event loop blocks
+on synchronous work: keep it off the hot path. `structuredClone` copies
+deeply. `node:test` plus `node:assert` keeps the test surface dependency-free.
+A formatter and a linter are the record, not a reviewer's taste.
 
 **Go.** The error is the last return value; handle it or say why it is ignored.
 `fmt.Errorf("...: %w", err)` keeps the chain; `errors.Is` and `errors.As` test
-it. `context.Context` is the first parameter. A goroutine needs a way to stop.
+it. `context.Context` is the first parameter. A goroutine needs a way to stop;
 `defer` the unlock. `panic` belongs in `main` and in tests, nowhere else.
 `go test -race` in the pipeline. Table-driven tests.
 
 **Rust.** The borrow checker is a design tool: restructure before you clone.
 `Result` and `Option` instead of panics; `?` to propagate. `unwrap` and
-`expect` only where the invariant is stated in the message. No `unwrap` in a
+`expect` only where the invariant is stated in the message, never in a
 library. `clippy` and `rustfmt` are the check of record. Errors implement
 `std::error::Error`. `&str` until you need to own the value.
 
 **Java and Kotlin.** Nullability is the design tool: put it in the type.
-try-with-resources for every resource. No mutable static state. `equals` and
+try-with-resources for every resource, no mutable static state. `equals` and
 `hashCode` travel together. Immutable value objects. JUnit 5, with assertions
 readable enough to name a failure.
 
@@ -290,13 +272,13 @@ language. `printf` over `echo` for data. Never `rm -rf` a variable.
 
 ## 5. What this directory does not cover
 
-* The **process** — how a lane works, what it reports, who decides. That is the
+* The **process** — how a lane works, what it reports, who decides: the
   `swarm-engineering` skill.
-* The **host** — which surfaces exist here, which tools are live. That is the
-  live capability block the prompt carries.
+* The **host** — which surfaces exist here, which tools are live: the live
+  capability block the prompt carries.
 * The **repository** — its conventions, its layout, its own documentation. Read
   those before this file; they win where they disagree.
-* The **language** — the idioms of the language you are writing in. That is the
-  language file under `languages/`.
-* The **role** — how a Developer, a Tester and a Reviewer each apply the core.
-  That is the file named after the role.
+* The **language** — the idioms of the language you are writing in: the file
+  under `languages/`.
+* The **role** — how a Developer, a Tester and a Reviewer each apply the core:
+  the file named after the role.

@@ -9,13 +9,12 @@ whenToUse: Read in a Developer lane before it changes code.
 
 The `swarm-engineering` skill owns the **process**: what a Developer lane does,
 in what order, and what its report has to carry. This file owns the **craft of
-the edit** — how a change is shaped before it is written, what the finished
-code says by itself, and what is proved while the writing happens.
+the edit** — how a change is shaped before it is written and what the finished
+code says by itself.
 
 `shared.md`, beside this file, holds the shared core: the three checks that
-hold in every language, the twelve pieces, the other stacks. This file says
-how a Developer applies that core while writing code. Where the two overlap,
-this file is the narrower reading of it, for the Developer's hand.
+hold in every language, the twelve pieces, the other stacks. This file says how
+a Developer applies that core while writing code.
 
 Everything here is a rule you can be shown to have followed or broken. If a
 piece cannot be checked, it is advice, not guidance — treat advice as optional
@@ -33,14 +32,13 @@ conventions win where they disagree with any of these files.
 * Name every file the change touches, before the first edit, with the behaviour
   each file carries.
 * Name the behaviour the change changes, and the behaviour it must leave alone.
-  The second name is what keeps the change small.
+  The second name keeps the change small.
 * Write down the files that will not be touched. Touching one is an event you
   report, not a detail you fix quietly.
 * Make the smallest coherent change: one requirement's worth of edits, in the
   files that own that behaviour.
 * Do not refactor what the requirement does not name. A cleanup riding along
-  with a feature is two changes in one diff, and neither can be judged on its
-  own.
+  with a feature is two changes in one diff, and neither can be judged alone.
 * Do not overwrite unrelated work. Read a file before you write it, and keep
   every change in it that you did not make.
 * Keep the public surface stable unless the requirement names it. A changed
@@ -48,28 +46,25 @@ conventions win where they disagree with any of these files.
 * If you cannot name the target, that is the finding. Report it instead of
   editing the nearest file that looks right.
 * The design travels in writing, and a read that fails is not a read you repeat.
-  The process owns both rules: the `swarm-engineering` skill, section 2.3.4,
-  says how to carry a design across a compaction and what to do with a read
-  that returns nothing. This file owns the craft of the edit.
+  Both rules live in the process: the `swarm-engineering` skill, section 2.3.4,
+  covers carrying a design across a compaction and a read that returns nothing.
 
 ## 3. Shape the change
 
-The bullets below are the order the pieces bite while you write, not the order
-they appear in the shared file. The rules stay in `shared.md`; this section
-says what the Developer does with them.
+The bullets are the order the pieces bite while you write, not their order in
+`shared.md`, where the rules live.
 
 * Settle the first three before you type. They decide the shape of the change,
   and everything after them fills that shape in.
 * When a piece does not apply, write one line saying so and why. Silence reads
   as an omission.
-* `shared.md` §3.2 — types and contracts. This one bites first: settle the
-  input, the output and the failure mode in the signature before the body, and
-  let the body assume them.
+* `shared.md` §3.2 — types and contracts. Settle the input, the output and the
+  failure mode in the signature before the body, and let the body assume them.
 * `shared.md` §3.1 — boundaries and modules. Put the change in the module that
-  owns the behaviour, and be able to name the one reason that module changes.
+  owns the behaviour, and be able to name the one reason it changes.
 * `shared.md` §3.3 — errors, exit codes and streams. Choose the failure
   channel first — a value, an exception, an exit code, a diagnostic — and say
-  where the diagnostic goes and what each exit code means.
+  where it goes and what each exit code means.
 * `shared.md` §3.7 — input, output and the outside world. Parse and convert at
   the edge of the change, so the code behind it may assume validity.
 * `shared.md` §3.5 — state, data and shape. Keep one source of truth for every
@@ -105,26 +100,25 @@ says what the Developer does with them.
   comment is right.
 * Delete the commented-out code you find beside the line you touched. It is a
   bug with a comment attached.
-* Update a docstring in the same change that breaks it. A stale docstring is
+* Update a docstring in the same change that breaks it; a stale docstring is
   worse than a missing one.
 * A reader holding the requirement should not need a second pass over the code
   to learn what it does.
 
 ## 5. Prove it as you go
 
-* Write the check with the code, in the same change, so the check exists
-  before the claim does.
+* Write the check with the code, in the same change.
 * A check that cannot fail is not a check. Make it fail on purpose, show that
   it fails, and report the failing observation.
 * A check that compares the wrong thing passes for the wrong reason. Assert on
   the behaviour the requirement names, not on a name or a substring.
-* Re-derive every number a second way before you report it, and give both
-  numbers with the methods named.
+* Re-derive every number a second way, and give both numbers with the
+  methods named.
 * Run the code where it runs: the interpreter, the working directory and the
   configuration the consumer uses. A scratch copy proves something about the
   scratch copy.
-* Run the check again after the last edit to the code it covers. A check that
-  ran before the final change is not evidence about the final change.
+* Run the check again after the last edit to the code it covers; a check that
+  ran before the final change is not evidence about it.
 * Report the failures you found and the failures you caused. Do not hide
   either, and do not report a check you did not run.
 * The validation that matters for this change is the one that fails when the
@@ -135,12 +129,10 @@ says what the Developer does with them.
 * The language file for the language in play sits under `languages/`: Python,
   Java, Go, TypeScript and Rust today.
 * Read the piece that matches what you are changing, before you change it.
-* A brief names the language file and the piece: "read §6 of the Python craft
-  before you touch the error handling".
-* The shared pieces apply on top of the language file. The language file
-  carries the idiom; the shared file carries the rule behind it.
+* The shared pieces apply on top of the language file: it carries the idiom,
+  the shared file the rule behind it.
 * A language that deserves its own file gets one, under `languages/`: the same
   ground, in that language's own idioms, under that file's own numbered
-  sections. The shared file's twelve pieces stay the shared rules behind them.
-* Where the repository's conventions disagree with the language file, the
-  repository wins. Say in the report that they did.
+  sections.
+* Say in the report when the repository's conventions and the language file
+  disagreed.

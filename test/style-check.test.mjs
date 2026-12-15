@@ -543,10 +543,10 @@ parsePort = DEFAULT_PORT
 `,
   },
   {
-    // The corpus routes the docstring's truth to `shared#3#67` and leaves
+    // The corpus routes the docstring's truth to `shared#3#64` and leaves
     // `python#15#4` open (its reason names the rule that decides the clause),
-    // so this violation is measured under `shared#3#67`.
-    id: 'shared#3#67',
+    // so this violation is measured under `shared#3#64`.
+    id: 'shared#3#64',
     dir: 'python-docstring',
     file: 'probe.py',
     lines: [4],
@@ -564,7 +564,7 @@ def parse_port(text):
 `,
   },
   {
-    id: 'shared#3#66',
+    id: 'shared#3#63',
     dir: 'comment-java',
     file: 'Probe.java',
     lines: [11],
@@ -587,7 +587,7 @@ public class Probe {
 `,
   },
   {
-    id: 'shared#3#66',
+    id: 'shared#3#63',
     dir: 'comment-go',
     file: 'probe.go',
     lines: [5],
@@ -604,7 +604,7 @@ func Parse() int {
 `,
   },
   {
-    id: 'shared#3#66',
+    id: 'shared#3#63',
     dir: 'comment-python',
     file: 'probe.py',
     lines: [6],
@@ -681,7 +681,7 @@ _INTERNAL_LIMIT = 1
   },
   {
     name: 'a java comment that is prose is clean',
-    id: 'shared#3#66',
+    id: 'shared#3#63',
     dir: 'comment-prose-java',
     file: 'Probe.java',
     source: `package probe;
@@ -701,7 +701,7 @@ public class Probe {
   },
   {
     name: 'a go comment that is prose is clean',
-    id: 'shared#3#66',
+    id: 'shared#3#63',
     dir: 'comment-prose-go',
     file: 'probe.go',
     source: `package probe
@@ -716,7 +716,7 @@ func Parse() int {
   },
   {
     name: 'a python comment that is prose is clean',
-    id: 'shared#3#66',
+    id: 'shared#3#63',
     dir: 'comment-prose-python',
     file: 'probe.py',
     source: `"""A module."""
@@ -731,7 +731,7 @@ def parse_port(text):
   },
   {
     name: 'a python comment that is a type marker is clean',
-    id: 'shared#3#66',
+    id: 'shared#3#63',
     dir: 'comment-prose-python-marker',
     file: 'probe.py',
     source: `"""A module."""
@@ -746,7 +746,7 @@ def parse_port(text):
   },
   {
     name: 'a java comment that is a type marker is clean',
-    id: 'shared#3#66',
+    id: 'shared#3#63',
     dir: 'comment-prose-java-marker',
     file: 'Probe.java',
     source: `package probe;
@@ -768,7 +768,7 @@ public class Probe {
   },
   {
     name: 'a go comment that is a type marker is clean',
-    id: 'shared#3#66',
+    id: 'shared#3#63',
     dir: 'comment-prose-go-marker',
     file: 'probe.go',
     source: `package probe

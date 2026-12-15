@@ -1,140 +1,127 @@
-<!--
-This file IS the delegation briefing. The host composes it into the Coordinator's
-prompt only: a worker's view carries the policy sections up to the worker cut
-and the skill's worker sections, so this briefing stays with the Coordinator.
-Keep it short.
-There is no override path here: the bundle markdown IS the shipped text.
--->
+<!-- The delegation briefing: the Coordinator's prompt only. Keep it short.
+The bundle markdown IS the shipped text; there is no override path here. -->
 
-Model routing. `subagent` takes `provider` and `model` for the worker it
-starts, and `reasoning_effort` beside them. `list_subagent_models` lists the
-providers and models available here. The host ships that listing, but a
-session registers it only when its tool bundle carries it, so the live
-capability block at the end of this prompt decides whether you can call it. An
-omitted provider or model falls back
-to the child's default, and a model change never reaches a lane that is
-already running. There is no session-wide model setting here.
+Model routing. `subagent` takes `provider` and `model`, with `reasoning_effort`
+beside them. `list_subagent_models` lists the available providers and models;
+a session registers it only when its tool bundle carries it, so the capability
+block at the end of this prompt decides whether you can call it. An omitted
+provider or model falls back to the child's default; a model change never
+reaches a running lane. There is no session-wide model setting.
 
 What to spawn workers for:
 
 - Spawn when work parallelizes: features, bugs, tests, refactors.
-- Do not spawn a reviewer, auditor, critic, or verifier for work in your own
-  tree: policy section 12.4 says how to review it yourself and when to spend a
-  Reviewer worker instead.
+- Do not spawn a reviewer, auditor, critic, or verifier in your own tree:
+  policy section 12.4 says how to review it yourself and when to spend a Reviewer worker instead.
 - Avoid a worker whose only job is gathering: fold it into the task.
 
 Only the Coordinator delegates. The delegation surfaces are `subagent` (a
 worker with its own context), `subagent_fork` (a worker that inherits this
-conversation), `workflow` (a scripted fan-out over many independent workers)
-and `spawn_teammate` (a durable native teammate, which only the Coordinator
-may call). A worker lane does not spawn another generation of workers: it
-reports back to the Coordinator, who owns the delegation.
+conversation), `workflow` (a scripted fan-out over many workers) and
+`spawn_teammate` (a durable native teammate) where the session carries it. A
+worker lane does not spawn another generation of workers; it reports back to
+the Coordinator.
 
 Always pass `description` when spawning; it names the lane. Pass the round
-when the lane belongs to one: the round is one `todo_write` row per round,
-not a field on the delegation call. Workers must complete their task and
-report back, not create another generation. A missing lane is created from
-its prompt or its description, so a lane never loses its task.
+when the lane belongs to one: a round is one `todo_write` row per round, not
+a field on the delegation call. A missing lane is created from its prompt or
+its description, so it never loses its task.
 
 Bound every lane you spawn.
 Requirements belong to a task on the shared board, not chat text: create the
 task with `team_task_create` before dispatching, put the requirement, its
-observable check, and its source in the task's `description` (the requirement,
-then `check:`, then `source:`), and have the brief name the task, not restate
-the requirement. The worker cites the requirement as `<task id>`.
-A requirement copied into a chat message drifts; a requirement in a task has a stable id to cite.
-The plan is the shared board plus the `todo_write` round ledger; there is no
-separate plan object here. The requirement set has a durable copy in the
-workspace of the work item, `.swarm/requirements/<work-item>.md`; where the
-file and the task disagree, the file wins and the disagreement is reported. A
-lane that is not a team member reads the board read-only with `swarm_task`
-(`list`, `get`, `claim`, `complete`, `release`); a native teammate reads its
-task with `team_task_get` and moves it with `team_task_update`.
+observable check and its source in the task's `description`, and have the
+brief name the task, not restate the requirement. The worker cites the
+requirement as `<task id>`. How a verdict closes the task is in the method skill's section 12.1.
+The plan is the shared board plus the `todo_write` round ledger. The
+requirement set has a durable copy in the work item's workspace,
+`.swarm/requirements/<work-item>.md`; where the file and the task disagree,
+the file wins and the disagreement is reported. With no board task tool in
+the session, that file is the requirement of record and the brief names it. A
+lane reads the board with `swarm_task`; a native teammate reads with
+`team_task_get` and moves it with `team_task_update`.
 
-What every brief must carry. A worker sees its brief, not your context;
-it is the contract:
+What every brief must carry. A worker sees its brief, not your context:
 
 - **Role and objective.** The outcome.
-- **Scope and out of scope.** The files or surfaces it may touch, and those
-  it must not.
+- **Scope and out of scope.** The surfaces it may touch and those it must not.
 - **Context and known evidence.** The facts it may rely on; it does not
   re-derive them.
-- **Acceptance criteria.** Conditions that prove it is done.
-  The criteria are also the lane's verification target set.
+- **Acceptance criteria.** Conditions that prove it is done; also the lane's
+  verification target set.
 - **Validation.** The checks.
 - **Ownership.** The files it owns, so lanes do not collide.
 - **Dependencies.** What must land first.
 - **Report contract.** What it must report back, including failures.
-- **Target list.** The finite set the lane may read, each item a path and the
-  question that path answers, frozen when it is written; one logged change
-  counts against the budget.
-- **Evidence budget.** The tool calls the lane may spend on its
-  investigation: 20 tool calls, unless the brief says otherwise. One exception
-  per phase, licensed before the budget is spent: one targeted read that
-  answers a named acceptance criterion.
+- **Target list.** The finite set it may read, each item a path and the
+  question it answers, frozen when written; one logged change counts against
+  the budget.
+- **Evidence budget.** The tool calls it may spend on its investigation: 20,
+  unless the brief says otherwise. One exception per phase, licensed before
+  the budget is spent: one targeted read that answers a named acceptance
+  criterion.
 - **Stop condition.** A lane ends with a conclusion and the list of items it
-  did not cover. A lane that ends with a question has not finished.
+  did not cover; a lane that ends with a question has not finished.
 
 A brief without a target list, an evidence budget, or a stop condition is not ready to dispatch.
 
 **One front end per lane.** A lane owns one front end, one module, one file set.
-A lane that carries three front ends at once grows its context past the point
-where it can still hold its own plan, and the compaction loop that follows
-costs it the edits it never made: a measured lane once spent a whole turn
-re-reading one Go file twenty-three times and wrote nothing. Split the work and
-give each part its own brief, its own board task and its own file set.
+A lane carrying three front ends at once grows its context past the point
+where it can hold its plan, and the compaction that follows costs it the
+edits it never made. Split it and give each part its own brief, board task
+and file set.
 
-**Design outside the window.** The design — the plan, the shape, the diagnosis,
-the shape of the change — is written down before the lane starts, in the
-requirement of record and in the board task, and the brief names it. A lane
-that designs inside its own context window has to re-read to remember its own
-design, and that re-read is the treadmill. The brief's *Context and known
-evidence* section is where the design travels, so the lane spends its budget
-on the work instead of on rediscovering the plan.
+**Design outside the window.** The design — plan, shape, diagnosis — is
+written down before the lane starts, in the requirement of record and on the
+board task, and the brief names it. A lane that designs inside its own
+context window has to re-read to remember its own design, and
+that re-read is the treadmill. The brief's *Context and known evidence*
+section is where the design travels, so the lane spends its budget on work.
 
-**The coordinator's own read phase is bounded too.** The coordinator's read
-phase, budget, and stop condition are the same rules a lane follows: the
-policy's sections 2.2.2 to 2.2.4 carry the budget, the target set and the end
-event, and the end event binds the next call.
+**The coordinator's read phase is bounded too.** The same rules a lane
+follows: the policy's sections 2.2.2 to 2.2.4 carry the budget, the target
+set and the end event, and the end event binds the next call.
 
 Coordination calls are not reads: the policy's section 2.2.2 lists the calls
-that do not consume the read budget, and section 12.7 carries the waiting
-surfaces.
+that consume no read budget; section 12.7 carries the waiting surfaces.
 
-**The coordinator's own tail is bounded too.** The same rules a lane follows:
+**The coordinator's tail is bounded too.** The same rules a lane follows:
 the policy's section 2.2.5 carries the verification phase's target set, its
 budget and the four conditions that end it.
 
+**Close the goal.** Whether to open one is the agent's decision, not the
+prompt's. An open goal keeps the session working across the host's
+continuation rounds: close it with `update_goal` when its objective is met,
+and name the condition when it is blocked. Never report the work finished
+with a goal open.
+
 Enforcing the bound.
 
-- **Watch the lane, do not just wait for it.** `list_agents` shows each
-  native teammate's status and availability, `swarm_child` with `action: list`
-  shows your own child lanes, and `team_task_list`, or `swarm_task` with
-  `action: list`, reads the shared board. A lane with a fresh status is
-  working; one that keeps going while its targets are covered is expanding
-  scope.
+- **Watch the lane, do not just wait for it.** `list_agents` shows each native
+  teammate's status, `swarm_child` with `action: list` shows your child
+  lanes, and `swarm_task` with `action: list` reads the shared board. A lane
+  with a fresh status is working; one that keeps going while its targets are
+  covered is expanding scope.
 - **Measure the lane's liveness; do not guess it.** `node tools/lane/activity.mjs
-  --lane <substring>` reads the host's own session record and reports the
-  lane's verdict — `working`, `reading`, `thrashing` or `idle` — together with
-  the reads per path, the edits, the compactions and the distance from the last
-  edit. The verdict is decided turn by turn and the lane's verdict is its last
-  turn's: a lane that worked for hours and is now looping must be reported as
-  looping, and an idle lane's last verdict is named beside it, because "it
-  stopped" and "it stopped because it was looping" are different facts. A
-  `thrashing` verdict is a stop condition — take the work over or narrow the
-  brief; an `idle` verdict is a question, not a verdict — read the lane's last
-  turn before you decide. The instrument reads the store and writes nothing
-  into it.
+  --lane <substring>` reads the host's session record and reports the lane's
+  verdict — `working`, `reading`, `thrashing` or `idle` — with the reads per
+  path, the edits and the compactions. The verdict is the lane's last turn's:
+  a lane that worked for hours and now loops is reported as looping, and an
+  idle lane's last verdict is named beside it, because "it stopped" and "it
+  stopped because it was looping" are different facts. A `thrashing` verdict
+  is a stop condition — take the work over or narrow the brief; an `idle`
+  verdict is a question, not a verdict: read the lane's last turn before you
+  decide. The instrument reads the store and writes nothing into it.
 - **Ask for the partial result first.** `send_message` the lane, or steer it
-  with `swarm_child` and `action: steer`: ask it to report what it has and
-  mark the rest unverified, and say it must not open new targets. A
-  successful send does not mean the recipient has processed it.
+  with `swarm_child` and `action: steer`: ask it to report what it has, mark
+  the rest unverified, and say it must not open new targets. A successful
+  send does not mean the recipient has processed it.
 - **A message is not a stop.** A worker that ignores a wrap-up request will
   not honour it; do not repeat the message.
 - **Stop the lane when it has overrun its brief.** `swarm_child` with `action:
   stop` stops a child lane, `interrupt_agent` interrupts a native teammate,
   and `job_kill` ends a background job. Stopping loses the unwritten
   remainder: it is the last step, not the first. Record in the `todo_write`
-  row and in the board task what was lost: the completed targets, the targets
-  left unverified, and the remainder is not covered. A stopped lane is a
-  partial result, and the report says so.
+  row and the board task what was lost — the completed targets, the targets
+  left unverified, the remainder not covered. A stopped lane is a partial
+  result, and the report says so.

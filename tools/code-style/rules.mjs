@@ -172,14 +172,14 @@ export const RULES = [
     oracle: 'text',
   },
   {
-    id: 'shared#3#66',
+    id: 'shared#3#63',
     language: 'shared',
     text: 'Delete commented-out code. It is a bug with a comment attached.',
     decides: 'a comment whose text parses as a program of the language carries code — the compiler says so',
     oracle: 'compiler',
   },
   {
-    id: 'shared#3#67',
+    id: 'shared#3#64',
     language: 'shared',
     text: 'Keep the docstring true. A stale docstring is worse than a missing one.',
     decides: 'the parameters a docstring names are the parameters the signature has, and the return the docstring promises is the return the signature declares',
@@ -197,24 +197,24 @@ export const RULES = [
  */
 export const NOT_DECIDED = [
   {
-    id: 'shared#3#63',
+    id: 'shared#3#60',
     text: 'Names carry intent: `total_tokens`, not `n2`.',
     reason: "a name's intent is not decidable from the name",
   },
   {
-    id: 'shared#3#64',
+    id: 'shared#3#61',
     text: 'A comment explains why; the code says what.',
     reason: 'the why is not decidable from the text',
   },
   {
-    id: 'shared#3#65',
+    id: 'shared#3#62',
     text: 'A docstring says what the caller must know: the contract, the arguments, the return value, the failure modes.',
-    reason: 'the presence of a docstring is decided per language; what it says is decided under `shared#3#67`',
+    reason: 'the presence of a docstring is decided per language; what it says is decided under `shared#3#64`',
   },
   {
     id: 'python#15#4',
     text: 'Keep the docstring next to the code it describes, and keep it true.',
-    reason: "the docstring's truth is decided under `shared#3#67`; its presence under `python#15#3`",
+    reason: "the docstring's truth is decided under `shared#3#64`; its presence under `python#15#3`",
   },
   {
     id: 'typescript#15#2',
@@ -230,7 +230,7 @@ export const NOT_DECIDED = [
     id: 'typescript#15#5',
     text: 'A comment explains why; the code says what. Delete commented-out code.',
     reason:
-      'the commented-out code is decided under `shared#3#66` for the languages the compiler serves; the why is not decidable from the text',
+      'the commented-out code is decided under `shared#3#63` for the languages the compiler serves; the why is not decidable from the text',
   },
   {
     id: 'typescript#15#6',
@@ -246,13 +246,13 @@ export const NOT_DECIDED = [
     id: 'java#15#5',
     text: 'A comment explains why; the code says what. Delete commented-out code.',
     reason:
-      'the commented-out code is decided under `shared#3#66`; the why is not decidable from the text',
+      'the commented-out code is decided under `shared#3#63`; the why is not decidable from the text',
   },
   {
     id: 'go#15#4',
     text: 'A comment says why, the code says what; delete commented-out code.',
     reason:
-      'the commented-out code is decided under `shared#3#66`; the why is not decidable from the text',
+      'the commented-out code is decided under `shared#3#63`; the why is not decidable from the text',
   },
   {
     id: 'go#15#7',

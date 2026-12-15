@@ -60,17 +60,20 @@ const CRAFT = ['developer', 'reviewer', 'tester', 'shared']
 
 /** the bytes each shipped prompt file may not exceed: the size the round reached */
 const SIZE_BUDGET = {
-  overlay: 33948,
-  brief: 8142,
-  skill: 37863,
-  developer: 7920,
+  overlay: 29323,
+  brief: 7377,
+  skill: 34490,
+  developer: 7264,
+  reviewer: 5376,
+  tester: 6419,
+  shared: 13787,
 }
 
 /** the bytes the four files together may not exceed */
-const TOTAL_BUDGET = 87873
+const TOTAL_BUDGET = 78454
 
 /** the bytes the four files together took before the round */
-const TOTAL_BEFORE = 95012
+const TOTAL_BEFORE = 87873
 
 /**
  * The rules that used to be stated in more than one file: the marker that
@@ -194,6 +197,22 @@ const RULES = [
     home: ['overlay'],
     pointers: [
       ['skill', '**File ownership is advisory, not a lock.**'],
+    ],
+  },
+  {
+    id: 'the goal lifecycle',
+    marker: '**Close the goal.**',
+    home: ['brief'],
+    pointers: [
+      ['skill', 'The delegation briefing carries the goal lifecycle.'],
+    ],
+  },
+  {
+    id: 'how a requirement leaves the board',
+    marker: 'A verdict is a report; the board, where the session has one, is where the requirement is closed',
+    home: ['skill'],
+    pointers: [
+      ['brief', "the method skill's section 12.1"],
     ],
   },
 ]
@@ -353,12 +372,12 @@ check('the two mirrors are the only repetitions the shipped prompt carries', mir
 
 // --- 3: the size budget ------------------------------------------------------------
 
-for (const key of FOUR) {
+for (const key of Object.keys(SIZE_BUDGET)) {
   const bytes = Buffer.byteLength(raw[key], 'utf8')
   check(`${PROMPT_FILES[key]} stays inside the size budget`, bytes <= SIZE_BUDGET[key], `${bytes} bytes over ${SIZE_BUDGET[key]}`)
 }
 const total = FOUR.reduce((sum, key) => sum + Buffer.byteLength(raw[key], 'utf8'), 0)
-check('the four shipped prompt files stay inside the size budget', total <= TOTAL_BUDGET, `${total} bytes over ${TOTAL_BUDGET}`)
+check('the four tracked prompt files stay inside the size budget', total <= TOTAL_BUDGET, `${total} bytes over ${TOTAL_BUDGET}`)
 check('the shipped prompt is smaller than it was before the round', total < TOTAL_BEFORE, `${total} bytes, the round started at ${TOTAL_BEFORE}`)
 
 console.log(`SUITE CHECKS: ${checks.length}`)
