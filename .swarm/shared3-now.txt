@@ -1,0 +1,65 @@
+NOW: section 3 has 64 bullets
+  #1 A module has one reason to change; if you cannot name it in a sentence, the 
+  #2 Depend on the public name of a neighbour, never on its internals: a private 
+  #3 No cycles. A cycle means the shared concept sits at the wrong level — move i
+  #4 The public surface is a promise: everything outside it may change without no
+  #5 A module called `utils`, `helpers` or `common` is a module nobody owns. Name
+  #6 Model the states a thing can be in, not only the state you expect. A status 
+  #7 Parse at the boundary, trust inside: validate the outside input once, conver
+  #8 Name a type after what it is, not after its shape. `Customer`, not `StringLi
+  #9 Return the smallest useful type. A function that returns a dict of four keys
+  #10 Say how a function fails. A signature that can raise, return an error value 
+  #11 An error is data. Keep the message, the cause and the context; chain errors 
+  #12 Distinguish "the caller did something wrong" from "we are broken". The first
+  #13 One diagnostic per failure, on stderr. Results go to stdout.
+  #14 Exit codes are a contract: zero for success, non-zero for failure, and a doc
+  #15 Never catch and ignore. A handler that swallows everything is a lie told to 
+  #16 A traceback on stdout is a bug in the program, not in the data.
+  #17 The standard library first. A dependency is a contract you did not write and
+  #18 Name what a dependency replaces. If you cannot, it is not earning its place.
+  #19 Pin what you ship, declare what you develop against.
+  #20 A transitive dependency is still a dependency. Read what it pulls in before 
+  #21 One version of a library per process. Two is a bug waiting for a slow day.
+  #22 Keep one source of truth. Two copies of the same fact drift apart; one fact 
+  #23 Prefer immutable values. A change produces a new value, so there is no half-
+  #24 Copy at the boundary. Do not hand out a mutable structure you still hold.
+  #25 Put the shape of the data in the code, so a reader does not infer it from ho
+  #26 Serialise at the edge. Keep the in-memory form typed and the wire form expli
+  #27 Read the clock once and pass the value in. A function that reads the time it
+  #28 Store UTC, convert at the edge.
+  #29 Never sleep to wait for something. Wait on the condition — an event, a futur
+  #30 Name the ordering guarantee you rely on, and say plainly when there is none.
+  #31 Shared mutable state needs one owner. A lock is not an owner.
+  #32 Be idempotent: a retried operation must not write twice.
+  #33 Everything from the outside is untrusted — the file, the argument, the respo
+  #34 Encoding is explicit. Never rely on the platform default.
+  #35 Newlines: read and write in binary when the bytes matter; otherwise normalis
+  #36 Paths are not strings: use the path type and build paths, never concatenate 
+  #37 Pass an argument list to an external command, never a shell string.
+  #38 Measure before you change: the number comes from a profiler, not a feeling.
+  #39 Optimise what the profile names, not what worries you.
+  #40 Complexity first. An `O(n²)` loop beats any constant-factor tuning.
+  #41 A faster version that is harder to read needs a measurement and a comment sa
+  #42 State the cost in the report: bytes, milliseconds, requests.
+  #43 One behaviour per test, and the name states the behaviour rather than the fu
+  #44 Arrange, act, assert — in that order, and the assertion says what was expect
+  #45 Cover the boundaries: empty, one, many, negative, huge, unicode, malformed.
+  #46 Assert on behaviour, not on wording — unless the wording *is* the contract, 
+  #47 No sleeps, no network, no dependence on the wall clock. Seed the randomness.
+  #48 Test the public surface. A test that breaks on a private rename tests the im
+  #49 Build the smallest fixture that exercises the behaviour.
+  #50 Secrets come from the environment or a secret store. Never from source, and 
+  #51 Never build a command line by concatenating input.
+  #52 Never evaluate data as code. Parse it.
+  #53 Normalise a path from outside and check that the result stays under the root
+  #54 Do not log secrets, tokens or whole payloads.
+  #55 Validate what you did not produce. Everything else is your own output, alrea
+  #56 Log at the boundary of an operation, with the identifiers needed to correlat
+  #57 Levels mean something: error — someone must act; warn — a tolerated surprise
+  #58 A library logs; a program prints. A library that prints takes over the calle
+  #59 Structured fields beat formatted sentences whenever a machine reads it.
+  #60 Names carry intent: `total_tokens`, not `n2`.
+  #61 A comment explains why; the code says what.
+  #62 A docstring says what the caller must know: the contract, the arguments, the
+  #63 Delete commented-out code. It is a bug with a comment attached.
+  #64 Keep the docstring true. A stale docstring is worse than a missing one.
