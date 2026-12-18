@@ -1156,7 +1156,7 @@ function includeTeamsSwitch(ctx) {
   const tool = {
     name: 'enable_agent_teams',
     host: 'independent',
-    description: 'Enable Agent Teams for this root session only. Call this when multiple agents need a shared board to claim, order, or hand off tasks and Teams is not on. Ordinary delegation does not need it. Wait for success and use the board on the next model step.',
+    description: 'Enable Agent Teams for this root session only. A fresh Swarm Coordinator session does this automatically before its first step. Call this on an existing or resumed Swarm session when the shared board is off and multiple agents need claims, ordering, or handoff. Ordinary delegation does not need it. Wait for success and use the board on the next model step.',
     parameters: { type: 'object', properties: {}, additionalProperties: false },
     output: { schema: { type: 'string' }, render: (_args, value) => [textBlock(value)] },
     async execute(_args, exec) {

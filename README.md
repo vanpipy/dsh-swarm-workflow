@@ -66,6 +66,16 @@ restricted to read, search, and skill loading; write tools are also disabled in
 its preset. Other roles mask the fixed specialist dispatch tools for nested
 worker Agents. Role ownership is released with the Agent or its scope.
 
+A fresh Swarm Coordinator session automatically enables and persists Agent
+Teams during `agent/created`, before its first model step; it therefore receives
+the board tools and policy in that first step. Resumed sessions keep their
+existing Team selection, including an explicit off choice; a new forked root
+starts with a fresh selection and auto-enables in the same way. The
+`enable_agent_teams` tool remains available to the root for resumed sessions. A
+missing Teams service, a failed persisted selection, or a selection the host
+does not apply rejects Coordinator creation with the cause instead of exposing a
+board that was not enabled.
+
 ## Host-backed primitives
 
 | Surface | Purpose | Backing service |

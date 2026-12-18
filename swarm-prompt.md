@@ -51,10 +51,12 @@ them. A lane that is only consuming a brief does not need a shared task board.
 
 For a short task, stable requirement IDs in the brief are enough. If the project
 already uses a shared task board or a durable requirements file, reference its
-existing IDs. When several workers must claim work, share order, or exchange state
-through Agent Teams, enable Teams explicitly with `enable_agent_teams`, then use the
-board tools that appear on the next step. Do not enable Teams merely because one
-worker runs.
+existing IDs. A fresh Swarm Coordinator session enables and saves Agent Teams before
+its first step, so the shared board is available without a setup turn. A fresh
+fork starts with the same automatic selection; a resumed session keeps its
+existing selection. If Teams is off in a resumed session, call
+`enable_agent_teams` and use the board tools that appear on the next step. Never
+assume the board is available without seeing its tools.
 
 When a board task is used, include the requirement, observable check, and source in
 its description and have the brief name the task ID. A durable requirement file in

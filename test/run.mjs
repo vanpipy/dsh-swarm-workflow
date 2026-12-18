@@ -54,6 +54,7 @@ const suites = [
   'lane-activity.test.mjs',
   'prompt-dedup.test.mjs',
   'host-runtime.test.mjs',
+  'coordinator-teams.test.mjs',
   'specialization.test.mjs',
   'agents-directory.test.mjs',
   'workflow-skills.test.mjs',

@@ -184,24 +184,25 @@
     },
     {
       "path": "role-policy.js",
-      "lineSpan": 43,
-      "updatedBy": "lead — on-demand role prompts",
+      "lineSpan": 124,
+      "updatedBy": "lead — Coordinator auto-enables Teams",
       "updatedAt": "2026-12-18",
       "previous": {
-        "lineSpan": 40,
-        "shippedModules": 21,
-        "shippedJavaScriptLines": 15419,
+        "lineSpan": 43,
+        "updatedBy": "lead — on-demand role prompts",
+        "updatedAt": "2026-12-18",
+        "note": "The role guard now masks generic inherited spawn tools for nested workers and preserves the Reviewer read-only boundary while the on-demand prompt split lands.",
         "longestFunction": {
           "name": "apply",
-          "span": 29,
-          "start": 12
+          "span": 31,
+          "start": 13
         }
       },
-      "note": "The role guard now masks generic inherited spawn tools for nested workers and preserves the Reviewer read-only boundary while the on-demand prompt split lands.",
+      "note": "A fresh Swarm Coordinator now enables and persists Agent Teams from agent/created before its first model step. Workers, resumed sessions, and existing or inherited Team choices are excluded; a failed or unapplied selection rejects creation. The policy grew from 43 to 124 lines and apply from 31 to 32 lines; the new enableCoordinatorTeams helper is 28 lines.",
       "longestFunction": {
         "name": "apply",
-        "span": 31,
-        "start": 13
+        "span": 32,
+        "start": 93
       }
     },
     {
