@@ -1,0 +1,9 @@
+{
+  "name": "ledger-cli-fixture",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node app.mjs --help",
+    "lint:tasks": "node scripts/check-task-ids.mjs"
+  }
+}

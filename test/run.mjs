@@ -56,6 +56,8 @@ const suites = [
   'host-runtime.test.mjs',
   'specialization.test.mjs',
   'agents-directory.test.mjs',
+  'workflow-skills.test.mjs',
+  'eval-runner.test.mjs',
 ]
 
 /** The prefix a suite prints the checks it executed behind. */

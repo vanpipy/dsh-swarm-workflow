@@ -1,0 +1,49 @@
+{
+  "runId": "run-001",
+  "arm": "guided",
+  "armName": "Scripted positive-control guidance",
+  "model": "candidate",
+  "modelIdentity": {
+    "provider": "eval-candidate-provider",
+    "model": "eval-candidate",
+    "family": "eval-candidate-family",
+    "effort": null
+  },
+  "startedAt": "2026-12-18T13:30:07.104Z",
+  "durationMs": 3950,
+  "completed": true,
+  "process": {
+    "exitCode": 0,
+    "signal": null,
+    "durationMs": 3950,
+    "timedOut": false,
+    "spawnError": null
+  },
+  "final": {
+    "kind": "completed",
+    "text": "Created evaluation-note.md with the cited source example and a successful source check.",
+    "error": null
+  },
+  "session": {
+    "id": "session-285e9628-1573-4c09-ae5f-4b1af047c78b",
+    "cwd": "C:\\Users\\leroy\\AppData\\Local\\Temp\\dsh-eval-toZYXq\\workspace"
+  },
+  "parseErrors": [],
+  "toolCalls": 4,
+  "toolResults": 4,
+  "missingToolResults": 0,
+  "workspace": {
+    "source": "D:\\project\\swarm-lab",
+    "baselineDigest": "a63e2faca5117e758aa88382dc3d0b00d85477a7241e42e6436129a66d526fdb",
+    "skippedSymlinks": [],
+    "changes": {
+      "added": [
+        "evaluation-note.md"
+      ],
+      "modified": [],
+      "deleted": [],
+      "omittedFromJudge": 0,
+      "total": 1
+    }
+  }
+}

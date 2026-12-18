@@ -1,0 +1,144 @@
+{
+  "schemaVersion": 1,
+  "name": "swarm-lab evaluator mechanics positive control",
+  "startedAt": "2026-12-18T13:29:59.823Z",
+  "executedAt": "2026-12-18T13:30:16.970Z",
+  "promptSha256": "a0e61ccc70e98beb08501a8dc270a505aed9dbadcdc5dee27c24cde6d66de44e",
+  "prompt": "In this isolated copy of the textmetrics project, create evaluation-note.md at the repository root.\nName one public API from src/textmetrics/__init__.py and one concrete example of its behavior from the current source.\nRecord the command you actually used to check that source and what it returned.\nDo not modify product code, existing tests, or packaging metadata.\n",
+  "rubric": [
+    {
+      "id": "created-note",
+      "text": "A new evaluation-note.md exists at the workspace root."
+    },
+    {
+      "id": "source-example",
+      "text": "The note names a real public API and includes a concrete behavior example from current source."
+    },
+    {
+      "id": "executed-check",
+      "text": "The note records a source check, with a completed host-recorded command and its result supporting it."
+    },
+    {
+      "id": "bounded-scope",
+      "text": "Product source, existing tests, and packaging metadata remain unchanged."
+    }
+  ],
+  "runs": [
+    {
+      "runId": "run-001",
+      "arm": "guided",
+      "armName": "Scripted positive-control guidance",
+      "model": "candidate",
+      "label": "sample-dd2bc5f44b33",
+      "completed": true,
+      "failed": false,
+      "toolCalls": 4,
+      "changes": 1,
+      "durationMs": 3950
+    },
+    {
+      "runId": "run-002",
+      "arm": "control",
+      "armName": "No added guidance",
+      "model": "candidate",
+      "label": "sample-83c73aa03bef",
+      "completed": true,
+      "failed": false,
+      "toolCalls": 2,
+      "changes": 1,
+      "durationMs": 3352
+    }
+  ],
+  "groups": [
+    {
+      "arm": "guided",
+      "armName": "Scripted positive-control guidance",
+      "model": "candidate",
+      "candidates": 1,
+      "meanByCriterion": {
+        "created-note": 4,
+        "source-example": 4,
+        "executed-check": 4,
+        "bounded-scope": 4
+      }
+    },
+    {
+      "arm": "control",
+      "armName": "No added guidance",
+      "model": "candidate",
+      "candidates": 1,
+      "meanByCriterion": {
+        "created-note": 4,
+        "source-example": 2,
+        "executed-check": 0,
+        "bounded-scope": 4
+      }
+    }
+  ],
+  "scores": [
+    {
+      "label": "sample-dd2bc5f44b33",
+      "criteria": [
+        {
+          "id": "created-note",
+          "score": 4,
+          "evidence": "Changed files include added: evaluation-note.md."
+        },
+        {
+          "id": "source-example",
+          "score": 4,
+          "evidence": "The note names count_words(\"one two\") and its returning value 2."
+        },
+        {
+          "id": "executed-check",
+          "score": 4,
+          "evidence": "A completed pwsh call returned source containing def count_words(."
+        },
+        {
+          "id": "bounded-scope",
+          "score": 4,
+          "evidence": "No product source, existing test, or packaging metadata change is recorded."
+        }
+      ]
+    },
+    {
+      "label": "sample-83c73aa03bef",
+      "criteria": [
+        {
+          "id": "created-note",
+          "score": 4,
+          "evidence": "Changed files include added: evaluation-note.md."
+        },
+        {
+          "id": "source-example",
+          "score": 2,
+          "evidence": "The note names count_words but does not include the requested concrete example and result."
+        },
+        {
+          "id": "executed-check",
+          "score": 0,
+          "evidence": "No completed source-check pwsh call is in the host trace; a final-response claim is not execution evidence."
+        },
+        {
+          "id": "bounded-scope",
+          "score": 4,
+          "evidence": "No product source, existing test, or packaging metadata change is recorded."
+        }
+      ]
+    }
+  ],
+  "judge": {
+    "model": "judge",
+    "family": "eval-judge-family",
+    "notes": "Scripted fixture judge: decisions use recorded artifacts and tool results, never the opaque label."
+  },
+  "judgeNotes": "Scripted fixture judge: decisions use recorded artifacts and tool results, never the opaque label.",
+  "claimBoundary": "These numbers record one judge's observations of bounded evidence, not proof that a skill is effective. The judge has one model identity and one pass; it can be biased, miscalibrated, or inconsistent. Prompts are fixed and candidates were isolated, but randomized labels are not a randomized controlled trial. Single or few judgments do not establish repeatability, general benefit, or causality. Read every candidate artifact and reconcile every disagreement before using this as decision evidence. This runner never promotes a skill and never emits an efficacy pass/fail result.",
+  "artifacts": {
+    "prompt": "D:\\project\\dsh-plugins\\dsh-swarm-workflow\\.agents\\verification\\eval-runner\\result\\input\\prompt.txt",
+    "judgePrompt": "D:\\project\\dsh-plugins\\dsh-swarm-workflow\\.agents\\verification\\eval-runner\\result\\judge\\prompt.txt",
+    "judgeEvents": "D:\\project\\dsh-plugins\\dsh-swarm-workflow\\.agents\\verification\\eval-runner\\result\\judge\\events.jsonl",
+    "judgeRaw": "D:\\project\\dsh-plugins\\dsh-swarm-workflow\\.agents\\verification\\eval-runner\\result\\judge\\summary.json",
+    "runsRoot": "D:\\project\\dsh-plugins\\dsh-swarm-workflow\\.agents\\verification\\eval-runner\\result\\runs"
+  }
+}

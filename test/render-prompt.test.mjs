@@ -43,15 +43,27 @@ ctx.provide('tools', { register: () => () => {}, getAll: () => [] })
 ctx.plugin({ inject: bundle.inject, apply: bundle.apply })
 await tick()
 const roleNames = ['swarm-coordinator', 'swarm-developer', 'swarm-tester', 'swarm-reviewer']
+const workflowNames = ['swarm-author-skill', 'swarm-create-verification-skill', 'swarm-correct', 'swarm-eval']
 const craftNames = ['swarm-craft-shared', 'swarm-craft-developer', 'swarm-craft-tester', 'swarm-craft-reviewer', 'swarm-craft-python', 'swarm-craft-java', 'swarm-craft-go', 'swarm-craft-typescript', 'swarm-craft-rust']
 const registered = skills.map(({ name }) => name)
 check('Four role skills register on demand', roleNames.every((name) => registered.includes(name)))
+check('Four workflow skills register on demand', workflowNames.every((name) => registered.includes(name)))
 check('Nine craft skills remain registered on demand', craftNames.every((name) => registered.includes(name)))
 check('Legacy swarm-engineering skill is not registered', !registered.includes('swarm-engineering'))
 for (const name of roleNames) {
   const definition = skills.find((entry) => entry.name === name)
   check(`${name} carries on-demand metadata and body`, Boolean(definition?.whenToUse) && definition.content.trimStart().startsWith(`# ${name.slice('swarm-'.length).replace(/^./, (c) => c.toUpperCase())}`))
 }
+for (const name of workflowNames) {
+  const definition = skills.find((entry) => entry.name === name)
+  check(`${name} is owned by this bundle and carries its body`, definition?.source === 'dsh-swarm-workflow' && Boolean(definition.whenToUse) && definition.content.includes('\n# ') && !definition.content.startsWith('---'))
+}
+const correction = skills.find((entry) => entry.name === 'swarm-correct')?.content ?? ''
+const priorities = ['Architecture or structure', 'Types or schema', 'Lint or structural check', 'Behavior test', 'Instructions, then a skill, only for judgment']
+const priorityPositions = priorities.map((label) => correction.indexOf(label))
+check('Correction tries structural, type, lint, and behavioral constraints before instructions or a skill', priorityPositions.every((position) => position >= 0) && priorityPositions.every((position, index) => index === 0 || position > priorityPositions[index - 1]))
+check('Correction requires repeated evidence and a reproduced failure before the fix', correction.includes('at least two real') && correction.includes('Replay a real past mistake') && correction.includes('same command locally and in the repository'))
+check('Correction keeps one rule table, restricts waivers, and permits no skill as the outcome', correction.includes("Keep the repository's rule-to-enforcement map") && correction.includes('Never approve your own waiver') && correction.includes('No skill was needed'))
 
 claimAgentRole({ id: 'coord' }, 'coordinator')
 claimAgentRole({ id: 'dev' }, 'developer')
@@ -64,7 +76,7 @@ check('Runtime adapter composes Coordinator prompt for a claimed Coordinator', c
 check('Runtime adapter composes worker prompt for a claimed specialist', developerRuntime.includes('# Specialist handoff') && developerRuntime.includes('Shared engineering policy'))
 check('A delegated child never receives the Coordinator method', childRuntime.includes('# Specialist handoff') && !childRuntime.includes('# Coordinator method'))
 check('An undeclared agent receives no Swarm prompt', section.text({ agent: { id: 'ordinary' } }) === '')
-check('A later prompt reuses the cached skill definitions and still composes', section.text({ agent: { id: 'dev' } }).length > 0 && skills.length === 13)
+check('A later prompt reuses the cached skill definitions and still composes', section.text({ agent: { id: 'dev' } }).length > 0 && skills.length === 17)
 
 console.log(`SUITE CHECKS: ${checks}`)
 if (failures > 0) console.log(`${failures} CHECK(S) FAILED`)

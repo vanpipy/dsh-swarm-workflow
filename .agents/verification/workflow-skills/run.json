@@ -1,0 +1,10 @@
+{
+  "executedAt": "2026-12-18T12:53:44.851Z",
+  "host": "installed DSH headless",
+  "model": "deterministic fixture adapter (not a live model)",
+  "author": "WORKFLOW_AUTHORED: verify-ledger in .agents/skills; body read back from disk",
+  "verify": "VERIFICATION_PASSED: verify-ledger; evidence=.agents/verification/ledger/run-001/summary.json",
+  "correct": "CORRECTED: bare numeric task IDs -> scripts/check-task-ids.mjs; recorded 68 failed before fix and passed after; rule table updated; no skill created; CI unverified",
+  "generatedSkill": ".agents/skills/verify-ledger/SKILL.md",
+  "run": "ledger/run-001"
+}

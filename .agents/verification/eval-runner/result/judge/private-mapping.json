@@ -1,0 +1,14 @@
+[
+  {
+    "label": "sample-dd2bc5f44b33",
+    "runId": "run-001",
+    "arm": "guided",
+    "model": "candidate"
+  },
+  {
+    "label": "sample-83c73aa03bef",
+    "runId": "run-002",
+    "arm": "control",
+    "model": "candidate"
+  }
+]

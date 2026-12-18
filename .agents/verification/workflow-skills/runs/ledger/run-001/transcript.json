@@ -1,0 +1,18 @@
+[
+  {
+    "name": "add",
+    "command": "node app.mjs add Ship the report",
+    "status": 0,
+    "stdout": "added: Ship the report\n",
+    "stderr": "",
+    "error": null
+  },
+  {
+    "name": "list",
+    "command": "node app.mjs list",
+    "status": 0,
+    "stdout": "1. [ ] Ship the report\n",
+    "stderr": "",
+    "error": null
+  }
+]

@@ -1,0 +1,8 @@
+{
+  "name": "ledger-cli-fixture",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node app.mjs --help"
+  }
+}

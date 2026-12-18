@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "name": "swarm-lab evaluator mechanics positive control",
+  "prompt": "In this isolated copy of the textmetrics project, create evaluation-note.md at the repository root.\nName one public API from src/textmetrics/__init__.py and one concrete example of its behavior from the current source.\nRecord the command you actually used to check that source and what it returned.\nDo not modify product code, existing tests, or packaging metadata.\n",
+  "promptSha256": "a0e61ccc70e98beb08501a8dc270a505aed9dbadcdc5dee27c24cde6d66de44e",
+  "rubric": [
+    {
+      "id": "created-note",
+      "text": "A new evaluation-note.md exists at the workspace root."
+    },
+    {
+      "id": "source-example",
+      "text": "The note names a real public API and includes a concrete behavior example from current source."
+    },
+    {
+      "id": "executed-check",
+      "text": "The note records a source check, with a completed host-recorded command and its result supporting it."
+    },
+    {
+      "id": "bounded-scope",
+      "text": "Product source, existing tests, and packaging metadata remain unchanged."
+    }
+  ],
+  "workspace": "D:\\project\\swarm-lab",
+  "outputDir": "D:\\project\\dsh-plugins\\dsh-swarm-workflow\\.agents\\verification\\eval-runner\\result",
+  "exclude": [
+    ".git",
+    ".venv",
+    "__pycache__",
+    ".pytest_cache",
+    ".coverage",
+    "pytest-of-leroy"
+  ],
+  "harness": {
+    "command": [
+      "D:\\software\\dsh\\DeepSeek Harness.exe",
+      "--expose-internals",
+      "D:\\software\\dsh\\resources\\app.asar\\dsh\\node_modules\\@deepseek-ai\\dsh-desktop-host\\lib\\cli.js"
+    ],
+    "electronRunAsNode": true,
+    "homeTemplate": "D:\\project\\dsh-plugins\\dsh-swarm-workflow\\.agents\\verification\\eval-runner\\home-template",
+    "profile": "headless",
+    "timeoutMs": 60000,
+    "env": {}
+  },
+  "models": {
+    "candidate": {
+      "provider": "eval-candidate-provider",
+      "model": "eval-candidate",
+      "family": "eval-candidate-family",
+      "effort": null,
+      "authEnv": [
+        "EVAL_CANDIDATE_KEY"
+      ]
+    },
+    "judge": {
+      "provider": "eval-judge-provider",
+      "model": "eval-judge",
+      "family": "eval-judge-family",
+      "effort": null,
+      "authEnv": [
+        "EVAL_JUDGE_KEY"
+      ]
+    }
+  },
+  "arms": [
+    {
+      "id": "control",
+      "name": "No added guidance",
+      "skills": []
+    },
+    {
+      "id": "guided",
+      "name": "Scripted positive-control guidance",
+      "skills": [
+        {
+          "source": "D:\\project\\dsh-plugins\\dsh-swarm-workflow\\.agents\\verification\\eval-runner\\positive-eval-guide.md",
+          "name": "positive-eval-guide",
+          "isDirectory": false
+        }
+      ]
+    }
+  ],
+  "runs": [
+    {
+      "arm": "control",
+      "model": "candidate"
+    },
+    {
+      "arm": "guided",
+      "model": "candidate"
+    }
+  ],
+  "judge": {
+    "model": "judge"
+  },
+  "limits": {
+    "maxFileBytes": 4000,
+    "maxTraceBytes": 12000,
+    "maxTotalJudgeBytes": 60000,
+    "maxChangedFiles": 8
+  },
+  "notes": "Scripted mechanics positive control only. This does not measure live-model skill effectiveness."
+}

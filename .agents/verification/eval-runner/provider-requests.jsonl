@@ -1,0 +1,11 @@
+{"method":"POST","url":"/v1/chat/completions","model":"eval-candidate","authorization":"Bearer candidate-only-secret","taskSeen":true}
+{"method":"POST","url":"/v1/chat/completions","model":"eval-candidate","authorization":"Bearer candidate-only-secret"}
+{"method":"POST","url":"/v1/chat/completions","model":"eval-candidate","authorization":"Bearer candidate-only-secret","taskSeen":true}
+{"method":"POST","url":"/v1/chat/completions","model":"eval-candidate","authorization":"Bearer candidate-only-secret","taskSeen":true}
+{"method":"POST","url":"/v1/chat/completions","model":"eval-candidate","authorization":"Bearer candidate-only-secret","taskSeen":true}
+{"method":"POST","url":"/v1/chat/completions","model":"eval-candidate","authorization":"Bearer candidate-only-secret","taskSeen":true}
+{"method":"POST","url":"/v1/chat/completions","model":"eval-candidate","authorization":"Bearer candidate-only-secret","taskSeen":true}
+{"method":"POST","url":"/v1/chat/completions","model":"eval-candidate","authorization":"Bearer candidate-only-secret"}
+{"method":"POST","url":"/v1/chat/completions","model":"eval-candidate","authorization":"Bearer candidate-only-secret","taskSeen":true}
+{"method":"POST","url":"/v1/chat/completions","model":"eval-candidate","authorization":"Bearer candidate-only-secret","taskSeen":true}
+{"method":"POST","url":"/v1/chat/completions","model":"eval-judge","authorization":"Bearer judge-only-secret","taskSeen":null}

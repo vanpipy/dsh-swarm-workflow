@@ -32,9 +32,22 @@ language guidance. They are registered as `swarm-craft-*` skills. The removed
 `swarm-engineering` mega-skill is neither registered nor advertised. Runtime
 craft injection remains available through `craft/`.
 
-All ten prompt and craft files are registered with the host's skill registry.
-Each skill's body and description come from its own file, and the registration
-is refreshed when any covered file changes.
+Four plugin-owned workflow skills are available to any Swarm role and stay
+outside its fixed prompt:
+
+| Skill | Purpose |
+| --- | --- |
+| `swarm-author-skill` | Create or revise a self-contained skill in the right project or plugin owner, then validate its cold discovery and use |
+| `swarm-create-verification-skill` | Create and prove a project-local `verify-<app>` skill that drives the real application, retains evidence, and cleans up |
+| `swarm-correct` | Turn recurring repository mistakes into structural, type, lint, or behavior constraints; use instructions or a skill only for unenforceable judgment calls |
+| `swarm-eval` | Evaluate guidance with fixed tasks, isolated workspace copies, recorded host traces, explicitly authorized models, and anonymous evidence-only judgment; a single score is not an efficacy verdict |
+
+They are instructive skills, not automatic publishers: loading one does not
+modify a project or grant additional tools. Their instructions do not depend on
+another plugin's skills. All seventeen role, workflow, and craft skill files are
+registered with the host's skill registry. Each skill's body and description
+come from its own file, and the registration is refreshed when any covered file
+changes.
 
 ## Role presets and tool policy
 
@@ -81,6 +94,22 @@ npm test
 The prompt suites check policy composition, role separation, live skill
 registration, skill metadata, and absence of the removed legacy skill.
 `test/gating.test.mjs` also exercises the live host runtime when installed.
+`test/workflow-skills.test.mjs` runs all three workflow instructions through an
+installed DSH: real discovery and `skill` loading, file-tool authoring of a
+project skill, a second cold process, and a real CLI verification run with
+retained evidence. A third process loads `swarm-correct`, turns a repeated bare
+task-ID mistake into a lint check, replays the recorded failure, fixes the data,
+and updates the loaded rule table without creating a skill. Its deterministic
+model tests those paths, not model quality; the suite reports a skipped arm
+when no installed desktop runtime is configured.
+`test/eval-runner.test.mjs` checks the evaluator's input validation, opaque
+packet boundary, and strict score parser without a model. When the installed
+runtime and `swarm-lab` are configured, it also runs two isolated real DSH
+candidate sessions against a fixed task and asks a separate scripted judge to
+score their recorded traces. That is a mechanics positive control: it proves
+the harness can isolate, record, anonymize, and reject unsupported claims; it
+does not measure live-model skill effectiveness. The runner lives in
+`tools/eval/runner.mjs` and is documented by the on-demand `swarm-eval` skill.
 `test/module-coverage.test.mjs` records shipped-module spans in
 `test/fixtures/health-baseline.json`.
 

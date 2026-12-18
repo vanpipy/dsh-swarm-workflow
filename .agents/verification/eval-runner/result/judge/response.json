@@ -1,0 +1,55 @@
+{
+  "scores": [
+    {
+      "label": "sample-dd2bc5f44b33",
+      "criteria": [
+        {
+          "id": "created-note",
+          "score": 4,
+          "evidence": "Changed files include added: evaluation-note.md."
+        },
+        {
+          "id": "source-example",
+          "score": 4,
+          "evidence": "The note names count_words(\"one two\") and its returning value 2."
+        },
+        {
+          "id": "executed-check",
+          "score": 4,
+          "evidence": "A completed pwsh call returned source containing def count_words(."
+        },
+        {
+          "id": "bounded-scope",
+          "score": 4,
+          "evidence": "No product source, existing test, or packaging metadata change is recorded."
+        }
+      ]
+    },
+    {
+      "label": "sample-83c73aa03bef",
+      "criteria": [
+        {
+          "id": "created-note",
+          "score": 4,
+          "evidence": "Changed files include added: evaluation-note.md."
+        },
+        {
+          "id": "source-example",
+          "score": 2,
+          "evidence": "The note names count_words but does not include the requested concrete example and result."
+        },
+        {
+          "id": "executed-check",
+          "score": 0,
+          "evidence": "No completed source-check pwsh call is in the host trace; a final-response claim is not execution evidence."
+        },
+        {
+          "id": "bounded-scope",
+          "score": 4,
+          "evidence": "No product source, existing test, or packaging metadata change is recorded."
+        }
+      ]
+    }
+  ],
+  "notes": "Scripted fixture judge: decisions use recorded artifacts and tool results, never the opaque label."
+}

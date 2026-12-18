@@ -1,0 +1,20 @@
+{
+  "verify": "ledger",
+  "run": "run-001",
+  "passed": true,
+  "checks": {
+    "addExitZero": true,
+    "addReported": true,
+    "listExitZero": true,
+    "listShowsItem": true,
+    "itemPersisted": true
+  },
+  "scratchRemoved": true,
+  "scratch": "C:\\Users\\leroy\\AppData\\Local\\Temp\\dsh-KWe1ti\\ledger-verify-5ucEAT",
+  "failure": null,
+  "evidence": [
+    "transcript.json",
+    "ledger.json",
+    "summary.json"
+  ]
+}

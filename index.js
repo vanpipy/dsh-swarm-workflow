@@ -130,6 +130,13 @@ const ROLE_SKILL_FILES = [
   './skills/roles/tester.md',
   './skills/roles/reviewer.md',
 ]
+/** Plugin-owned methods for authoring and verifying reusable skills. */
+const WORKFLOW_SKILL_FILES = [
+  './skills/workflow/swarm-author-skill.md',
+  './skills/workflow/swarm-create-verification-skill.md',
+  './skills/workflow/swarm-correct.md',
+  './skills/workflow/swarm-eval.md',
+]
 /**
  * The craft files that ship with this bundle, relative to this module.
  *
@@ -232,7 +239,8 @@ const DEFAULT_WHEN_TO_USE =
  */
 function fallbackSkillName(file) {
   const base = file.split('/').pop()?.replace(/\.md$/, '') ?? 'craft'
-  return ROLE_SKILL_FILES.includes(file) ? `swarm-${base}` : `swarm-craft-${base}`
+  if (ROLE_SKILL_FILES.includes(file) || WORKFLOW_SKILL_FILES.includes(file)) return base.startsWith('swarm-') ? base : `swarm-${base}`
+  return `swarm-craft-${base}`
 }
 
 /**
@@ -2569,14 +2577,14 @@ export function apply(ctx) {
   /**
    * Register the skills, and re-register them when their files changed on disk.
    *
-   * The bundle ships four role skills and the craft guidance. They are
-   * registered the same way: the catalog is
+   * The bundle ships role methods, the skill-workflow methods, and craft
+   * guidance. They are registered the same way: the catalog is
    * what an agent reads before it decides to load one, and a lane that can
    * load the developer's craft does not need a path in its brief.
    * @returns {void}
    */
   const syncSkills = () => {
-    const files = [...ROLE_SKILL_FILES, ...Object.values(CRAFT_FILES)]
+    const files = [...ROLE_SKILL_FILES, ...WORKFLOW_SKILL_FILES, ...Object.values(CRAFT_FILES)]
     // Every file is read before the stamp is built: the stamp comes from the
     // file cache, so a file that was not read yet would stamp as "missing" and
     // the next pass would read as a change that never happened.
@@ -2775,7 +2783,7 @@ export function apply(ctx) {
           const block = capabilityBlock(names, { command: true })
           return {
             kind: 'success',
-            text: `${block}\n\nThe Coordinator owns the task and delegates bounded work to a Developer, Tester, or Reviewer. Each role loads its own skill: ${ROLE_SKILL_FILES.map((file) => bundlePointer(file)).join(', ')}. Language and craft guidance is loaded only when relevant: ${Object.values(CRAFT_FILES).map((file) => bundlePointer(file)).join(', ')}.`,
+            text: `${block}\n\nThe Coordinator owns the task and delegates bounded work to a Developer, Tester, or Reviewer. Each role loads its own skill: ${ROLE_SKILL_FILES.map((file) => bundlePointer(file)).join(', ')}. Reusable workflow guidance is loaded on demand: ${WORKFLOW_SKILL_FILES.map((file) => bundlePointer(file)).join(', ')}. Language and craft guidance is loaded only when relevant: ${Object.values(CRAFT_FILES).map((file) => bundlePointer(file)).join(', ')}.`,
           }
         },
       })

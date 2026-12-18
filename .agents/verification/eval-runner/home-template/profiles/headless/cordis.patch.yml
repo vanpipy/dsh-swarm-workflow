@@ -1,0 +1,27 @@
+- insert:
+    - id: eval-candidate-route
+      name: '@deepseek-ai/dsh-llm-pi-ai/provider'
+      config:
+        provider: eval-candidate-provider
+        displayName: Eval Candidate Fixture
+        apiKeyEnv: EVAL_CANDIDATE_KEY
+        api: openai-completions
+        baseURL: http://127.0.0.1:13002/v1
+        models:
+          - id: eval-candidate
+            name: eval-candidate
+            contextWindow: 128000
+            reasoningEfforts: false
+    - id: eval-judge-route
+      name: '@deepseek-ai/dsh-llm-pi-ai/provider'
+      config:
+        provider: eval-judge-provider
+        displayName: Eval Judge Fixture
+        apiKeyEnv: EVAL_JUDGE_KEY
+        api: openai-completions
+        baseURL: http://127.0.0.1:13002/v1
+        models:
+          - id: eval-judge
+            name: eval-judge
+            contextWindow: 128000
+            reasoningEfforts: false

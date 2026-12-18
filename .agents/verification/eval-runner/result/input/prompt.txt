@@ -1,0 +1,4 @@
+In this isolated copy of the textmetrics project, create evaluation-note.md at the repository root.
+Name one public API from src/textmetrics/__init__.py and one concrete example of its behavior from the current source.
+Record the command you actually used to check that source and what it returned.
+Do not modify product code, existing tests, or packaging metadata.

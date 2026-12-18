@@ -12,11 +12,12 @@ neither an alias nor a discovery marker.
 | `designs/` | longer designs and contracts |
 | `reviews/` | the durable, per-item review queue written by `swarm_review` |
 | `graph/` | derived graph caches and board snapshots; never a source of truth |
+| `verification/` | durable outputs captured by real verification runs |
 | `tools/`, `probes/`, `must-keep/` | task-specific analysis helpers and their fixtures |
 
-`skills/` is reserved for project-local skills. This migration establishes
-the record root only; it does not add a skill lifecycle or an automatic
-publishing path.
+`skills/` is reserved for project-local skills generated in a workspace.
+Plugin-owned sources live in the plugin's `skills/` directory. Loading a skill
+does not automatically publish it.
 
 Records keep relative `.agents/...` paths. Git history preserves the earlier
 directory name, so the migration does not maintain old links or a second copy.
