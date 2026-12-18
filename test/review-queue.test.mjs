@@ -7,7 +7,7 @@
  *   tools/review/scan.mjs   the scan: what the workspace artefacts propose
  *   tools/review/store.mjs  the store: the item files, and the ids they may carry
  *
- * The queue is a set of JSON files under .swarm/reviews/, one file per item.
+ * The queue is a set of JSON files under .agents/reviews/, one file per item.
  * The suite drives the tool against a fixture workspace it writes itself, so
  * every claim is about the plugin's own code: what the scan proposes and does
  * not write, what the list counts, what the show returns, what the record
@@ -15,7 +15,7 @@
  *
  * The fixture is a throwaway directory: the suite writes it, drives the tool
  * against it, and removes it afterwards. Nothing here reads the repository's
- * own .swarm/ corpus, so the suite passes in a checkout that has no .swarm/.
+ * own .agents/ corpus, so the suite passes in a checkout that has no .agents/.
  *
  * Run it with the host's own binary as Node:
  *   $env:ELECTRON_RUN_AS_NODE="1"
@@ -160,7 +160,7 @@ function changedPaths(before, after) {
 // --- the fixture -------------------------------------------------------------
 
 const workspace = mkdtempSync(join(tmpdir(), 'swarm-review-'))
-const swarm = join(workspace, '.swarm')
+const swarm = join(workspace, '.agents')
 mkdirSync(join(swarm, 'requirements'), { recursive: true })
 mkdirSync(join(swarm, 'reports'), { recursive: true })
 mkdirSync(join(swarm, 'reviews'), { recursive: true })
@@ -198,7 +198,7 @@ writeFileSync(
  * @returns {object} the item.
  */
 function queueItem(id, state) {
-  const requirementSet = `.swarm/requirements/${id}-review.md`
+  const requirementSet = `.agents/requirements/${id}-review.md`
   return {
     schema: 'swarm.review/1',
     id,
@@ -209,7 +209,7 @@ function queueItem(id, state) {
     findings: [{ id: 'F1', severity: 'material', summary: 'The evidence names a line that does not carry it.', open: true }],
     provenance: {
       requirementSet,
-      report: `.swarm/reports/${id}-review-reviewer.md`,
+      report: `.agents/reports/${id}-review-reviewer.md`,
       session: 'session-lead',
       updatedAt: '2026-12-13T18:00:00+08:00',
     },
@@ -263,9 +263,9 @@ check('the scan writes nothing', JSON.stringify([...beforeScan.keys()]) === JSON
   changedPaths(beforeScan, afterScan).join(','))
 const alphaProposal = (scan.proposals ?? []).find((proposal) => proposal.id === 'alpha')
 check('the proposal names the requirement set the item would cover',
-  alphaProposal?.requirementSet === '.swarm/requirements/alpha-review.md', alphaProposal?.requirementSet)
+  alphaProposal?.requirementSet === '.agents/requirements/alpha-review.md', alphaProposal?.requirementSet)
 check('the proposal names the reviewer report the item would cover',
-  alphaProposal?.report === '.swarm/reports/alpha-review-reviewer.md', alphaProposal?.report)
+  alphaProposal?.report === '.agents/reports/alpha-review-reviewer.md', alphaProposal?.report)
 check('the proposal carries the title the requirement set gives', alphaProposal?.title === 'Alpha', alphaProposal?.title)
 
 // --- RQ-7: the list counts, and the show returns ------------------------------
@@ -330,9 +330,9 @@ check('the record keeps the item in the shape of the contract',
   && written.provenance?.session === 'session-reviewer' && String(written.provenance?.updatedAt).length > 0,
   JSON.stringify({ schema: written.schema, id: written.id, session: written.provenance?.session }))
 check('the record leaves every other file untouched',
-  JSON.stringify(changedPaths(beforeRecord, afterRecord)) === JSON.stringify(['.swarm/reviews/alpha.json']),
+  JSON.stringify(changedPaths(beforeRecord, afterRecord)) === JSON.stringify(['.agents/reviews/alpha.json']),
   changedPaths(beforeRecord, afterRecord).join(','))
-check('the record reports the file it wrote', recorded.written === '.swarm/reviews/alpha.json', recorded.written)
+check('the record reports the file it wrote', recorded.written === '.agents/reviews/alpha.json', recorded.written)
 
 const beforeEscape = treeHashes(workspace)
 await checkThrows('the record refuses an id that escapes the queue directory',
@@ -353,8 +353,8 @@ check('the record writes nothing when it refuses a bad state',
 
 await checkThrows('the tool refuses an op it does not know',
   () => run({ op: 'nonsense', root: workspace }), 'does not know the op')
-await checkThrows('the tool refuses a root that holds no .swarm/',
-  () => run({ op: 'list', root: join(workspace, 'no-such-place') }), 'holds no .swarm/ directory')
+await checkThrows('the tool refuses a root that holds no .agents/',
+  () => run({ op: 'list', root: join(workspace, 'no-such-place') }), 'holds no .agents/ directory')
 
 // --- RF-1 .. RF-8: the repository facts -----------------------------------------
 
@@ -398,7 +398,7 @@ if (gitAvailable) {
   otherRevision = git(['rev-parse', 'other'], repoDir)
   git(['checkout', 'feature/x'], repoDir)
 }
-mkdirSync(join(repoDir, '.swarm', 'reviews'), { recursive: true })
+mkdirSync(join(repoDir, '.agents', 'reviews'), { recursive: true })
 
 if (!gitAvailable) {
   console.log('SKIPPED  the repository facts: git is not installed on this host')
@@ -427,17 +427,17 @@ if (!gitAvailable) {
     stripRemote('origin/main', ['origin']) === 'main' && stripRemote('main', ['origin']) === 'main',
     stripRemote('origin/main', ['origin']))
 
-  const beforeFacts = treeHashes(join(repoDir, '.swarm'))
+  const beforeFacts = treeHashes(join(repoDir, '.agents'))
   await run({
     op: 'record',
     root: repoDir,
     id: 'gamma',
     state: 'in-review',
-    subject: { kind: 'requirement-set', path: '.swarm/requirements/gamma.md' },
+    subject: { kind: 'requirement-set', path: '.agents/requirements/gamma.md' },
     session: 'session-reviewer',
   })
-  const afterFacts = treeHashes(join(repoDir, '.swarm'))
-  const factItem = JSON.parse(readFileSync(join(repoDir, '.swarm', 'reviews', 'gamma.json'), 'utf8'))
+  const afterFacts = treeHashes(join(repoDir, '.agents'))
+  const factItem = JSON.parse(readFileSync(join(repoDir, '.agents', 'reviews', 'gamma.json'), 'utf8'))
 
   check('the record writes the directory of the repository into the item',
     factItem.subject?.repo === repoDir.split('\\').join('/'), factItem.subject?.repo)
@@ -456,13 +456,13 @@ if (!gitAvailable) {
     state: 'needs-review',
     subject: {
       kind: 'requirement-set',
-      path: '.swarm/requirements/delta.md',
+      path: '.agents/requirements/delta.md',
       repo: 'D:/nowhere/other',
       branch: 'caller-branch',
       upstream: 'caller-upstream',
     },
   })
-  const callerItem = JSON.parse(readFileSync(join(repoDir, '.swarm', 'reviews', 'delta.json'), 'utf8'))
+  const callerItem = JSON.parse(readFileSync(join(repoDir, '.agents', 'reviews', 'delta.json'), 'utf8'))
 
   check("the caller's repository wins over the derived one",
     callerItem.subject?.repo === 'D:/nowhere/other', callerItem.subject?.repo)

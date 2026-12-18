@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "comment": "The mapping table of the runtime craft injection: what a request says, which section of which craft file answers it. The section numbers are the craft files' own numbering, and the same nineteen topics sit at the same number in every language file, so a topic maps to one number and the language only decides which file the card is cut from. Every topic row here was measured against the shipped files: the probe that produced it is .swarm/tools/measure-craft-topics.mjs.",
+  "comment": "The mapping table of the runtime craft injection: what a request says, which section of which craft file answers it. The section numbers are the craft files' own numbering, and the same nineteen topics sit at the same number in every language file, so a topic maps to one number and the language only decides which file the card is cut from. Every topic row here was measured against the shipped files: the probe that produced it is .agents/tools/measure-craft-topics.mjs.",
   "limits": {
     "maxSections": 5,
     "maxChars": 6000

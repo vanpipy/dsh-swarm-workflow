@@ -2,17 +2,17 @@
  * ops.mjs — the five graph operations the design names, over a graph the
  * derivation produced.
  *
- * The design (`.swarm/designs/swarm-graph-task-design.md`) names the operations:
+ * The design (`.agents/designs/swarm-graph-task-design.md`) names the operations:
  *   §R3.1 D1-D6  design  — D3 critical path, D4 coverage check, D5 conflict check
  *   §R4.2        the read-only `swarm_graph` tool's actions: coverage, conflicts,
  *                critical_path, frontier, expansion
  *
- * Contract (`.swarm/designs/swarm-graph-tool-contract.md` §2.2)
+ * Contract (`.agents/designs/swarm-graph-tool-contract.md` §2.2)
  *   export const OP_NAMES = ['coverage', 'conflicts', 'critical_path', 'frontier', 'expansion']
  *   export function runOp(op, graph, context = {}) -> the §R6.1 envelope
  *
  * `runOp` never prints and never reads a file; the CLI wrappers
- * (`tools/task-graph/cli.mjs`, `.swarm/graph/graph-ops.mjs`) do that.
+ * (`tools/task-graph/cli.mjs`, `.agents/graph/graph-ops.mjs`) do that.
  *
  * The corpus parsing rules are NOT re-implemented here: they live in
  * `derive.mjs` (the `R-*` rules) and this module imports them. The only rules
@@ -194,7 +194,7 @@ function discoveryShape(node) {
 }
 
 /** OP-DISCOVERY-PARTITION: classifier v2, the exact 7-step definition of
- *  `.swarm/designs/graph-l4-discovery-redesign.md` §4.1 (adopted U5-A). A pure
+ *  `.agents/designs/graph-l4-discovery-redesign.md` §4.1 (adopted U5-A). A pure
  *  function of the node text and the existing discoveryShape signal — no file
  *  reads, no derive change. The class is structural only: it is NOT a
  *  live/handled verdict (the staleness axis the design names in §2.3). */
@@ -1159,7 +1159,7 @@ const boardPath = (board) => {
   if (!boardIsPresent(board)) return null;
   if (typeof board.path === 'string' && board.path.trim() !== '') return board.path.trim();
   const capturedBy = typeof board.capturedBy === 'string' ? board.capturedBy : '';
-  const m = capturedBy.match(/([A-Za-z0-9._\\/-]*\.swarm[\\/][A-Za-z0-9._\\/-]*\.json)/i);
+  const m = capturedBy.match(/([A-Za-z0-9._\\/-]*\.agents[\\/][A-Za-z0-9._\\/-]*\.json)/i);
   return m ? m[1] : null;
 };
 
@@ -1250,7 +1250,7 @@ function commonChecks(graph, board) {
       check: 'workspace artefacts present',
       ok: artefactsPresent,
       detail: artefactsPresent
-        ? 'the graph carries .swarm/ artefacts'
+        ? 'the graph carries .agents/ artefacts'
         : 'no workspace artefacts \u2014 nothing to measure',
     },
     {

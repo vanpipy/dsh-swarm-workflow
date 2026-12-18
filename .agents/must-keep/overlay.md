@@ -1,0 +1,208 @@
+# Must-keep list for `prompt-overlay.md`
+
+Current size: 29323 bytes.
+
+## A rule you must keep, stated here
+
+Each line is a rule the suite owns. Keep the marker text as it is,
+or keep a wording that contains it byte for byte. Do not drop the rule.
+
+- **one front end per lane**
+  - keep this pointer here: `One front end per lane, and the design outside the window: the delegation briefing carries both rules.`
+  - this text belongs to brief: do NOT restate it here, and do not copy it here
+- **the design outside the window**
+  - keep this pointer here: `One front end per lane, and the design outside the window: the delegation briefing carries both rules.`
+  - this text belongs to brief: do NOT restate it here, and do not copy it here
+- **the lane's liveness is measured**
+  - keep this pointer here: `Measure the lane before you stop it: the delegation briefing carries the instrument and what each of its verdicts means.`
+  - this text belongs to brief: do NOT restate it here, and do not copy it here
+- **the escalation ladder**
+  - keep this pointer here: `The fixed escalation order is in the delegation briefing`
+  - this text belongs to brief: do NOT restate it here, and do not copy it here
+- **the brief's field gate**
+  - keep this pointer here: `The delegation briefing carries the fields a brief must name, and the gate that keeps a lane finite.`
+  - this text belongs to brief: do NOT restate it here, and do not copy it here
+- **the coordinator's read budget**
+  - keep this text here: `The read phase of a direct task has a soft default of 45 tool calls`
+- **the end event**
+  - keep this text here: `**The end event happens when a threshold is met. It does not wait for an`
+  - keep this pointer here: `skill`
+- **the verification tail**
+  - keep this text here: `2 tool calls per acceptance criterion`
+  - keep this pointer here: `skill`
+- **the coordination exemption**
+  - keep this text here: `Spawning a lane, messaging a lane, waiting on a lane`
+- **independent verification**
+  - keep this text here: `This host has no native review or judge command`
+- **never poll with sleeps**
+  - keep this text here: `Never poll with sleeps. The host notifies the coordinator when a child finishes;`
+- **file ownership**
+  - keep this text here: `Give every parallel lane its own file set.`
+
+## Text the test suite asserts
+
+Each line is a literal a suite checks with `includes`. It must survive.
+
+- `function`  — asserted by capability-probe.test.mjs, client-registration.test.mjs, host-runtime.test.mjs, render-prompt.test.mjs, review-queue-page.test.mjs, review-queue.test.mjs, swarm-graph.test.mjs, swarm-tools.test.mjs
+- `wait_agent`  — asserted by capability-probe.test.mjs, render-prompt.test.mjs
+- `list_agents`  — asserted by capability-probe.test.mjs, render-prompt.test.mjs
+- `send_message`  — asserted by capability-probe.test.mjs, render-prompt.test.mjs
+- `interrupt_agent`  — asserted by capability-probe.test.mjs, render-prompt.test.mjs
+- `job_output`  — asserted by capability-probe.test.mjs, render-prompt.test.mjs
+- `job_kill`  — asserted by capability-probe.test.mjs, render-prompt.test.mjs
+- `job_list`  — asserted by capability-probe.test.mjs, render-prompt.test.mjs
+- `list_subagent_models`  — asserted by capability-probe.test.mjs, render-prompt.test.mjs
+- `get_goal`  — asserted by capability-probe.test.mjs, render-prompt.test.mjs
+- `update_goal`  — asserted by capability-probe.test.mjs, render-prompt.test.mjs
+- `team_task_get`  — asserted by capability-probe.test.mjs, render-prompt.test.mjs
+- `team_task_list`  — asserted by capability-probe.test.mjs, render-prompt.test.mjs
+- `team_task_update`  — asserted by capability-probe.test.mjs, render-prompt.test.mjs
+- `subagent`  — asserted by capability-probe.test.mjs, gating.test.mjs, host-runtime.test.mjs, lane-activity.test.mjs, render-prompt.test.mjs, skill-stamp.test.mjs, swarm-tools.test.mjs
+- `subagent_fork`  — asserted by capability-probe.test.mjs, gating.test.mjs, render-prompt.test.mjs
+- `workflow`  — asserted by capability-probe.test.mjs, render-prompt.test.mjs
+- `spawn_teammate`  — asserted by capability-probe.test.mjs, gating.test.mjs, render-prompt.test.mjs
+- `todo_write`  — asserted by capability-probe.test.mjs, render-prompt.test.mjs, skill-stamp.test.mjs
+- `ask_user_question`  — asserted by capability-probe.test.mjs, render-prompt.test.mjs
+- `swarm_task`  — asserted by client-registration.test.mjs, gating.test.mjs, host-runtime.test.mjs, lsp-provider.test.mjs, method.test.mjs, render-prompt.test.mjs, swarm-tools.test.mjs
+- `object`  — asserted by client-registration.test.mjs, craft-examples.test.mjs, module-coverage.test.mjs, review-queue-page.test.mjs, review-queue.test.mjs, settings-config.test.mjs, swarm-graph.test.mjs, swarm-tools.test.mjs, task-graph-build.test.mjs, task-graph-ops.test.mjs
+- `.agents/requirements/`  — asserted by client-registration.test.mjs, review-queue-page.test.mjs
+- `result`  — asserted by client-registration.test.mjs, swarm-graph.test.mjs, swarm-tools.test.mjs, task-graph-cli.test.mjs
+- `swarm_review`  — asserted by client-registration.test.mjs, gating.test.mjs, review-queue.test.mjs
+- `accepted`  — asserted by client-registration.test.mjs, review-queue-page.test.mjs, review-queue.test.mjs
+- `sessions`  — asserted by client-registration.test.mjs
+- `, expected `  — asserted by client-registration.test.mjs, review-queue-page.test.mjs
+- `agents`  — asserted by craft-inject.test.mjs, host-runtime.test.mjs, lsp-provider.test.mjs, lsp-seam.test.mjs, render-prompt.test.mjs, skill-stamp.test.mjs
+- `, not `  — asserted by craft-truth.test.mjs
+- `.agents`  — asserted by encoding.test.mjs, review-queue.test.mjs, swarm-graph.test.mjs, task-graph-build.test.mjs, task-graph-cli.test.mjs, task-graph-ops.test.mjs
+- `swarm-prompt.md`  — asserted by encoding.test.mjs, gating.test.mjs, method.test.mjs, prompt-dedup.test.mjs, render-prompt.test.mjs, skill-stamp.test.mjs, verbatim.test.mjs
+- `swarm_child`  — asserted by gating.test.mjs, lsp-provider.test.mjs, method.test.mjs, render-prompt.test.mjs, swarm-tools.test.mjs
+- `swarm_worktree`  — asserted by gating.test.mjs, lsp-provider.test.mjs, method.test.mjs, render-prompt.test.mjs, swarm-tools.test.mjs
+- `swarm-engineering`  — asserted by gating.test.mjs, method.test.mjs, skill-stamp.test.mjs, style-check.test.mjs
+- `12. Swarm Orchestration`  — asserted by gating.test.mjs
+- `## 12. Swarm Orchestration`  — asserted by gating.test.mjs, render-prompt.test.mjs, verbatim.test.mjs
+- `## 1. Mission and Ownership`  — asserted by gating.test.mjs
+- `### 12.5 Assignment Brief`  — asserted by gating.test.mjs
+- `## 11. Policy and Tool Boundaries`  — asserted by gating.test.mjs, verbatim.test.mjs
+- `# Global Execution Policy`  — asserted by gating.test.mjs
+- `not read`  — asserted by host-runtime.test.mjs
+- `Coordinator`  — asserted by host-runtime.test.mjs
+- `workspace`  — asserted by lane-activity.test.mjs
+- `session`  — asserted by lane-activity.test.mjs
+- `, and `  — asserted by lsp-go.test.mjs
+- ` calls `  — asserted by lsp-go.test.mjs
+- `describe`  — asserted by lsp-provider.test.mjs
+- `number`  — asserted by lsp-python.test.mjs
+- `module`  — asserted by lsp-python.test.mjs
+- `shared`  — asserted by method.test.mjs, prompt-dedup.test.mjs, render-prompt.test.mjs
+- `developer`  — asserted by method.test.mjs, prompt-dedup.test.mjs, render-prompt.test.mjs
+- `details`  — asserted by method.test.mjs, render-prompt.test.mjs, verbatim.test.mjs
+- `.agents/`  — asserted by method.test.mjs, swarm-graph.test.mjs, task-graph-ops.test.mjs
+- `Coordination calls are not reads`  — asserted by method.test.mjs
+- `complete`  — asserted by method.test.mjs, swarm-tools.test.mjs
+- `source:`  — asserted by method.test.mjs
+- `the design outside the window`  — asserted by prompt-dedup.test.mjs
+- `The fixed escalation order is in the delegation briefing`  — asserted by prompt-dedup.test.mjs
+- `The read phase of a direct task has a soft default of 45 tool calls`  — asserted by prompt-dedup.test.mjs
+- `the end event`  — asserted by prompt-dedup.test.mjs
+- `**The end event happens when a threshold is met. It does not wait for an`  — asserted by prompt-dedup.test.mjs
+- `2 tool calls per acceptance criterion`  — asserted by prompt-dedup.test.mjs
+- `independent verification`  — asserted by prompt-dedup.test.mjs
+- `This host has no native review or judge command`  — asserted by prompt-dedup.test.mjs
+- `Never poll with sleeps. The host notifies the coordinator when a child finishes;`  — asserted by prompt-dedup.test.mjs
+- `file ownership`  — asserted by prompt-dedup.test.mjs
+- `### 2.2 `  — asserted by prompt-dedup.test.mjs
+- `### 2.3 `  — asserted by prompt-dedup.test.mjs
+- `team_task_create`  — asserted by render-prompt.test.mjs
+- `create_goal`  — asserted by render-prompt.test.mjs
+- `.agents/requirements/<work-item>.md`  — asserted by render-prompt.test.mjs, verbatim.test.mjs
+- ``subagent_fork``  — asserted by render-prompt.test.mjs
+- ``todo_write``  — asserted by render-prompt.test.mjs
+- `unavailable`  — asserted by review-queue-page.test.mjs, swarm-tools.test.mjs
+- ` items`  — asserted by review-queue-page.test.mjs
+- `requirements`  — asserted by review-queue.test.mjs, swarm-graph.test.mjs, task-graph-build.test.mjs, task-graph-cli.test.mjs, task-graph-ops.test.mjs
+- `reports`  — asserted by review-queue.test.mjs, swarm-graph.test.mjs, task-graph-build.test.mjs, task-graph-cli.test.mjs, task-graph-ops.test.mjs
+- `record`  — asserted by review-queue.test.mjs
+- `material`  — asserted by review-queue.test.mjs
+- `blocking`  — asserted by review-queue.test.mjs
+- `origin`  — asserted by review-queue.test.mjs
+- `commit`  — asserted by review-queue.test.mjs
+- `second`  — asserted by review-queue.test.mjs
+- `review`  — asserted by review-queue.test.mjs
+- `effect`  — asserted by settings-config.test.mjs
+- `oracle`  — asserted by style-check.test.mjs
+- `pending`  — asserted by swarm-graph.test.mjs, swarm-tools.test.mjs, task-graph-ops.test.mjs
+- `decisions`  — asserted by swarm-graph.test.mjs
+- `coverage`  — asserted by swarm-graph.test.mjs, task-graph-cli.test.mjs, task-graph-ops.test.mjs
+- `conflicts`  — asserted by swarm-graph.test.mjs, task-graph-cli.test.mjs, task-graph-ops.test.mjs
+- `expansion`  — asserted by swarm-graph.test.mjs, task-graph-cli.test.mjs, task-graph-ops.test.mjs
+- `inputs`  — asserted by swarm-graph.test.mjs, task-graph-cli.test.mjs
+- `writes`  — asserted by swarm-graph.test.mjs
+- `informs`  — asserted by swarm-graph.test.mjs
+- `satisfies`  — asserted by swarm-graph.test.mjs
+- `actionable`  — asserted by swarm-graph.test.mjs
+- `completed`  — asserted by swarm-graph.test.mjs, swarm-tools.test.mjs
+- `the assignment`  — asserted by swarm-graph.test.mjs
+- `closed`  — asserted by swarm-graph.test.mjs
+- `unknown`  — asserted by swarm-graph.test.mjs
+- `detail`  — asserted by swarm-graph.test.mjs
+- `worker`  — asserted by swarm-tools.test.mjs
+- `parent`  — asserted by swarm-tools.test.mjs
+- `running`  — asserted by swarm-tools.test.mjs
+- `teammate`  — asserted by swarm-tools.test.mjs
+- `target list`  — asserted by verbatim.test.mjs
+- `Ownership`  — asserted by verbatim.test.mjs
+
+## Headings
+
+The heading list stays as it is, in the same order:
+
+- `# Global Execution Policy`
+- `## 1. Mission and Ownership`
+- `## 2. Goal-Directed Execution Principle`
+- `### 2.1 Objective Alignment`
+- `### 2.2 Evidence Sufficiency`
+- `#### 2.2.1 Evidence Thresholds`
+- `#### 2.2.2 Tool-Call Budgets`
+- `#### 2.2.3 The End Event Binds the Next Action`
+- `#### 2.2.4 Bounding the Read Phase of a Direct Task`
+- `#### 2.2.5 Bounding the Verification Phase`
+- `### 2.3 Progressive Execution`
+- `### 2.4 Cost-Aware Context Gathering`
+- `### 2.5 Goal-Oriented Completion`
+- `## 3. Understand the Objective`
+- `## 4. Evidence-Driven Investigation`
+- `### 4.1 Define the Investigation Question`
+- `### 4.2 Use Relevant Evidence`
+- `### 4.3 Investigation Exit Criteria`
+- `### 4.4 Investigation Report`
+- `## 5. Engineering Phase Progression`
+- `## 6. Planning and Delegation`
+- `## 7. Engineering Integrity`
+- `### 7.0 Code Health and Change Risk Policy`
+- `#### 7.1 Two Distinct Assessments`
+- `#### 7.2 Assessment Scope`
+- `#### 7.3 Baseline and Evidence`
+- `#### 7.4 Change Risk Assessment`
+- `#### 7.5 Strategy Adaptation`
+- `#### 7.6 Post-Change Comparison`
+- `#### 7.7 Acceptance Principle`
+- `## 8. Verification and Review Discipline`
+- `### 8.1 Verification`
+- `### 8.2 Finding Classification`
+- `### 8.3 Review Completion`
+- `### 8.4 Verification Completion`
+- `## 9. Evidence-Driven Recovery`
+- `## 10. Completion and Communication`
+- `## 11. Policy and Tool Boundaries`
+- `## 12. Swarm Orchestration`
+- `### 12.1 Mission and Ownership`
+- `### 12.2 When to Delegate`
+- `### 12.3 Roles`
+- `### 12.4 Independent Verification`
+- `### 12.5 Assignment Brief`
+- `### 12.6 Investigation Management`
+- `### 12.7 Parallelism, Waiting, and Recovery`
+- `### 12.8 Enforcing a Lane's Bound`
+- `### 12.9 Integration and Final Acceptance`
+- `### 12.10 Completion Criteria`
+

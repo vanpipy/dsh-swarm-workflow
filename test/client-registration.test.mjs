@@ -224,7 +224,7 @@ function reviewFile(id, state, updatedAt) {
     schema: 'swarm.review/1',
     id,
     title: id + ' title',
-    subject: { kind: 'requirement-set', path: '.swarm/requirements/' + id + '.md', repo: 'D:/project/swarm-lab' },
+    subject: { kind: 'requirement-set', path: '.agents/requirements/' + id + '.md', repo: 'D:/project/swarm-lab' },
     state,
     claims: [
       { id: 'AC-1', verdict: 'met', evidence: 'src/core.py:12' },
@@ -471,7 +471,7 @@ await checkAsync('the review-queue page renders one segment per state and filter
     'the Needs review segment still shows the accepted item: ' + JSON.stringify(needsRendered));
 });
 
-await checkAsync('the review-queue page reads .swarm/reviews over the Remote face, and shows only what it read', async () => {
+await checkAsync('the review-queue page reads .agents/reviews over the Remote face, and shows only what it read', async () => {
   const remote = fakeRemote({
     'alpha.json': reviewFile('alpha', 'needs-review', '2026-12-13T18:00:00+08:00'),
     'beta.json': reviewFile('beta', 'in-review', '2026-12-13T18:00:00+08:00'),
@@ -494,13 +494,13 @@ await checkAsync('the review-queue page reads .swarm/reviews over the Remote fac
   // every item file was read.
   const calls = remote.workspaceFiles.calls;
   console.log('      remote calls: ' + JSON.stringify(calls));
-  assert(calls.some((call) => call[0] === 'list' && call[2] === '.swarm/reviews'),
-    'the page did not list .swarm/reviews: ' + JSON.stringify(calls));
+  assert(calls.some((call) => call[0] === 'list' && call[2] === '.agents/reviews'),
+    'the page did not list .agents/reviews: ' + JSON.stringify(calls));
   const reads = calls.filter((call) => call[0] === 'read');
   assert(reads.length === 2,
     'the page read ' + reads.length + ' item files, expected 2: ' + JSON.stringify(calls));
-  assert(reads.some((call) => call[2] === '.swarm/reviews/alpha.json')
-    && reads.some((call) => call[2] === '.swarm/reviews/beta.json'),
+  assert(reads.some((call) => call[2] === '.agents/reviews/alpha.json')
+    && reads.some((call) => call[2] === '.agents/reviews/beta.json'),
     'the page did not read the item files: ' + JSON.stringify(calls));
 
   // A workspace with one item file shows that one item, and no other.
@@ -606,7 +606,7 @@ await checkAsync('the review-queue page recovers when the Remote face rejects, a
   await tick();
   const rendered = textsOf(renderInto(instance, page.component, props));
   console.log('      rendered (rejected read): ' + JSON.stringify(rendered));
-  assert(!rendered.some((text) => text.includes('reading .swarm/reviews')),
+  assert(!rendered.some((text) => text.includes('reading .agents/reviews')),
     'the page is still loading after the read failed: ' + JSON.stringify(rendered));
   assert(rendered.some((text) => text.includes('The live queue could not be read:')),
     'the page does not say that the live queue could not be read: ' + JSON.stringify(rendered));

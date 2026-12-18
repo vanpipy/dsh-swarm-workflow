@@ -7,9 +7,9 @@ whenToUse: Read in any lane before a non-trivial edit: the core the role files a
 
 ## 1. How to use this file
 
-The `swarm-engineering` skill owns the **process**: what a Developer, Tester or
-Reviewer lane does, in what order, and what its report has to carry. This
-directory owns the **craft**: how code is shaped, what makes a check worth
+The role prompt and active role skill own the **process**: what a Developer,
+Tester or Reviewer lane does, in what order, and what its report has to carry.
+This directory owns the **craft**: how code is shaped, what makes a check worth
 running, what a reviewer looks for in the code itself. The two do not overlap.
 
 `shared.md` is this file, the core every lane uses. `developer.md`,
@@ -272,8 +272,8 @@ language. `printf` over `echo` for data. Never `rm -rf` a variable.
 
 ## 5. What this directory does not cover
 
-* The **process** — how a lane works, what it reports, who decides: the
-  `swarm-engineering` skill.
+* The **process** — how a lane works, what it reports, who decides: the shared
+  swarm policy and the active role skill.
 * The **host** — which surfaces exist here, which tools are live: the live
   capability block the prompt carries.
 * The **repository** — its conventions, its layout, its own documentation. Read

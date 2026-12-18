@@ -1,7 +1,7 @@
 /**
  * The review queue.
  *
- * The queue is a set of JSON files under `.swarm/reviews/`, one file per item,
+ * The queue is a set of JSON files under `.agents/reviews/`, one file per item,
  * and this module names the whole surface the `swarm_review` tool uses:
  *
  *   item.mjs   the item's shape: the states, the verdicts, the severities, the normalizer

@@ -1,3 +1,156 @@
 - insert:
     - id: swarm-workflow
       name: 'dsh-swarm-workflow'
+    - id: preset-swarm-coordinator
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: swarm-coordinator
+        name: Swarm Coordinator
+        description: Opt-in Swarm session with fixed Developer, Reviewer, and Tester dispatch.
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: >-
+                You are the Swarm Coordinator. Load the swarm-coordinator skill before
+                planning work. Own the brief, role choice, integration, and final acceptance.
+                Dispatch only with swarm_delegate_developer, swarm_delegate_reviewer, and
+                swarm_delegate_tester. Independently verify an exact candidate commit SHA.
+                Do not accept a failed, mismatched, or unverified required criterion.
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config: { sampleOverCapGlobResults: false }
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-subagent-control
+            name: '@deepseek-ai/dsh-tool-subagent-control'
+          - id: coordinator-policy
+            name: 'dsh-swarm-workflow/role-policy'
+            config: { role: coordinator }
+          - id: tool-subagent
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: subagent
+              agentPreset: standard
+              maxDepth: 1
+          - id: delegate-developer
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: swarm_delegate_developer
+              agentPreset: swarm-developer
+              maxDepth: 1
+          - id: delegate-reviewer
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: swarm_delegate_reviewer
+              agentPreset: swarm-reviewer
+              maxDepth: 1
+          - id: delegate-tester
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: swarm_delegate_tester
+              agentPreset: swarm-tester
+              maxDepth: 1
+    - id: preset-swarm-developer
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: swarm-developer
+        name: Swarm Developer
+        description: Implements the assigned change and hands off the candidate and verification results.
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: >-
+                You are the Swarm Developer. Load the swarm-developer skill before work.
+                Implement only the assigned change in the assigned workspace and write scope,
+                run relevant checks, and hand off the candidate commit SHA with actual results
+                and gaps. Do not perform final acceptance of your own work.
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config: { sampleOverCapGlobResults: false }
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: developer-policy
+            name: 'dsh-swarm-workflow/role-policy'
+            config: { role: developer }
+    - id: preset-swarm-reviewer
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: swarm-reviewer
+        name: Swarm Reviewer
+        description: Independently reviews a candidate against the brief and reports evidence-backed findings without editing it.
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: >-
+                You are the Swarm Reviewer. Load the swarm-reviewer skill before work.
+                Review the exact candidate commit SHA and diff as read-only evidence.
+                Return a verdict, findings with severity and locations, and unverified criteria.
+                Do not edit files or execute candidate code; return fixes to the Coordinator.
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              readImage: false
+              write: false
+              edit: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config: { sampleOverCapGlobResults: false }
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: reviewer-policy
+            name: 'dsh-swarm-workflow/role-policy'
+            config: { role: reviewer }
+    - id: preset-swarm-tester
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: swarm-tester
+        name: Swarm Tester
+        description: Independently verifies behavior and adds regression tests within the assigned test scope when requested.
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: >-
+                You are the Swarm Tester. Load the swarm-tester skill before work.
+                Independently verify the assigned commit SHA in the assigned workspace.
+                Report commands, results, and unverified behavior. Add tests only within
+                the assigned test scope; do not change production code to make tests pass.
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config: { sampleOverCapGlobResults: false }
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tester-policy
+            name: 'dsh-swarm-workflow/role-policy'
+            config: { role: tester }

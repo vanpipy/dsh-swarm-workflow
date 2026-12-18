@@ -17,7 +17,7 @@
 // reads the bundle's text files and fails on damage.
 //
 // The scope is the bundle's text files, minus the three directories that hold
-// no shipped content (.git, node_modules, .swarm). The CJK text in
+// no shipped content (.git, node_modules, .agents). The CJK text in
 // locale/zh.json is ordinary content: it is scanned like every other file, and
 // it is not damage.
 import { readdirSync, readFileSync } from 'node:fs'
@@ -29,7 +29,7 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 /** The file extensions the scan reads. */
 const TEXT_EXTENSIONS = ['.md', '.mjs', '.js', '.json', '.ps1', '.yml', '.yaml', '.txt']
 /** The directories that hold no shipped content. */
-const SKIP_DIRECTORIES = ['.git', 'node_modules', '.swarm']
+const SKIP_DIRECTORIES = ['.git', 'node_modules', '.agents']
 /** The replacement character a decoder leaves behind. */
 const REPLACEMENT = '\ufffd'
 /** An em dash read as CP936 and written back out as UTF-8. */

@@ -18,12 +18,12 @@ export { deriveGraph } from './derive.mjs';
 export { runOp, OP_NAMES } from './ops.mjs';
 
 /** the directory that marks a workspace root */
-export const SWARM_DIR = '.swarm';
+export const SWARM_DIR = '.agents';
 
 /** how many parents above process.cwd() the walk-up is allowed to look */
 export const MAX_PARENTS = 5;
 
-/** does `dir` hold a `.swarm/` directory? */
+/** does `dir` hold a `.agents/` directory? */
 function hasSwarm(dir) {
   try {
     return fs.statSync(path.join(dir, SWARM_DIR)).isDirectory();
@@ -37,7 +37,7 @@ function hasSwarm(dir) {
  *
  *  - an explicit root always wins
  *  - otherwise start at `process.cwd()` and walk up to five parents
- *  - a candidate counts when it holds a `.swarm/` directory
+ *  - a candidate counts when it holds a `.agents/` directory
  *
  * @param {string} [explicit] an explicit root; the empty string / null / undefined mean "not given"
  * @returns {{ root: string|null, tried: string[] }} the root, and every directory that was looked at

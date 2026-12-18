@@ -7,8 +7,8 @@ whenToUse: Read in a Tester lane before it writes or judges a check.
 
 ## 1. How to use this file
 
-The skill owns the **process**: what a Tester does, in what order, and what the
-report carries. This file owns the **craft of the check** — how the oracle is
+The role prompt and `swarm-tester` skill own the **process**: what a Tester does,
+in what order, and what the report carries. This file owns the **craft of the check** — how the oracle is
 chosen, how a check is made to discriminate, and what makes a result worth
 reporting.
 

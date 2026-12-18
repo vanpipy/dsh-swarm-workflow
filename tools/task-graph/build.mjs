@@ -4,11 +4,11 @@
  * The rules live in `derive.mjs`; this file only decides where the graph goes
  * and what is printed. Nothing here re-implements a derivation rule.
  *
- *   node tools/task-graph/build.mjs            # write <root>/.swarm/graph/corpus-graph.json
- *   node .swarm/graph/build-corpus-graph.mjs   # the thin wrapper: same thing, plus the count line
+ *   node tools/task-graph/build.mjs            # write <root>/.agents/graph/corpus-graph.json
+ *   node .agents/graph/build-corpus-graph.mjs   # the thin wrapper: same thing, plus the count line
  *
  * The board is an argument. When it is not given, the snapshot next to the
- * cache (`<root>/.swarm/graph/board-snapshot.json`) is used if it exists; that
+ * cache (`<root>/.agents/graph/board-snapshot.json`) is used if it exists; that
  * file is DATA, not code — the package embeds no board. The snapshot is a
  * cache: `loadBoard` labels it as one, so an answer built from it names the
  * cache and its path instead of calling it a live board.
@@ -20,10 +20,10 @@ import { deriveGraph } from './derive.mjs';
 import { resolveRoot } from './index.mjs';
 
 /** the cache, relative to the workspace root */
-export const CACHE_REL = path.join('.swarm', 'graph', 'corpus-graph.json');
+export const CACHE_REL = path.join('.agents', 'graph', 'corpus-graph.json');
 
 /** the board snapshot, relative to the workspace root */
-export const BOARD_REL = path.join('.swarm', 'graph', 'board-snapshot.json');
+export const BOARD_REL = path.join('.agents', 'graph', 'board-snapshot.json');
 
 /** how the board snapshot names itself wherever it is read */
 export const BOARD_CACHE_MARKER = 'board snapshot cache (not a live board)';
@@ -90,14 +90,14 @@ export function printSummary(graph, { out = null, root = null } = {}) {
  * @param {string}  [options.root]      the workspace root; resolved by `resolveRoot` when absent
  * @param {object}  [options.board]     the board snapshot; the snapshot file next to the cache when absent,
  *                                       `null` for "no board"
- * @param {string}  [options.outJson]   where to write the cache; `<root>/.swarm/graph/corpus-graph.json` by default
+ * @param {string}  [options.outJson]   where to write the cache; `<root>/.agents/graph/corpus-graph.json` by default
  * @param {boolean} [options.print]     print the summary
  * @returns {{ graph: object, out: string, root: string }}
  */
 export function buildGraph({ root = undefined, board = undefined, outJson = null, print = false } = {}) {
   const resolved = resolveRoot(root);
   if (!resolved.root) {
-    throw new Error(`no workspace with a .swarm/ directory (tried: ${resolved.tried.join(', ')})`);
+    throw new Error(`no workspace with a .agents/ directory (tried: ${resolved.tried.join(', ')})`);
   }
   const theBoard = board === undefined ? loadBoard(resolved.root) : board;
   const graph = deriveGraph({ root: resolved.root, board: theBoard });

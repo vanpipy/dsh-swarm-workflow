@@ -16,7 +16,7 @@
  *
  * The fixture is a throwaway workspace under the system temp directory, written
  * by this suite and removed afterwards. Nothing here reads the repository's own
- * .swarm/ corpus, so the suite passes in a checkout that has no .swarm/.
+ * .agents/ corpus, so the suite passes in a checkout that has no .agents/.
  *
  * SWARM_GRAPH_CLI points the suite at another copy of the CLI. That is how the
  * fault-injection run proves these checks discriminate: the same suite and the
@@ -123,10 +123,10 @@ const cachedWorkspace = mkdtempSync(join(tmpdir(), 'swarm-graph-cli-cache-'))
  * @returns {void}
  */
 function writeFixture(root) {
-  mkdirSync(join(root, '.swarm', 'requirements'), { recursive: true })
-  mkdirSync(join(root, '.swarm', 'reports'), { recursive: true })
-  writeFileSync(join(root, '.swarm', 'requirements', 'alpha.md'), REQUIREMENT_SET, 'utf8')
-  writeFileSync(join(root, '.swarm', 'reports', 'alpha-report.md'), REPORT, 'utf8')
+  mkdirSync(join(root, '.agents', 'requirements'), { recursive: true })
+  mkdirSync(join(root, '.agents', 'reports'), { recursive: true })
+  writeFileSync(join(root, '.agents', 'requirements', 'alpha.md'), REQUIREMENT_SET, 'utf8')
+  writeFileSync(join(root, '.agents', 'reports', 'alpha-report.md'), REPORT, 'utf8')
 }
 
 writeFixture(workspace)

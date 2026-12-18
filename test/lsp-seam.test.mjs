@@ -7,7 +7,7 @@
  * front ends refuse an operation they do not serve; the seam refused nothing,
  * so a documentSymbols request came back as "there are no symbols here" for a
  * file that holds many — a false answer, where a refusal is the truth (D8, in
- * `.swarm/reports/lsp-and-style-java-and-go-on-swarm-lab.md`).
+ * `.agents/reports/lsp-and-style-java-and-go-on-swarm-lab.md`).
  *
  * This suite proves four things, and each of them can fail:
  *

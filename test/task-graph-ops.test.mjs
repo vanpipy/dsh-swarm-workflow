@@ -9,9 +9,9 @@
  *
  * The frozen corpus is written here, from the literals below, into a throwaway
  * workspace under the system temp directory: a requirement set, a lane report and a
- * board snapshot. Nothing in this suite reads the repository's own `.swarm/` corpus,
+ * board snapshot. Nothing in this suite reads the repository's own `.agents/` corpus,
  * which moves every time a lane writes a report — so the golden cannot drift with
- * the round, and the suite passes in a checkout that has no `.swarm/` at all.
+ * the round, and the suite passes in a checkout that has no `.agents/` at all.
  *
  * The golden file is `test/fixtures/task-graph-answers.golden.json`. The suite never
  * writes it. A missing golden is RED, never green: the suite prints the expected
@@ -152,12 +152,12 @@ const BOARD = {
  * @returns {void}
  */
 function writeFixture(root) {
-  mkdirSync(join(root, '.swarm', 'requirements'), { recursive: true })
-  mkdirSync(join(root, '.swarm', 'reports'), { recursive: true })
-  mkdirSync(join(root, '.swarm', 'graph'), { recursive: true })
-  writeFileSync(join(root, '.swarm', 'requirements', 'alpha.md'), REQUIREMENT_SET, 'utf8')
-  writeFileSync(join(root, '.swarm', 'reports', 'alpha-report.md'), REPORT, 'utf8')
-  writeFileSync(join(root, '.swarm', 'graph', 'board-snapshot.json'), `${JSON.stringify(BOARD, null, 2)}\n`, 'utf8')
+  mkdirSync(join(root, '.agents', 'requirements'), { recursive: true })
+  mkdirSync(join(root, '.agents', 'reports'), { recursive: true })
+  mkdirSync(join(root, '.agents', 'graph'), { recursive: true })
+  writeFileSync(join(root, '.agents', 'requirements', 'alpha.md'), REQUIREMENT_SET, 'utf8')
+  writeFileSync(join(root, '.agents', 'reports', 'alpha-report.md'), REPORT, 'utf8')
+  writeFileSync(join(root, '.agents', 'graph', 'board-snapshot.json'), `${JSON.stringify(BOARD, null, 2)}\n`, 'utf8')
 }
 
 /* ------------------------------------------------------------------------ *
@@ -263,9 +263,9 @@ const other = answerBytes(otherWorkspace)
 
 // 1 — the fixture is the corpus the contract is written against
 check('the fixture workspace holds the frozen corpus',
-  existsSync(join(workspace, '.swarm', 'requirements', 'alpha.md'))
-  && existsSync(join(workspace, '.swarm', 'reports', 'alpha-report.md'))
-  && existsSync(join(workspace, '.swarm', 'graph', 'board-snapshot.json')),
+  existsSync(join(workspace, '.agents', 'requirements', 'alpha.md'))
+  && existsSync(join(workspace, '.agents', 'reports', 'alpha-report.md'))
+  && existsSync(join(workspace, '.agents', 'graph', 'board-snapshot.json')),
   workspace)
 
 // 2 — the graph derives from that corpus

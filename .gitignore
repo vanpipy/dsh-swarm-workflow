@@ -1,6 +1,6 @@
 node_modules/
 
 # The raw suite captures of a round: regenerable logs, not record of record.
-# The round's report under .swarm/reports/ carries the results.
-.swarm/*-suite.txt
-.swarm/baseline-test.txt
+# The round's report under .agents/reports/ carries the results.
+.agents/*-suite.txt
+.agents/baseline-test.txt

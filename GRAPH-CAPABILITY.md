@@ -16,7 +16,7 @@ implements each name. Every name below can be checked by opening the cited line.
 > deletions shortened that file, so they point at the lines that hold the code
 > today.
 
-The intended model is written in `.swarm/designs/swarm-graph-task-design.md`
+The intended model is written in `.agents/designs/swarm-graph-task-design.md`
 §R2 (`:95`): node types §R2.1 (`:103-118`), edge types §R2.2 (`:120-160`), the
 two edges with no native home §R2.3 (`:162-213`), and the requirement-id
 convention §R2.4 (`:215-247`). §6 below says where the code and that design
@@ -25,10 +25,10 @@ differ, and which one is the truth.
 ## 1. What the graph is
 
 The graph is **derived, never stored**. `deriveGraph()`
-(`tools/task-graph/derive.mjs:330`) reads the workspace's own `.swarm/`
+(`tools/task-graph/derive.mjs:330`) reads the workspace's own `.agents/`
 artefacts and, optionally, a board, and returns a graph object. No file in the
 repository holds the graph as a source of truth; §8 names the files under
-`.swarm/graph/` and what each one is.
+`.agents/graph/` and what each one is.
 
 Two surfaces run that one deriver:
 
@@ -37,7 +37,7 @@ Two surfaces run that one deriver:
 | the shipped tool `swarm_graph` | registered at `index.js:1526`; the module is loaded through the memoised loader `loadTaskGraph()` (`index.js:1184-1192`) at the call site `index.js:1603` | the **live** board, read through the same read-only relay the board tool uses (`index.js:1618-1622`) |
 | the command line | `tools/task-graph/cli.mjs` (usage at `cli.mjs:45`); the board comes from `--board=<file>` (`cli.mjs:77-78`), otherwise the board-snapshot **cache** (`cli.mjs:80` → `tools/task-graph/build.mjs:44`) | the file you name, or the cache |
 
-The corpus is the workspace's own `.swarm/` directory, so a checkout that does
+The corpus is the workspace's own `.agents/` directory, so a checkout that does
 not carry that directory has no corpus; §9 records what the served tool
 reported when it was pointed at one.
 
@@ -49,14 +49,14 @@ by `buildSchema()`, `derive.mjs:228`) and published in every answer as
 
 | node type | what it is | where it comes from | node created at |
 | --- | --- | --- | --- |
-| `requirement` | one requirement block | a `.swarm/requirements/<set>.md` file, its `requirement`/`check`/`source` fields | `derive.mjs:546` (the block's id is the written `b.id`, else a positional `#` plus the block number, `:514`) |
-| `work_item` | one requirement set (campaign) | the file stem of a `.swarm/requirements/*.md` | `derive.mjs:539` (rule `R-WORKITEM`) |
+| `requirement` | one requirement block | a `.agents/requirements/<set>.md` file, its `requirement`/`check`/`source` fields | `derive.mjs:546` (the block's id is the written `b.id`, else a positional `#` plus the block number, `:514`) |
+| `work_item` | one requirement set (campaign) | the file stem of a `.agents/requirements/*.md` | `derive.mjs:539` (rule `R-WORKITEM`) |
 | `task` | one board task | the live board (`team_task_list`) | `derive.mjs:584` (rule `R-BOARD-TASK`) |
-| `historical_task` | a task id the reports cite that the live board no longer holds | `task-NN` tokens inside `.swarm/reports/*.md` | `derive.mjs:833` (rule `R-HIST-TASK-REF`) |
-| `report` | one lane report | `.swarm/reports/*.md`; also a report path named in a board write scope | `derive.mjs:787` (the report file, rule `R-REPORT-NODE`); `derive.mjs:613` (a report named by a write scope, rule `R-PRODUCES`) |
-| `decision` | one decision record | `.swarm/decisions/*.md` | `derive.mjs:994` (rule `R-DECISION-NODE`) |
+| `historical_task` | a task id the reports cite that the live board no longer holds | `task-NN` tokens inside `.agents/reports/*.md` | `derive.mjs:833` (rule `R-HIST-TASK-REF`) |
+| `report` | one lane report | `.agents/reports/*.md`; also a report path named in a board write scope | `derive.mjs:787` (the report file, rule `R-REPORT-NODE`); `derive.mjs:613` (a report named by a write scope, rule `R-PRODUCES`) |
+| `decision` | one decision record | `.agents/decisions/*.md` | `derive.mjs:994` (rule `R-DECISION-NODE`) |
 | `file` | one repository path | board `write_scopes`, and paths named in reports | `derive.mjs:855` (a path a report names, rule `R-REPORT-FILE-MENTION`); `derive.mjs:882` (a path an ownership claim names, rule `R-REPORT-OWNS`) |
-| `discovered_work` | work a report flagged that never became a node of its own | follow-up markers inside `.swarm/reports/*.md` | `derive.mjs:901` (rule `R-REPORT-FOLLOWUP`); the node id is `discovered:<file>:<line>` (`:898`) |
+| `discovered_work` | work a report flagged that never became a node of its own | follow-up markers inside `.agents/reports/*.md` | `derive.mjs:901` (rule `R-REPORT-FOLLOWUP`); the node id is `discovered:<file>:<line>` (`:898`) |
 
 The graph's own count of what it found is published in `inputs.graph`
 (`tools/task-graph/ops.mjs:910-917`, the graph's own source string at `:915`) as
@@ -74,7 +74,7 @@ rule" column names the evidence on disk that produces the edge.
 | `satisfies` | requirement → task | the board task's text names the requirement set path **and** the requirement id | `derive.mjs:674` (rule `R-SATISFIES-FILE`, `derive.mjs:36`, or `R-SATISFIES-ID`, `:37`; the rule is chosen at `:679`) |
 | `depends_on` | task \| work_item → task \| work_item | `blocked_by` on the board; at work-item level, a requirement set's `source:` field names another item | `derive.mjs:626` (task → task, rule `R-DEP-BLOCKED`), `derive.mjs:1069` (work item → work item, rule `R-WORKITEM-DEP`) |
 | `writes` | task \| report → file | the board task's `write_scopes`; or the report names the path with an edit verb (`WRITE_VERB_RE`, `derive.mjs:90`) | `derive.mjs:602` (task → file, rule `R-WRITE-SCOPE`); the report → file call site picks `writes` or `references` by the same edit-verb test |
-| `produces` | task → report | the task's `write_scopes` name a `.swarm/reports/*.md` artefact | `derive.mjs:618` (rule `R-PRODUCES`; the scope is matched by `REPORT_SCOPE_RE`, `derive.mjs:82`, at `:609`) |
+| `produces` | task → report | the task's `write_scopes` name a `.agents/reports/*.md` artefact | `derive.mjs:618` (rule `R-PRODUCES`; the scope is matched by `REPORT_SCOPE_RE`, `derive.mjs:82`, at `:609`) |
 | `produced_by` | report → task \| historical_task | the report body carries a `task-NN` token (`TASK_REF_RE`, `derive.mjs:75`) | `derive.mjs:825` (rule `R-REPORT-TASK-REF`), `derive.mjs:838` (the dangling case, rule `R-HIST-TASK-REF`) |
 | `evidenced_by` | requirement → report | the requirement block's `source:` field names the report | `derive.mjs:970` (rule `R-SOURCE-POINTER`), `derive.mjs:977` (the dangling case, rule `R-DANGLING`) |
 | `covers` | report → requirement | the report body carries the requirement id token (`ID_TOKEN_RE`, `derive.mjs:67`) | `derive.mjs:813` (rule `R-REPORT-REQ-ID`) |
@@ -191,7 +191,7 @@ it, so an element can be walked back to the prototype graph
 | convention | what it says | where it is parsed | honoured today? |
 | --- | --- | --- | --- |
 | requirement block `id:` | the design's one new artefact convention: a requirement block carries a written `id:` field (design §R2.4, `:215-247`) | `ID_FIELD_RE` (`derive.mjs:72`), read at `derive.mjs:426` (the heading branch), `:465` and `:489` (the two plain-text branches); the written value must match `ID_VALUE_RE` (`:74`); **a written id outranks the heading token** (`derive.mjs:429`), and the id line is metadata — it never becomes prose: the block's node is built from the id (`:546`) and the block's id is the written `b.id`, else a positional `#` plus the block number (`:514`) | **Yes.** The reader honours the field today, and the corpus now uses the convention: every requirement block carries a written id — a fresh derivation on 2026-12-06 reports `writtenIds=158, derivedIds=0` over 158 blocks in 17 sets, so no block falls back to a positional id (§10; the corpus is live, so the count moves). The three *other* fields are still read only as `requirement`, `check` and `source` (`FIELD_RE`, `derive.mjs:70`); a heading id (`HEADING_ID_RE`, `:68`) and a bare id line (`PLAIN_ID_RE`, `:69`) are read as well. |
-| the task's set mention + id citation | the board task names the requirement set path and the requirement id it serves; that pair is what the `satisfies` edge is derived from | the set mention at `derive.mjs:644` (`setMentions`, matched by `REQ_SET_PATH_RE`, `:78`), its file stem at `:643` (`stemOf`) and `:645` (`namedStems`); the id tokens at `:646` (`idTokens`, `ID_TOKEN_RE`, `:67`); the disambiguation at `:647-671`; the edge at `:674` | **Yes**, and the path separator no longer limits it: `REQ_SET_PATH_RE` (`derive.mjs:78`) matches either separator (`/\.swarm[\\/]requirements[\\/][A-Za-z0-9._-]+\.md/g`). Measured on 2026-12-06: a one-task board naming `graph-task-capability.md` derives the same single `satisfies` edge (`R2`) in the POSIX form and in the Windows form; on the live board the covered set grew from 12 ids to 16 (`coveredByTask=16`), and the number of ambiguous ids did not change (`ambiguousIdCount=7`). |
+| the task's set mention + id citation | the board task names the requirement set path and the requirement id it serves; that pair is what the `satisfies` edge is derived from | the set mention at `derive.mjs:644` (`setMentions`, matched by `REQ_SET_PATH_RE`, `:78`), its file stem at `:643` (`stemOf`) and `:645` (`namedStems`); the id tokens at `:646` (`idTokens`, `ID_TOKEN_RE`, `:67`); the disambiguation at `:647-671`; the edge at `:674` | **Yes**, and the path separator no longer limits it: `REQ_SET_PATH_RE` (`derive.mjs:78`) matches either separator (`/\.agents[\\/]requirements[\\/][A-Za-z0-9._-]+\.md/g`). Measured on 2026-12-06: a one-task board naming `graph-task-capability.md` derives the same single `satisfies` edge (`R2`) in the POSIX form and in the Windows form; on the live board the covered set grew from 12 ids to 16 (`coveredByTask=16`), and the number of ambiguous ids did not change (`ambiguousIdCount=7`). |
 | board `blocked_by` | the board's own dependency field, read as `depends_on` between tasks | `derive.mjs:626` (the edge, rule `R-DEP-BLOCKED`) | **Yes.** The ops read the same edges into the critical path (`opCriticalPath`, `ops.mjs:527`). |
 | the promotion path | a discovered finding becomes a task the coordinator creates; the design calls the relation `promoted_to` and never stores it | the board pass collects the tokens (`promotionTokens`, `derive.mjs:582`; matched by `DISCOVERS_TOKEN_RE`, `:86`, at `:596-597`); the promotion pass (from `derive.mjs:928`) parses each token (`parseDiscoveryToken`, `:112`) and resolves it (`resolveDiscoveryNode`, `:136`), then adds the edge `promoted_to: discovered_work → task` (`:944`, rule `R-PROMOTED-TO`, `:945`); the discovered work itself is a node at `derive.mjs:901` | **Yes — the reader honours it today.** The token has **two accepted forms** that resolve onto the same node: the design's form `disc:<report>#<n>` (design `:329`) and the node id the derivation writes, `discovered:<file>:<line>` (`derive.mjs:898`). `parseDiscoveryToken` strips either prefix and splits the file from the number, and `resolveDiscoveryNode` resolves either spelling onto the same discovery node — the design token and the code's node id are two spellings of one reference, and the emitted node id was **not** renamed. Measured 2026-12-06 on a one-task probe board: the token `disc:adjust-craft.md#477` derives `promoted:discovered:adjust-craft.md:477 → task:task-probe`, and the token `discovered:adjust-craft.md:477` derives the same edge. A token that names no discovery is recorded in `findings.promotions` as unresolved and never becomes an edge: the probe token `disc:no-such-report.md#999` produced 0 edges and 1 unresolved record. On this board the route is unused — 0 tokens read, 0 promotions (§10) — because no live task carries one; §9 says so in full. |
 
@@ -208,15 +208,15 @@ requirement, `wi:<stem>` for a work item, `task:<board-id>` for a board task
 
 ## 8. What is a cache, and what is not
 
-Nothing under `.swarm/graph/` is a source of truth. Four files live there — two
+Nothing under `.agents/graph/` is a source of truth. Four files live there — two
 machine-written, two hand-written wrappers:
 
 | file | what it is | machine-written? | regenerated by | read by |
 | --- | --- | --- | --- | --- |
-| `.swarm/graph/corpus-graph.json` | the derived graph, cached | yes | `node tools/task-graph/build.mjs` (written inside `buildGraph`, `build.mjs:97`; the path is `CACHE_REL`, `:23`); `node .swarm/graph/build-corpus-graph.mjs` | nothing at runtime — `swarm_graph` re-derives on every call (`index.js:1603`); only an explicit `--from-json` run reads a graph file (`cli.mjs:84`) |
-| `.swarm/graph/board-snapshot.json` | **DATA**: a snapshot of one board read (`capturedAt`, `capturedBy`, `tasks`) | yes — but no command in the bundle writes it; it is refreshed by hand from a board read | `node .swarm/graph/build-corpus-graph.mjs` (reads it; does not rewrite it) | the CLI's default board (`cli.mjs:80` → `build.mjs:44`) and `buildGraph`'s default (`build.mjs:97`) |
-| `.swarm/graph/build-corpus-graph.mjs` | a thin wrapper around the package's own `build.mjs` — it holds **no** copy of the rules; it reads the snapshot through the package's own loader (`loadBoard(ROOT)`, `build-corpus-graph.mjs:32`) | no (hand-written) | — | a person, or a lane |
-| `.swarm/graph/graph-ops.mjs` | a thin wrapper that prints one of the five operations as one JSON document, with the root set to this workspace (`graph-ops.mjs:23`) | no (hand-written) | — | a person, or a lane |
+| `.agents/graph/corpus-graph.json` | the derived graph, cached | yes | `node tools/task-graph/build.mjs` (written inside `buildGraph`, `build.mjs:97`; the path is `CACHE_REL`, `:23`); `node .agents/graph/build-corpus-graph.mjs` | nothing at runtime — `swarm_graph` re-derives on every call (`index.js:1603`); only an explicit `--from-json` run reads a graph file (`cli.mjs:84`) |
+| `.agents/graph/board-snapshot.json` | **DATA**: a snapshot of one board read (`capturedAt`, `capturedBy`, `tasks`) | yes — but no command in the bundle writes it; it is refreshed by hand from a board read | `node .agents/graph/build-corpus-graph.mjs` (reads it; does not rewrite it) | the CLI's default board (`cli.mjs:80` → `build.mjs:44`) and `buildGraph`'s default (`build.mjs:97`) |
+| `.agents/graph/build-corpus-graph.mjs` | a thin wrapper around the package's own `build.mjs` — it holds **no** copy of the rules; it reads the snapshot through the package's own loader (`loadBoard(ROOT)`, `build-corpus-graph.mjs:32`) | no (hand-written) | — | a person, or a lane |
+| `.agents/graph/graph-ops.mjs` | a thin wrapper that prints one of the five operations as one JSON document, with the root set to this workspace (`graph-ops.mjs:23`) | no (hand-written) | — | a person, or a lane |
 
 **The board snapshot is a cache, and it says so where it is read.** The loader
 `loadBoard()` (`tools/task-graph/build.mjs:44`) attaches an explicit cache
@@ -225,7 +225,7 @@ marker and the snapshot's path to the board it returns, so the answer's
 from instead of calling it a live board:
 
 ```
-board snapshot cache (not a live board): .swarm/graph/board-snapshot.json — captured 2026-12-06T14:44:00+08:00 by corpus-graph lane, team_task_list (read-only) — refreshed for the task-9 ops lane
+board snapshot cache (not a live board): .agents/graph/board-snapshot.json — captured 2026-12-06T14:44:00+08:00 by corpus-graph lane, team_task_list (read-only) — refreshed for the task-9 ops lane
 ```
 
 The marker is the string `BOARD_CACHE_MARKER` in `tools/task-graph/build.mjs:29`;
@@ -234,7 +234,7 @@ the path it names is `BOARD_REL` (`tools/task-graph/build.mjs:26`), written with
 forward slashes.
 
 The corpus wrapper goes through that same loader, so a graph built through
-`.swarm/graph/build-corpus-graph.mjs` carries the marker and the snapshot's path
+`.agents/graph/build-corpus-graph.mjs` carries the marker and the snapshot's path
 as well — the same `capturedBy` every other read path publishes.
 
 A snapshot is stale by nature: the file in this repository was captured at
@@ -311,7 +311,7 @@ commands in §11.
 ## 10. The measured snapshot (2026-12-06)
 
 The numbers below are what the reader in the working tree produced on
-2026-12-06, over the repository's own `.swarm/` corpus and the live team board
+2026-12-06, over the repository's own `.agents/` corpus and the live team board
 captured to a file outside the repository (12 tasks, captured
 `2026-12-06T13:57:46.131Z`). Reproduce them with the command below; the corpus
 is live, so the counts move as lanes write reports.
@@ -340,7 +340,7 @@ rules (`R-DECISION-OPEN` added). `coverage` now publishes `coverageHeadline`:
 **8** task-covered + **65** report-evidenced + **106** genuinely uncovered =
 **179**. Measured against the code: `satisfies` edges only target board tasks
 and both consistency sets' `coveredByTaskIds` are `[]` — the historical-credit
-prose in `.swarm/decisions/2026-12-06-how-useful-is-the-graph.md:87-94` is not
+prose in `.agents/decisions/2026-12-06-how-useful-is-the-graph.md:87-94` is not
 reproducible, and the arrays are labelled with the board-task notion.
 `findings.danglingPointers.namedPaths` flags **108** `source:` citations over
 **30** distinct unresolvable repo-root paths, including **22** under the deleted
@@ -366,13 +366,13 @@ flag with a positional argument and fails with `ENOENT … open '…\true'`.)
 | `expansion` | `{"discoveredWorkNodes":122,"unpromoted":122,"promoted":0,"liveBoardTasks":12,"ghostTaskIds":63,"laneReports":92,"promotionsByToken":0,"promotionsByTextSignal":0,"promotionTokensRead":0,"promotionTokensUnresolved":0}` |
 
 The verbatim denominators above pre-date the graph-redesign round
-(`.swarm/requirements/graph-redesign-impl.md`, contract §7): the `expansion`
+(`.agents/requirements/graph-redesign-impl.md`, contract §7): the `expansion`
 denominator now also carries `actionableDiscoveredWork` /
 `boilerplateDiscoveredWork` and its headline counts the actionable structural
 class rather than the raw marker count; `critical_path` carries the
 gate-semantics fields and both path answers carry `boardDependencyFinding`.
 The measured partition for the current corpus lives in the lane report
-`.swarm/reports/graph-redesign-impl-developer.md`.
+`.agents/reports/graph-redesign-impl-developer.md`.
 
 The graph those answers were computed from, verbatim (`inputs.graph`, the same
 for all five):

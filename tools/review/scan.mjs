@@ -12,10 +12,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 /** the directory the requirement sets live in, under the workspace root */
-export const REQUIREMENTS_DIR = '.swarm/requirements'
+export const REQUIREMENTS_DIR = '.agents/requirements'
 
 /** the directory the lane reports live in, under the workspace root */
-export const REPORTS_DIR = '.swarm/reports'
+export const REPORTS_DIR = '.agents/reports'
 
 /**
  * A directory of the workspace, as an absolute path.

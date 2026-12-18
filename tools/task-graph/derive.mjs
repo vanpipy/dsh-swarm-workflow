@@ -1,8 +1,8 @@
 /**
  * derive.mjs — the derivation rules of the swarm task graph.
  *
- * ONE copy of the rules lives here. The prototype under `.swarm/graph/` is a
- * thin wrapper around this module (see `.swarm/designs/swarm-graph-tool-contract.md`
+ * ONE copy of the rules lives here. The prototype under `.agents/graph/` is a
+ * thin wrapper around this module (see `.agents/designs/swarm-graph-tool-contract.md`
  * §1 and §2.1): a shipped tool cannot depend on a directory the user can
  * delete with one `git clean -fd`, so the rules moved into the package and the
  * workspace root became an argument.
@@ -10,7 +10,7 @@
  * Contract
  *   deriveGraph({ root, board }) -> { nodes, edges, meta, schema, counts, board, findings }
  *
- *   root   absolute path of the workspace root that holds `.swarm/`.
+ *   root   absolute path of the workspace root that holds `.agents/`.
  *   board  { capturedAt, tasks: [{ id, subject, text, status, blockedBy, writeScopes }] },
  *          or null — "no board": the derivation runs on the artefacts alone and
  *          says so in `meta`.
@@ -31,16 +31,16 @@ import path from 'node:path';
 const RULES = {
   'R-REQ-BLOCK': 'Requirement block: heading (or plain id line, or indented paragraph) that opens a requirement; id taken from the heading token, body split into requirement/check/source fields.',
   'R-REQ-FIELD': 'Field split inside a requirement block: a "requirement:" / "check:" / "source:" line starts a field; following non-field lines continue it.',
-  'R-WORKITEM': 'Work-item node: the file stem of a .swarm/requirements/<stem>.md file.',
+  'R-WORKITEM': 'Work-item node: the file stem of a .agents/requirements/<stem>.md file.',
   'R-BOARD-TASK': 'Task node: one entry of the live team board snapshot.',
-  'R-SATISFIES-FILE': 'requirement --satisfies--> task: the board task text names a requirement set file (.swarm/requirements/<stem>.md) AND names the requirement id.',
+  'R-SATISFIES-FILE': 'requirement --satisfies--> task: the board task text names a requirement set file (.agents/requirements/<stem>.md) AND names the requirement id.',
   'R-SATISFIES-ID': 'requirement --satisfies--> task: the board task text names the requirement id while a requirement set file is also named (the id is disambiguated by that file).',
   'R-AMBIG-ID': 'An id token in board text that matches no requirement, or matches requirements in more than one requirement set — recorded as ambiguity, not as an edge.',
   'R-DEP-BLOCKED': 'task --depends_on--> task: the board task lists the other task id in blocked_by.',
   'R-WRITE-SCOPE': 'task --writes--> file: a board write scope that is a path.',
-  'R-PRODUCES': 'task --produces--> report: a board write scope that names a .swarm/reports/*.md artefact.',
+  'R-PRODUCES': 'task --produces--> report: a board write scope that names a .agents/reports/*.md artefact.',
   'R-PROMOTED-TO': 'discovered work --promoted_to--> task: a board task description carries a `discovers:` token that names the discovered-work node (the design §R3.2 promotion path).',
-  'R-SOURCE-POINTER': 'requirement --evidenced_by--> report: the requirement block\'s source: field names a .swarm/reports/*.md artefact (existence is checked; a missing target is flagged dangling). Widened (utility fix U2): EVERY repo-relative path the source: field names is resolved against the repo root, and a path that does not exist is flagged in findings.danglingPointers.namedPaths — no edge is made for a non-report path, because a named path that is not a report is not evidence.',
+  'R-SOURCE-POINTER': 'requirement --evidenced_by--> report: the requirement block\'s source: field names a .agents/reports/*.md artefact (existence is checked; a missing target is flagged dangling). Widened (utility fix U2): EVERY repo-relative path the source: field names is resolved against the repo root, and a path that does not exist is flagged in findings.danglingPointers.namedPaths — no edge is made for a non-report path, because a named path that is not a report is not evidence.',
   'R-REPORT-REQ-ID': 'report --covers--> requirement: the report body names a requirement id that is unique across the whole corpus.',
   'R-REPORT-TASK-REF': 'report --produced_by--> task: the report body names a board task id (task-NN).',
   'R-HIST-TASK-REF': 'report --produced_by--> historical task: the report body names a task-NN id that the live board does not contain (the board was reset between campaigns).',
@@ -52,8 +52,8 @@ const RULES = {
   'R-WORKITEM-DEP': 'work item --depends_on--> work item: a requirement set of work item B cites, in its source: field, a report or a requirement set that belongs to work item A.',
   'R-WORKITEM-PREFIX': 'Work-item ownership of a report, decided by the report file name: the name is the work-item stem or starts with "<stem>-" / "<stem>_".',
   'R-REPORT-OWNERSHIP': 'Work-item ownership of a report, decided by the report itself: its header names the work item ("Work item: <stem>") or the first work-item stem in the header belongs to it.',
-  'R-REPORT-NODE': 'Report node: one file in .swarm/reports/.',
-  'R-DECISION-NODE': 'Decision node: one file in .swarm/decisions/.',
+  'R-REPORT-NODE': 'Report node: one file in .agents/reports/.',
+  'R-DECISION-NODE': 'Decision node: one file in .agents/decisions/.',
   'R-DECISION-OPEN': 'Decision open line: a decision-record line carrying an open-decision marker (unpushed / user\'s call / needs a restart / blocked on / proof bed went|left with) — recorded on the decision node as openDecisionLines, never as a discovered_work node (the discovery bucket stays report-only).',
 };
 
@@ -75,13 +75,13 @@ const ID_FIELD_RE = /^\s*(?:[-*]\s*)?\*{0,2}id\*{0,2}\s*[:：]\s*(\S.*?)\s*$/i;
 /** an id value is a single token: no spaces, no colon (it must not break the `req:<work-item>:<id>` namespace) */
 const ID_VALUE_RE = /^[A-Za-z0-9][A-Za-z0-9._\-\/]{0,63}$/;
 const TASK_REF_RE = /\btask-(\d{1,3})\b/g;
-const REPORT_PATH_RE = /\.swarm\/reports\/[A-Za-z0-9._-]+\.md/g;
+const REPORT_PATH_RE = /\.agents\/reports\/[A-Za-z0-9._-]+\.md/g;
 /* a requirement-set path as the host writes it: POSIX (`/`) or Windows (`\`) */
-const REQ_SET_PATH_RE = /\.swarm[\\/]requirements[\\/][A-Za-z0-9._-]+\.md/g;
+const REQ_SET_PATH_RE = /\.agents[\\/]requirements[\\/][A-Za-z0-9._-]+\.md/g;
 /* a report path as the board writes it in a write scope: POSIX (`/`) or Windows
  * (`\`), relative or absolute — the separator must not decide whether the rule
  * fires, so the pattern reads both and only the file name is taken from it */
-const REPORT_SCOPE_RE = /\.swarm[\\/]reports[\\/]([A-Za-z0-9._-]+\.md)$/i;
+const REPORT_SCOPE_RE = /\.agents[\\/]reports[\\/]([A-Za-z0-9._-]+\.md)$/i;
 /* the `discovers:` token a promoting task carries: `discovers: disc:<report>#<n>` (design §R2.3).
  * Only a well-formed reference counts — the reference must name a report FILE and a
  * number — so a prose mention of the token's shape (`disc:<report>#<n>`) is not a token. */
@@ -122,7 +122,7 @@ function parseDiscoveryToken(raw) {
   const value = String(raw ?? '')
     .replace(/^`+|`+$/g, '')
     .replace(/[.,;:!?)\]]+$/, '')
-    .replace(/^\.swarm[\\/]reports[\\/]/i, '');
+    .replace(/^\.agents[\\/]reports[\\/]/i, '');
   const prefixed = /^(disc|discovered)[:：]/i.exec(value);
   const body = prefixed ? value.slice(prefixed[0].length) : value;
   const m = /^(.+?)[#:：](\d{1,4})$/.exec(body);
@@ -196,7 +196,7 @@ const publicBoard = (b) => ({
   tasks: b.tasks,
 });
 
-/** the answer when the workspace holds no `.swarm/` at all: loud, never a crash */
+/** the answer when the workspace holds no `.agents/` at all: loud, never a crash */
 function degradedGraph(root, board) {
   return {
     schema: {
@@ -217,7 +217,7 @@ function degradedGraph(root, board) {
       degraded: 'no workspace artefacts',
       degradedReason: 'no workspace artefacts',
       degradationChecks: [],
-      detail: `no workspace artefacts: no .swarm/ directory under ${root}`,
+      detail: `no workspace artefacts: no .agents/ directory under ${root}`,
       root,
       board: {
         available: board.present,
@@ -248,21 +248,21 @@ function buildSchema(root, board) {
       note: 'a live run replaces this snapshot with a fresh team_task_list read; the derivation rules do not change',
     },
     nodeTypes: [
-      { id: 'requirement', meaning: 'one requirement block', derivedFrom: '.swarm/requirements/<set>.md (requirement/check/source fields)' },
-      { id: 'work_item', meaning: 'one requirement set / campaign', derivedFrom: 'the file stem of a .swarm/requirements/*.md' },
+      { id: 'requirement', meaning: 'one requirement block', derivedFrom: '.agents/requirements/<set>.md (requirement/check/source fields)' },
+      { id: 'work_item', meaning: 'one requirement set / campaign', derivedFrom: 'the file stem of a .agents/requirements/*.md' },
       { id: 'task', meaning: 'one board task', derivedFrom: 'the live team board (team_task_list)' },
-      { id: 'historical_task', meaning: 'a task id the reports cite that the live board no longer contains', derivedFrom: 'task-NN tokens inside .swarm/reports/*.md' },
-      { id: 'report', meaning: 'one lane report', derivedFrom: '.swarm/reports/*.md' },
-      { id: 'decision', meaning: 'one decision record', derivedFrom: '.swarm/decisions/*.md' },
+      { id: 'historical_task', meaning: 'a task id the reports cite that the live board no longer contains', derivedFrom: 'task-NN tokens inside .agents/reports/*.md' },
+      { id: 'report', meaning: 'one lane report', derivedFrom: '.agents/reports/*.md' },
+      { id: 'decision', meaning: 'one decision record', derivedFrom: '.agents/decisions/*.md' },
       { id: 'file', meaning: 'a repository path', derivedFrom: 'board write_scopes and paths named in reports' },
-      { id: 'discovered_work', meaning: 'work a report flagged that never became a node of its own', derivedFrom: 'follow-up markers inside .swarm/reports/*.md' },
+      { id: 'discovered_work', meaning: 'work a report flagged that never became a node of its own', derivedFrom: 'follow-up markers inside .agents/reports/*.md' },
     ],
     edgeTypes: [
       { id: 'contains', from: 'work_item', to: 'requirement|report', meaning: 'the set/block or the set/report belongs to this work item', storedIn: 'file membership (requirement file stem, report file prefix)' },
       { id: 'satisfies', from: 'requirement', to: 'task', meaning: 'the requirement is served by this board task (direction follows the board view: the requirement points at the task that satisfies it)', storedIn: 'board task text (requirement set path + requirement id)' },
       { id: 'depends_on', from: 'task|work_item', to: 'task|work_item', meaning: 'blocked_by on the board; between work items, a requirement set cites another item\'s report', storedIn: 'board blocked_by (task level); requirement source: field (work-item level)' },
       { id: 'writes', from: 'task|report', to: 'file', meaning: 'the actor writes this repository path', storedIn: 'board write_scopes (task level); path + edit verb in the report body (report level)' },
-      { id: 'produces', from: 'task', to: 'report', meaning: 'the task is expected to write this report artefact', storedIn: 'board write_scopes naming .swarm/reports/*.md' },
+      { id: 'produces', from: 'task', to: 'report', meaning: 'the task is expected to write this report artefact', storedIn: 'board write_scopes naming .agents/reports/*.md' },
       { id: 'produced_by', from: 'report', to: 'task|historical_task', meaning: 'the report is the output of that task', storedIn: 'task-NN tokens inside the report body' },
       { id: 'evidenced_by', from: 'requirement', to: 'report', meaning: 'the requirement names this report as its evidence', storedIn: 'the requirement block\'s source: field' },
       { id: 'covers', from: 'report', to: 'requirement', meaning: 'the report delivers or assesses this requirement', storedIn: 'requirement id tokens inside the report body' },
@@ -338,10 +338,10 @@ export function longestChain(adj, keys) {
 
 export function deriveGraph({ root, board: boardArg = null } = {}) {
   const REPO = path.resolve(root ? String(root) : process.cwd());
-  const SWARM = path.join(REPO, '.swarm');
+  const SWARM = path.join(REPO, '.agents');
   const board = normalizeBoard(boardArg);
 
-  /* a missing .swarm/ is a degraded answer, never a crash */
+  /* a missing .agents/ is a degraded answer, never a crash */
   if (!fs.existsSync(SWARM)) return degradedGraph(REPO, board);
 
   /* ------------------------------------------------------------------ *
@@ -548,16 +548,16 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
     const text = readText(abs);
     const blocks = parseRequirementFile(text);
     const wiId = `wi:${stem}`;
-    addNode(wiId, 'work_item', stem, { requirementFile: `.swarm/requirements/${file}` }, {
+    addNode(wiId, 'work_item', stem, { requirementFile: `.agents/requirements/${file}` }, {
       rule: 'R-WORKITEM',
-      source: `.swarm/requirements/${file}`,
+      source: `.agents/requirements/${file}`,
       line: 1,
     });
     for (const b of blocks) {
       const nid = `req:${stem}:${b.id}`;
       addNode(nid, 'requirement', `${b.id} — ${b.title || excerpt(b.text, 80)}`, {
         workItem: wiId,
-        requirementFile: `.swarm/requirements/${file}`,
+        requirementFile: `.agents/requirements/${file}`,
         text: b.text,
         check: b.check,
         source: b.source,
@@ -565,14 +565,14 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
         fieldsPresent: b.fieldsPresent,
       }, {
         rule: 'R-REQ-BLOCK',
-        source: `.swarm/requirements/${file}`,
+        source: `.agents/requirements/${file}`,
         line: b.line,
         endLine: b.endLine,
         fieldRule: 'R-REQ-FIELD',
       });
       addEdge('contains', wiId, nid, { via: 'requirement block in the same file' }, {
         rule: 'R-REQ-BLOCK',
-        source: `.swarm/requirements/${file}`,
+        source: `.agents/requirements/${file}`,
         line: b.line,
       });
       requirementNodes.push({ nodeId: nid, stem, id: b.id, file, block: b });
@@ -611,7 +611,7 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
     for (const scope of t.writeScopes ?? []) {
       /* the path style is the board's, not the graph's: one file node per path.
        * The node is created here so every writes edge targets an existing node
-       * (audit M2): report mentions skip `.swarm/` paths, so nothing else would
+       * (audit M2): report mentions skip `.agents/` paths, so nothing else would
        * create the file node for a board scope. */
       const scopePath = String(scope).replace(/\\/g, '/');
       addNode(`file:${scopePath}`, 'file', scopePath, { path: scopePath, fromBoardScope: true }, {
@@ -630,7 +630,7 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
       if (reportScope) {
         const reportFile = reportScope[1];
         const repId = `report:${reportFile.replace(/\.md$/, '')}`;
-        addNode(repId, 'report', reportFile, { path: `.swarm/reports/${reportFile}`, declaredByScope: true }, {
+        addNode(repId, 'report', reportFile, { path: `.agents/reports/${reportFile}`, declaredByScope: true }, {
           rule: 'R-PRODUCES',
           source: `board task ${t.id} write_scopes`,
           line: null,
@@ -693,7 +693,7 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
       const resolvedMention = setMentions.find((m) => stemOf(m) === target.stem) ?? null;
       addEdge('satisfies', target.nodeId, `task:${t.id}`, {
         requirementId: target.id,
-        requirementSet: `.swarm/requirements/${target.file}`,
+        requirementSet: `.agents/requirements/${target.file}`,
         note: 'the requirement is served by this board task',
       }, {
         rule: namedStems.length ? 'R-SATISFIES-FILE' : 'R-SATISFIES-ID',
@@ -724,13 +724,13 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
   const reportFileSet = new Set(reportFiles);
   const reqSetFileSet = new Set(requirementFiles);
 
-  /** every report file name a text points at: the `.swarm/reports/x.md` form, or a bare name that is a real report */
+  /** every report file name a text points at: the `.agents/reports/x.md` form, or a bare name that is a real report */
   function reportPointers(text) {
     const out = new Set();
     const explicitReports = new Set();
     const explicitSets = new Set();
-    for (const m of text.matchAll(/\.swarm\/reports\/([A-Za-z0-9._-]+\.md)/g)) explicitReports.add(m[1]);
-    for (const m of text.matchAll(/\.swarm\/requirements\/([A-Za-z0-9._-]+\.md)/g)) explicitSets.add(m[1]);
+    for (const m of text.matchAll(/\.agents\/reports\/([A-Za-z0-9._-]+\.md)/g)) explicitReports.add(m[1]);
+    for (const m of text.matchAll(/\.agents\/requirements\/([A-Za-z0-9._-]+\.md)/g)) explicitSets.add(m[1]);
     for (const name of explicitReports) out.add(name);
     for (const m of text.matchAll(/([A-Za-z0-9._-]+\.md)/g)) {
       const name = m[1];
@@ -744,7 +744,7 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
   /** every requirement-set file name a text points at */
   function reqSetPointers(text) {
     const out = new Set();
-    for (const m of text.matchAll(/\.swarm\/requirements\/([A-Za-z0-9._-]+\.md)/g)) out.add(m[1]);
+    for (const m of text.matchAll(/\.agents\/requirements\/([A-Za-z0-9._-]+\.md)/g)) out.add(m[1]);
     for (const m of text.matchAll(/([A-Za-z0-9._-]+\.md)/g)) {
       const name = m[1];
       if (out.has(name)) continue;
@@ -799,7 +799,7 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
 
   for (const file of reportFiles) {
     const abs = path.join(reportDir, file);
-    const relPath = `.swarm/reports/${file}`;
+    const relPath = `.agents/reports/${file}`;
     const text = readText(abs);
     const lines = text.split(/\r?\n/);
     const own = workItemOfReport(file, text);
@@ -867,7 +867,7 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
       // 4c. report names a repository file that exists on disk
       for (const m of line.matchAll(REPO_FILE_RE)) {
         const p = m[1];
-        if (p.startsWith('.swarm/')) continue;
+        if (p.startsWith('.agents/')) continue;
         const abs2 = path.join(REPO, p);
         if (!fs.existsSync(abs2)) continue;
         if (fs.statSync(abs2).isDirectory()) continue;
@@ -894,7 +894,7 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
       if (OWN_RE.test(line)) {
         for (const m of line.matchAll(REPO_FILE_RE)) {
           const p = m[1];
-          if (p.startsWith('.swarm/')) continue;
+          if (p.startsWith('.agents/')) continue;
           const abs2 = path.join(REPO, p);
           if (!fs.existsSync(abs2)) continue;
           if (fs.statSync(abs2).isDirectory()) continue;
@@ -985,18 +985,18 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
       const file = target.replace(/\.md$/, '');
       const exists = fs.existsSync(path.join(reportDir, `${file}.md`));
       const rid = reportNodeId(`${file}.md`);
-      const pointerForm = r.block.source.includes(`.swarm/reports/${target}`) ? 'path' : 'bare-name';
+      const pointerForm = r.block.source.includes(`.agents/reports/${target}`) ? 'path' : 'bare-name';
       if (exists) {
         addEdge('evidenced_by', r.nodeId, rid, { pointerExists: true, pointerForm }, {
           rule: 'R-SOURCE-POINTER',
-          source: `.swarm/requirements/${r.file}`,
+          source: `.agents/requirements/${r.file}`,
           line: r.block.line,
           evidence: excerpt(r.block.source),
         });
       } else {
         addEdge('evidenced_by', r.nodeId, rid, { pointerExists: false, dangling: true, pointerForm }, {
           rule: 'R-DANGLING',
-          source: `.swarm/requirements/${r.file}`,
+          source: `.agents/requirements/${r.file}`,
           line: r.block.line,
           evidence: excerpt(r.block.source),
         });
@@ -1006,7 +1006,7 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
 
   /* R-SOURCE-POINTER widened (utility fix U2): every repo-relative path the
    * source: field names is resolved against the repo root — not only the
-   * .swarm/reports/ pointers above. A path that does not exist is recorded in
+   * .agents/reports/ pointers above. A path that does not exist is recorded in
    * findings.danglingPointers.namedPaths; no edge is made, so coverage evidence
    * is unchanged (a named path that is not a report is not evidence). */
   const danglingNamedPaths = [];
@@ -1023,7 +1023,7 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
       danglingNamedPaths.push({
         requirement: r.nodeId,
         path: p,
-        source: `.swarm/requirements/${r.file}`,
+        source: `.agents/requirements/${r.file}`,
         line: r.block.line,
         evidence: excerpt(r.block.source),
       });
@@ -1033,7 +1033,7 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
   /* decisions */
   for (const file of decisionFiles) {
     const abs = path.join(decisionDir, file);
-    const relPath = `.swarm/decisions/${file}`;
+    const relPath = `.agents/decisions/${file}`;
     const text = readText(abs);
     const lines = text.split(/\r?\n/);
     const did = `decision:${file.replace(/\.md$/, '')}`;
@@ -1113,10 +1113,10 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
         const abs = path.join(reportDir, t.name);
         const own = workItemOfReport(t.name, fs.existsSync(abs) ? readText(abs) : '');
         owner = own.workItem;
-        via = `.swarm/reports/${t.name}`;
+        via = `.agents/reports/${t.name}`;
       } else {
         owner = t.name.replace(/\.md$/, '');
-        via = `.swarm/requirements/${t.name}`;
+        via = `.agents/requirements/${t.name}`;
       }
       if (!owner || owner === r.stem) continue;
       const key = `${r.stem}->${owner}`;
@@ -1126,7 +1126,7 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
         via: `requirement ${r.id} cites ${via}`,
       }, {
         rule: 'R-WORKITEM-DEP',
-        source: `.swarm/requirements/${r.file}`,
+        source: `.agents/requirements/${r.file}`,
         line: r.block.line,
         evidence: excerpt(r.block.source),
       });
@@ -1152,7 +1152,7 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
   const coverage = requirementNodes.map((r) => ({
     requirement: r.nodeId,
     id: r.id,
-    file: `.swarm/requirements/${r.file}`,
+    file: `.agents/requirements/${r.file}`,
     line: r.block.line,
     satisfiedByTask: satisfiedReqs.has(r.nodeId),
     evidencedByReport: evidencedReqs.has(r.nodeId),
@@ -1164,7 +1164,7 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
   const orphanTasks = taskIds.filter((tid) => inEdges('satisfies', tid).length === 0);
   const reqPerWorkItem = new Map();
   for (const c of coverage) {
-    const wi = `wi:${c.file.replace(/^\.swarm\/requirements\//, '').replace(/\.md$/, '')}`;
+    const wi = `wi:${c.file.replace(/^\.agents\/requirements\//, '').replace(/\.md$/, '')}`;
     reqPerWorkItem.set(wi, (reqPerWorkItem.get(wi) ?? 0) + 1);
   }
   const workItemCoverage = [...reqPerWorkItem.entries()].map(([wi, total]) => {
@@ -1271,8 +1271,8 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
   const boardTaskActualWrites = board.tasks.map((t) => {
     const declared = t.writeScopes ?? [];
     const ownedReports = declared
-      .filter((s) => /^\.swarm\/reports\//.test(s))
-      .map((s) => s.replace(/^\.swarm\/reports\//, '').replace(/\.md$/, ''));
+      .filter((s) => /^\.agents\/reports\//.test(s))
+      .map((s) => s.replace(/^\.agents\/reports\//, '').replace(/\.md$/, ''));
     const written = new Set();
     for (const rf of ownedReports) {
       for (const e of outEdges('writes')) {
@@ -1295,8 +1295,8 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
   const boardTaskClaimedFiles = board.tasks.map((t) => {
     const declared = t.writeScopes ?? [];
     const ownedReports = declared
-      .filter((s) => /^\.swarm\/reports\//.test(s))
-      .map((s) => s.replace(/^\.swarm\/reports\//, '').replace(/\.md$/, ''));
+      .filter((s) => /^\.agents\/reports\//.test(s))
+      .map((s) => s.replace(/^\.agents\/reports\//, '').replace(/\.md$/, ''));
     const claimed = new Map(); // file -> evidence
     for (const rf of ownedReports) {
       for (const e of outEdges('owns')) {
@@ -1414,7 +1414,7 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
     discoveredWorkWithNoBoardTask: discoveredNoTask.length,
     requirementSetsWithoutAnyBoardTask: requirementFiles
       .filter((f) => !board.tasks.some((t) => (boardText(t).match(REQ_SET_PATH_RE) || []).some((p) => p.endsWith(`/${f}`) || p.endsWith(`\\${f}`))))
-      .map((f) => `.swarm/requirements/${f}`),
+      .map((f) => `.agents/requirements/${f}`),
   };
   findings.promotions = {
     tokensRead: promotionTokens.length,
@@ -1441,7 +1441,7 @@ export function deriveGraph({ root, board: boardArg = null } = {}) {
     degraded: null,
     degradedReason: null,
     degradationChecks: [
-      { check: 'workspace artefacts present', ok: true, detail: `.swarm/ exists under ${REPO}` },
+      { check: 'workspace artefacts present', ok: true, detail: `.agents/ exists under ${REPO}` },
     ],
     detail: null,    root: REPO,
     board: {

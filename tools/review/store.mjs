@@ -3,7 +3,7 @@
  *
  * The store owns the files: where the item files live, which ids may name
  * them, and what may be written into them. It reads and writes inside
- * `.swarm/reviews/` and nowhere else.
+ * `.agents/reviews/` and nowhere else.
  */
 
 import fs from 'node:fs'
@@ -14,10 +14,10 @@ import { repoFacts } from './repo.mjs'
 import { findProposal } from './scan.mjs'
 
 /** the directory that marks a workspace root */
-export const SWARM_DIR = '.swarm'
+export const SWARM_DIR = '.agents'
 
 /** the directory the queue items live in, under the workspace root */
-export const REVIEWS_DIR = '.swarm/reviews'
+export const REVIEWS_DIR = '.agents/reviews'
 
 /** how many parents above the starting directory the walk-up may look */
 export const MAX_PARENTS = 5
@@ -26,7 +26,7 @@ export const MAX_PARENTS = 5
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 
 /**
- * Does a directory hold a `.swarm/` directory?
+ * Does a directory hold a `.agents/` directory?
  *
  * @param {string} dir - the directory to look at.
  * @returns {boolean} whether it holds one.
@@ -42,8 +42,8 @@ export function hasSwarm(dir) {
 /**
  * Resolve the workspace root the queue lives in.
  *
- * A root the caller names must hold `.swarm/`; without one the walk goes up
- * from the session's working directory. A root that holds no `.swarm/` is
+ * A root the caller names must hold `.agents/`; without one the walk goes up
+ * from the session's working directory. A root that holds no `.agents/` is
  * refused, and the refusal names every directory that was tried.
  *
  * @param {string} [explicit] - the root the caller named.

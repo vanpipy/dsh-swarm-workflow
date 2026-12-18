@@ -7,8 +7,8 @@ whenToUse: Read in any lane that changes Python code, before it changes it.
 
 ## 0. How to use this file
 
-The `swarm-engineering` skill owns the **process** — what a lane does, what it
-reports — and `../shared.md` owns the **shared pieces** that hold in every
+The active role prompt and role skill own the **process** — what a lane does,
+what it reports — and `../shared.md` owns the **shared pieces** that hold in every
 language. This file owns the **idioms**: the Python rules that are not generic,
 the version floors they carry, and the traps this language has shipped.
 

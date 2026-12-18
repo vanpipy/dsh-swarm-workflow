@@ -27,15 +27,12 @@ import { adoptHostRuntime } from './lib/host-interpreter.mjs'
 const here = dirname(fileURLToPath(import.meta.url))
 const suites = [
   'render-prompt.test.mjs',
-  'method.test.mjs',
   'swarm-tools.test.mjs',
   'swarm-graph.test.mjs',
   'review-queue.test.mjs',
   'review-queue-page.test.mjs',
   'settings-config.test.mjs',
   'gating.test.mjs',
-  'verbatim.test.mjs',
-  'skill-stamp.test.mjs',
   'encoding.test.mjs',
   'capability-probe.test.mjs',
   'client-registration.test.mjs',
@@ -57,6 +54,8 @@ const suites = [
   'lane-activity.test.mjs',
   'prompt-dedup.test.mjs',
   'host-runtime.test.mjs',
+  'specialization.test.mjs',
+  'agents-directory.test.mjs',
 ]
 
 /** The prefix a suite prints the checks it executed behind. */

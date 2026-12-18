@@ -7,7 +7,7 @@
       {
         "check": "workspace artefacts present",
         "ok": true,
-        "detail": "the graph carries .swarm/ artefacts"
+        "detail": "the graph carries .agents/ artefacts"
       },
       {
         "check": "board available",
@@ -140,9 +140,9 @@
       "board": {
         "present": true,
         "empty": false,
-        "source": "board snapshot cache (not a live board): .swarm/graph/board-snapshot.json — captured 2026-01-01T00:00:00.000Z by the frozen fixture",
+        "source": "board snapshot cache (not a live board): .agents/graph/board-snapshot.json — captured 2026-01-01T00:00:00.000Z by the frozen fixture",
         "tasks": 2,
-        "path": ".swarm/graph/board-snapshot.json"
+        "path": ".agents/graph/board-snapshot.json"
       }
     },
     "denominator": {
@@ -172,12 +172,12 @@
       "perWorkItem": [
         {
           "workItem": "wi:alpha",
-          "requirementFile": ".swarm/requirements/alpha.md",
+          "requirementFile": ".agents/requirements/alpha.md",
           "requirements": 2,
           "coveredByTaskIds": [
             "R-01"
           ],
-          "coveredByTaskIdsNotion": "a task on the board snapshot cache (.swarm/graph/board-snapshot.json) names the requirement id (satisfies edge); a historical task id never appears in this array",
+          "coveredByTaskIdsNotion": "a task on the board snapshot cache (.agents/graph/board-snapshot.json) names the requirement id (satisfies edge); a historical task id never appears in this array",
           "uncoveredIds": [
             "R-02"
           ],
@@ -205,7 +205,7 @@
         "genuinelyUncovered": 1,
         "denominator": 2,
         "notions": {
-          "taskCovered": "a task on the board snapshot cache (.swarm/graph/board-snapshot.json) names the requirement id (design covers / prototype satisfies); a historical task id is not counted",
+          "taskCovered": "a task on the board snapshot cache (.agents/graph/board-snapshot.json) names the requirement id (design covers / prototype satisfies); a historical task id is not counted",
           "reportEvidenced": "no board task covers the requirement, but an existing report named in its source: field evidences it (a dangling pointer is excluded)",
           "genuinelyUncovered": "neither a board task nor an existing report evidences the requirement"
         },
@@ -218,7 +218,7 @@
           "idOrigin": "written",
           "corpusId": "req:alpha:R-02",
           "workItem": "wi:alpha",
-          "file": ".swarm/requirements/alpha.md",
+          "file": ".agents/requirements/alpha.md",
           "line": 10,
           "coveredByTask": false,
           "evidencedByReport": false,
@@ -233,7 +233,7 @@
           "idOrigin": "written",
           "corpusId": "req:alpha:R-02",
           "workItem": "wi:alpha",
-          "file": ".swarm/requirements/alpha.md",
+          "file": ".agents/requirements/alpha.md",
           "line": 10,
           "coveredByTask": false,
           "evidencedByReport": false,
@@ -250,7 +250,7 @@
           "localId": "req:alpha:R-01",
           "idOrigin": "written",
           "workItem": "wi:alpha",
-          "file": ".swarm/requirements/alpha.md",
+          "file": ".agents/requirements/alpha.md",
           "line": 3,
           "tasks": [
             "task-1"
@@ -295,7 +295,7 @@
       {
         "check": "workspace artefacts present",
         "ok": true,
-        "detail": "the graph carries .swarm/ artefacts"
+        "detail": "the graph carries .agents/ artefacts"
       },
       {
         "check": "board available",
@@ -428,9 +428,9 @@
       "board": {
         "present": true,
         "empty": false,
-        "source": "board snapshot cache (not a live board): .swarm/graph/board-snapshot.json — captured 2026-01-01T00:00:00.000Z by the frozen fixture",
+        "source": "board snapshot cache (not a live board): .agents/graph/board-snapshot.json — captured 2026-01-01T00:00:00.000Z by the frozen fixture",
         "tasks": 2,
-        "path": ".swarm/graph/board-snapshot.json"
+        "path": ".agents/graph/board-snapshot.json"
       }
     },
     "denominator": {
@@ -467,7 +467,7 @@
             "exact"
           ],
           "derived": "derived: board write_scopes of task-1 and task-2 intersect (the same scope)",
-          "source": "the board snapshot cache (.swarm/graph/board-snapshot.json) write_scopes (see inputs.board.source)"
+          "source": "the board snapshot cache (.agents/graph/board-snapshot.json) write_scopes (see inputs.board.source)"
         }
       ],
       "scopeIntersectionCount": 1,
@@ -502,7 +502,7 @@
       {
         "check": "workspace artefacts present",
         "ok": true,
-        "detail": "the graph carries .swarm/ artefacts"
+        "detail": "the graph carries .agents/ artefacts"
       },
       {
         "check": "board available",
@@ -635,9 +635,9 @@
       "board": {
         "present": true,
         "empty": false,
-        "source": "board snapshot cache (not a live board): .swarm/graph/board-snapshot.json — captured 2026-01-01T00:00:00.000Z by the frozen fixture",
+        "source": "board snapshot cache (not a live board): .agents/graph/board-snapshot.json — captured 2026-01-01T00:00:00.000Z by the frozen fixture",
         "tasks": 2,
-        "path": ".swarm/graph/board-snapshot.json"
+        "path": ".agents/graph/board-snapshot.json"
       }
     },
     "denominator": {
@@ -651,7 +651,7 @@
     },
     "result": {
       "source": "board blocked_by",
-      "sourceReason": "the board snapshot cache (.swarm/graph/board-snapshot.json) carries 1 blocked_by edge(s) across 2 tasks, so the board DAG is the dependency graph",
+      "sourceReason": "the board snapshot cache (.agents/graph/board-snapshot.json) carries 1 blocked_by edge(s) across 2 tasks, so the board DAG is the dependency graph",
       "denominator": {
         "boardTasks": 2,
         "boardTasksWithBlockers": 1,
@@ -720,7 +720,7 @@
         "present": true,
         "boardTasks": 2,
         "blockedByEdges": 1,
-        "boardSource": "the board snapshot cache (.swarm/graph/board-snapshot.json)",
+        "boardSource": "the board snapshot cache (.agents/graph/board-snapshot.json)",
         "consequence": "the board DAG is the dependency graph: critical_path reads the board blocked_by edges and frontier blocks a task whose blocker is not completed",
         "remedy": "swarm_task set_dependencies: blocked_by + expected_revision (CAS); the host refuses self-blocks, nonexistent blockers and cycles"
       }
@@ -754,7 +754,7 @@
       {
         "check": "workspace artefacts present",
         "ok": true,
-        "detail": "the graph carries .swarm/ artefacts"
+        "detail": "the graph carries .agents/ artefacts"
       },
       {
         "check": "board available",
@@ -887,9 +887,9 @@
       "board": {
         "present": true,
         "empty": false,
-        "source": "board snapshot cache (not a live board): .swarm/graph/board-snapshot.json — captured 2026-01-01T00:00:00.000Z by the frozen fixture",
+        "source": "board snapshot cache (not a live board): .agents/graph/board-snapshot.json — captured 2026-01-01T00:00:00.000Z by the frozen fixture",
         "tasks": 2,
-        "path": ".swarm/graph/board-snapshot.json"
+        "path": ".agents/graph/board-snapshot.json"
       }
     },
     "denominator": {
@@ -921,7 +921,7 @@
           ],
           "coversNothing": false,
           "derived": "derived: board status + board blocked_by",
-          "source": "the board snapshot cache (.swarm/graph/board-snapshot.json)"
+          "source": "the board snapshot cache (.agents/graph/board-snapshot.json)"
         }
       ],
       "blockedTasks": [
@@ -938,7 +938,7 @@
           "coversRequirementIds": [],
           "coversNothing": true,
           "derived": "derived: board status + board blocked_by",
-          "source": "the board snapshot cache (.swarm/graph/board-snapshot.json)"
+          "source": "the board snapshot cache (.agents/graph/board-snapshot.json)"
         }
       ],
       "completedTasks": [],
@@ -948,7 +948,7 @@
           "localId": "req:alpha:R-02",
           "idOrigin": "written",
           "workItem": "wi:alpha",
-          "file": ".swarm/requirements/alpha.md",
+          "file": ".agents/requirements/alpha.md",
           "line": 10,
           "tasksForThisRequirement": 0,
           "derived": "derived: no board task names this requirement id, so there is nothing to be ready"
@@ -959,7 +959,7 @@
           "id": "R-01",
           "localId": "req:alpha:R-01",
           "workItem": "wi:alpha",
-          "file": ".swarm/requirements/alpha.md",
+          "file": ".agents/requirements/alpha.md",
           "line": 3,
           "tasks": [
             "task-1"
@@ -972,7 +972,7 @@
         "present": true,
         "boardTasks": 2,
         "blockedByEdges": 1,
-        "boardSource": "the board snapshot cache (.swarm/graph/board-snapshot.json)",
+        "boardSource": "the board snapshot cache (.agents/graph/board-snapshot.json)",
         "consequence": "the board DAG is the dependency graph: critical_path reads the board blocked_by edges and frontier blocks a task whose blocker is not completed",
         "remedy": "swarm_task set_dependencies: blocked_by + expected_revision (CAS); the host refuses self-blocks, nonexistent blockers and cycles"
       }
@@ -997,7 +997,7 @@
       {
         "check": "workspace artefacts present",
         "ok": true,
-        "detail": "the graph carries .swarm/ artefacts"
+        "detail": "the graph carries .agents/ artefacts"
       },
       {
         "check": "board available",
@@ -1130,9 +1130,9 @@
       "board": {
         "present": true,
         "empty": false,
-        "source": "board snapshot cache (not a live board): .swarm/graph/board-snapshot.json — captured 2026-01-01T00:00:00.000Z by the frozen fixture",
+        "source": "board snapshot cache (not a live board): .agents/graph/board-snapshot.json — captured 2026-01-01T00:00:00.000Z by the frozen fixture",
         "tasks": 2,
-        "path": ".swarm/graph/board-snapshot.json"
+        "path": ".agents/graph/board-snapshot.json"
       }
     },
     "denominator": {

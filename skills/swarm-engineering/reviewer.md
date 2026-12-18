@@ -7,8 +7,8 @@ whenToUse: Read in a Reviewer lane before it reviews a change.
 
 ## 1. How to use this file
 
-The `swarm-engineering` skill owns the **process**: what a Reviewer lane does,
-in what order, and what its report carries. This file owns the **craft**
+The role prompt and `swarm-reviewer` skill own the **process**: what a Reviewer
+lane does, in what order, and what its report carries. This file owns the **craft**
 of the review: how to read a change, what to look for, and what makes a
 finding worth a reader's time.
 

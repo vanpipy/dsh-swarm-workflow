@@ -3,7 +3,7 @@
  * plugin's own swarm_graph tool.
  *
  * The graph is derived from two things that already exist — the artefacts under
- * .swarm/ and the live board — so this suite drives both of them:
+ * .agents/ and the live board — so this suite drives both of them:
  *
  *   1. the module, on a fixture workspace written by this suite, so the check
  *      does not depend on a corpus that moves while the suite runs;
@@ -13,7 +13,7 @@
  *
  * The fixture is a throwaway directory: the suite writes it, drives the module
  * against it, and removes it afterwards. Nothing here reads the repository's
- * own .swarm/ corpus, so the suite passes in a checkout that has no .swarm/.
+ * own .agents/ corpus, so the suite passes in a checkout that has no .agents/.
  *
  * Run it with the host's own binary as Node:
  *   $env:ELECTRON_RUN_AS_NODE="1"
@@ -116,7 +116,7 @@ const FIXTURE_BOARD = boardOf([
   {
     id: 'task-1',
     subject: 'Cover F1',
-    text: 'Full requirement set: .swarm/requirements/fixture.md (F1).',
+    text: 'Full requirement set: .agents/requirements/fixture.md (F1).',
     status: 'in_progress',
     blockedBy: [],
     writeScopes: ['src/'],
@@ -136,7 +136,7 @@ const FIXTURE_BOARD = boardOf([
 // ---------------------------------------------------------------------------
 
 const workspace = mkdtempSync(join(tmpdir(), 'swarm-graph-'))
-const swarmDir = join(workspace, '.swarm')
+const swarmDir = join(workspace, '.agents')
 mkdirSync(join(swarmDir, 'requirements'), { recursive: true })
 mkdirSync(join(swarmDir, 'reports'), { recursive: true })
 mkdirSync(join(swarmDir, 'decisions'), { recursive: true })
@@ -366,9 +366,9 @@ if (taskGraph !== null) {
   check('an operation prints nothing', printed.length === 0, printed.join(' | '))
 
   // The resolution finds the WORKSPACE it runs in: the nearest directory that
-  // holds a `.swarm/`. The suite proves that against a workspace it owns, not
+  // holds a `.agents/`. The suite proves that against a workspace it owns, not
   // against the checkout it happens to run in — the installed copy ships no
-  // `.swarm/`, and a package directory is not a workspace.
+  // `.agents/`, and a package directory is not a workspace.
   const previousCwd = process.cwd()
   let resolved
   try {
@@ -394,7 +394,7 @@ if (taskGraph !== null) {
 
 if (taskGraph !== null) {
   const regWorkspace = mkdtempSync(join(tmpdir(), 'swarm-graph-regressions-'))
-  const regSwarm = join(regWorkspace, '.swarm')
+  const regSwarm = join(regWorkspace, '.agents')
   mkdirSync(join(regSwarm, 'requirements'), { recursive: true })
   mkdirSync(join(regSwarm, 'reports'), { recursive: true })
   mkdirSync(join(regSwarm, 'decisions'), { recursive: true })
@@ -411,14 +411,14 @@ if (taskGraph !== null) {
       'A dangling source pointer must not count as report evidence.',
       '',
       'check: F1 is absent from evidencedByReportIds.',
-      'source: .swarm/reports/regression-missing.md:1',
+      'source: .agents/reports/regression-missing.md:1',
       '',
       '## F2 — Real evidence still counts',
       '',
       'An existing report pointer still counts as report evidence.',
       '',
       'check: F2 is present in evidencedByReportIds.',
-      'source: .swarm/reports/regression-lane.md:1',
+      'source: .agents/reports/regression-lane.md:1',
       '',
     ].join('\n'),
     'utf8',
@@ -472,7 +472,7 @@ if (taskGraph !== null) {
 
   const regBoard = {
     capturedAt: '2026-12-07T00:00:00.000Z',
-    capturedBy: 'board snapshot cache (not a live board): .swarm/graph/board-snapshot.json — captured 2026-12-07T00:00:00.000Z',
+    capturedBy: 'board snapshot cache (not a live board): .agents/graph/board-snapshot.json — captured 2026-12-07T00:00:00.000Z',
     tasks: [
       {
         id: 'task-1',
@@ -480,7 +480,7 @@ if (taskGraph !== null) {
         text: 'Write scope: docs/banner.md (the banner target).\nLater I edited lib/real.mjs without declaring it.',
         status: 'in_progress',
         blockedBy: [],
-        writeScopes: ['src/', '.swarm/reports/regression-lane.md'],
+        writeScopes: ['src/', '.agents/reports/regression-lane.md'],
       },
       {
         id: 'task-2',
@@ -529,7 +529,7 @@ if (taskGraph !== null) {
   )
   check(
     'F2: the scope file nodes exist (directory scope and report scope alike)',
-    regNodeIds.has('file:src/') && regNodeIds.has('file:.swarm/reports/regression-lane.md'),
+    regNodeIds.has('file:src/') && regNodeIds.has('file:.agents/reports/regression-lane.md'),
     [...regNodeIds].filter((id) => id.startsWith('file:')).join(', '),
   )
 
@@ -615,7 +615,7 @@ if (taskGraph !== null) {
 
 if (taskGraph !== null) {
   const utilWorkspace = mkdtempSync(join(tmpdir(), 'swarm-graph-utility-'))
-  const utilSwarm = join(utilWorkspace, '.swarm')
+  const utilSwarm = join(utilWorkspace, '.agents')
   mkdirSync(join(utilSwarm, 'requirements'), { recursive: true })
   mkdirSync(join(utilSwarm, 'reports'), { recursive: true })
   mkdirSync(join(utilSwarm, 'decisions'), { recursive: true })
@@ -637,7 +637,7 @@ if (taskGraph !== null) {
       'No task names this id; an existing report is its evidence.',
       '',
       'check: C2 is report-evidenced.',
-      'source: .swarm/reports/utility-lane.md:1',
+      'source: .agents/reports/utility-lane.md:1',
       '',
       '## C3 — Covered by neither',
       '',
@@ -651,7 +651,7 @@ if (taskGraph !== null) {
       'The source field names deleted paths.',
       '',
       'check: the deleted paths are flagged dangling.',
-      'source: docs/host-adaptation.md:1, runtime-note.md:2 and .swarm/reports/utility-missing.md:1',
+      'source: docs/host-adaptation.md:1, runtime-note.md:2 and .agents/reports/utility-missing.md:1',
       '',
     ].join('\n'),
     'utf8',
@@ -690,12 +690,12 @@ if (taskGraph !== null) {
 
   const utilBoard = {
     capturedAt: '2026-12-08T00:00:00.000Z',
-    capturedBy: 'board snapshot cache (not a live board): .swarm/graph/board-snapshot.json — captured 2026-12-08T00:00:00.000Z',
+    capturedBy: 'board snapshot cache (not a live board): .agents/graph/board-snapshot.json — captured 2026-12-08T00:00:00.000Z',
     tasks: [
       {
         id: 'task-1',
         subject: 'Cover C1',
-        text: 'Full requirement set: .swarm/requirements/utility.md (C1).',
+        text: 'Full requirement set: .agents/requirements/utility.md (C1).',
         status: 'in_progress',
         blockedBy: [],
         writeScopes: ['src/'],
@@ -747,7 +747,7 @@ if (taskGraph !== null) {
   )
   check(
     'U2: an existing named path is not flagged',
-    !namedPathStrings.includes('.swarm/reports/utility-lane.md'),
+    !namedPathStrings.includes('.agents/reports/utility-lane.md'),
     namedPathStrings.join(', '),
   )
   check(
@@ -760,7 +760,7 @@ if (taskGraph !== null) {
   // U3 — the standing decision and its open lines are published in an answer
   const utilExpansion = taskGraph.runOp('expansion', utilGraph, utilContext)
   const standing = utilExpansion?.result?.standingDecisions ?? []
-  const utilDecision = standing.find((entry) => entry.path === '.swarm/decisions/2026-12-08-utility.md')
+  const utilDecision = standing.find((entry) => entry.path === '.agents/decisions/2026-12-08-utility.md')
   const openTexts = (utilDecision?.openDecisionLines ?? []).map((entry) => entry.text).join('\n')
   check(
     'U3: the expansion answer publishes the standing decision and its open-decision lines',
@@ -812,7 +812,7 @@ if (taskGraph !== null) {
 if (taskGraph !== null) {
   // -- I1/I2/I3 discovery fixture: one node per partition class --------------
   const rdWorkspace = mkdtempSync(join(tmpdir(), 'swarm-graph-redesign-'))
-  const rdSwarm = join(rdWorkspace, '.swarm')
+  const rdSwarm = join(rdWorkspace, '.agents')
   mkdirSync(join(rdSwarm, 'requirements'), { recursive: true })
   mkdirSync(join(rdSwarm, 'reports'), { recursive: true })
   writeFileSync(
@@ -970,7 +970,7 @@ if (taskGraph !== null) {
 
   // -- I4 gate semantics: a wi DAG fixture with a closed gate ----------------
   const pathWorkspace = mkdtempSync(join(tmpdir(), 'swarm-graph-redesign-path-'))
-  const pathSwarm = join(pathWorkspace, '.swarm')
+  const pathSwarm = join(pathWorkspace, '.agents')
   mkdirSync(join(pathSwarm, 'requirements'), { recursive: true })
   mkdirSync(join(pathSwarm, 'reports'), { recursive: true })
   const pathReq = (name, blocks) => writeFileSync(
@@ -987,10 +987,10 @@ if (taskGraph !== null) {
     `source: ${source}`,
     '',
   ]
-  pathReq('gate.md', [...pathBlock('G1', '.swarm/reports/gate-lane.md:1'), ...pathBlock('G2', '.swarm/reports/gate-lane.md:1')])
-  pathReq('dependent.md', pathBlock('D1', '.swarm/requirements/gate.md:1'))
+  pathReq('gate.md', [...pathBlock('G1', '.agents/reports/gate-lane.md:1'), ...pathBlock('G2', '.agents/reports/gate-lane.md:1')])
+  pathReq('dependent.md', pathBlock('D1', '.agents/requirements/gate.md:1'))
   pathReq('unknown-a.md', pathBlock('U1', 'the assignment'))
-  pathReq('unknown-b.md', pathBlock('U2', '.swarm/requirements/unknown-a.md:1'))
+  pathReq('unknown-b.md', pathBlock('U2', '.agents/requirements/unknown-a.md:1'))
   pathReq('disconnected.md', pathBlock('K1', 'the assignment'))
   writeFileSync(
     join(pathSwarm, 'reports', 'gate-lane.md'),
@@ -1000,7 +1000,7 @@ if (taskGraph !== null) {
   const pathTask = (id, set, reqId) => ({
     id,
     subject: `Cover ${reqId}`,
-    text: `Full requirement set: .swarm/requirements/${set} (${reqId}).`,
+    text: `Full requirement set: .agents/requirements/${set} (${reqId}).`,
     status: 'pending',
     blockedBy: [],
     writeScopes: [],
@@ -1061,16 +1061,16 @@ if (taskGraph !== null) {
 
   // -- I4 cycle: a cyclic DAG degrades to the rejection note, never an order -
   const cycleWorkspace = mkdtempSync(join(tmpdir(), 'swarm-graph-redesign-cycle-'))
-  const cycleSwarm = join(cycleWorkspace, '.swarm')
+  const cycleSwarm = join(cycleWorkspace, '.agents')
   mkdirSync(join(cycleSwarm, 'requirements'), { recursive: true })
   writeFileSync(
     join(cycleSwarm, 'requirements', 'cycle-a.md'),
-    ['# Requirement set — cycle-a', '', ...pathBlock('A1', '.swarm/requirements/cycle-b.md:1'), ''].join('\n'),
+    ['# Requirement set — cycle-a', '', ...pathBlock('A1', '.agents/requirements/cycle-b.md:1'), ''].join('\n'),
     'utf8',
   )
   writeFileSync(
     join(cycleSwarm, 'requirements', 'cycle-b.md'),
-    ['# Requirement set — cycle-b', '', ...pathBlock('B1', '.swarm/requirements/cycle-a.md:1'), ''].join('\n'),
+    ['# Requirement set — cycle-b', '', ...pathBlock('B1', '.agents/requirements/cycle-a.md:1'), ''].join('\n'),
     'utf8',
   )
   const cycleBoard = boardOf([])

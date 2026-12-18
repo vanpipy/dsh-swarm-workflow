@@ -7,8 +7,8 @@ whenToUse: Read in a Developer lane before it changes code.
 
 ## 1. How to use this file
 
-The `swarm-engineering` skill owns the **process**: what a Developer lane does,
-in what order, and what its report has to carry. This file owns the **craft of
+The role prompt and `swarm-developer` skill own the **process**: what a Developer
+lane does, in what order, and what its report has to carry. This file owns the **craft of
 the edit** — how a change is shaped before it is written and what the finished
 code says by itself.
 
@@ -46,8 +46,8 @@ conventions win where they disagree with any of these files.
 * If you cannot name the target, that is the finding. Report it instead of
   editing the nearest file that looks right.
 * The design travels in writing, and a read that fails is not a read you repeat.
-  Both rules live in the process: the `swarm-engineering` skill, section 2.3.4,
-  covers carrying a design across a compaction and a read that returns nothing.
+  Both rules live in the **process**: the shared swarm policy and worker handoff
+  cover carrying a design across a compaction and a read that returns nothing.
 
 ## 3. Shape the change
 

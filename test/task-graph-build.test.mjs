@@ -5,7 +5,7 @@
  * The suite drives the builder on a fixture workspace and asserts what the
  * cache writer writes and how it labels itself:
  *
- *   1. where the cache goes — `<root>/.swarm/graph/corpus-graph.json`, or the
+ *   1. where the cache goes — `<root>/.agents/graph/corpus-graph.json`, or the
  *      path the caller names — and that the directory is created for it;
  *   2. the shape of the file: the graph the builder returned, pretty-printed,
  *      with a trailing newline;
@@ -16,7 +16,7 @@
  *
  * The fixture is a throwaway workspace under the system temp directory, written
  * by this suite and removed afterwards. Nothing here reads the repository's own
- * .swarm/ corpus, so the suite passes in a checkout that has no .swarm/.
+ * .agents/ corpus, so the suite passes in a checkout that has no .agents/.
  *
  * Run it with the host's own binary as Node:
  *   $env:ELECTRON_RUN_AS_NODE="1"
@@ -75,10 +75,10 @@ const BOARD_TASKS = [
  * @returns {void}
  */
 function writeFixture(root) {
-  mkdirSync(join(root, '.swarm', 'requirements'), { recursive: true })
-  mkdirSync(join(root, '.swarm', 'reports'), { recursive: true })
-  writeFileSync(join(root, '.swarm', 'requirements', 'alpha.md'), REQUIREMENT_SET, 'utf8')
-  writeFileSync(join(root, '.swarm', 'reports', 'alpha-report.md'), REPORT, 'utf8')
+  mkdirSync(join(root, '.agents', 'requirements'), { recursive: true })
+  mkdirSync(join(root, '.agents', 'reports'), { recursive: true })
+  writeFileSync(join(root, '.agents', 'requirements', 'alpha.md'), REQUIREMENT_SET, 'utf8')
+  writeFileSync(join(root, '.agents', 'reports', 'alpha-report.md'), REPORT, 'utf8')
 }
 
 /**
@@ -131,13 +131,13 @@ const built = buildGraph({ root: workspace })
 check('the builder returns the graph, the path it wrote and the root it used',
   typeof built.graph === 'object' && typeof built.out === 'string' && built.root === workspace,
   JSON.stringify({ out: built.out, root: built.root }))
-check('the cache goes to .swarm/graph/corpus-graph.json under the root',
+check('the cache goes to .agents/graph/corpus-graph.json under the root',
   built.out === join(workspace, CACHE_REL), built.out)
 check('the cache path is the one the module names',
-  CACHE_REL.split(sep).join('/') === '.swarm/graph/corpus-graph.json', CACHE_REL)
+  CACHE_REL.split(sep).join('/') === '.agents/graph/corpus-graph.json', CACHE_REL)
 check('the cache file exists after the call', existsSync(built.out), built.out)
 check('the builder creates the directory it writes into',
-  existsSync(join(workspace, '.swarm', 'graph')), join(workspace, '.swarm', 'graph'))
+  existsSync(join(workspace, '.agents', 'graph')), join(workspace, '.agents', 'graph'))
 
 // 2 — the shape of the file
 const written = readFileSync(built.out, 'utf8')
@@ -173,9 +173,9 @@ check('the graph counts its edges from the fixture',
 
 // 4 — the board, read from the snapshot next to the cache
 check('there is no board when there is no snapshot', loadBoard(workspace) === null, JSON.stringify(loadBoard(workspace)))
-mkdirSync(join(boardWorkspace, '.swarm', 'graph'), { recursive: true })
+mkdirSync(join(boardWorkspace, '.agents', 'graph'), { recursive: true })
 writeFileSync(
-  join(boardWorkspace, '.swarm', 'graph', 'board-snapshot.json'),
+  join(boardWorkspace, '.agents', 'graph', 'board-snapshot.json'),
   `${JSON.stringify({ capturedAt: '2026-12-09T00:00:00.000Z', tasks: BOARD_TASKS }, null, 2)}\n`,
   'utf8',
 )
@@ -205,8 +205,8 @@ const altOut = join(altWorkspace, 'somewhere', 'graph.json')
 const alt = buildGraph({ root: altWorkspace, outJson: altOut })
 check('the cache goes where the caller said', alt.out === altOut && existsSync(altOut), alt.out)
 check('the default cache path is not written when another path is named',
-  !existsSync(join(altWorkspace, '.swarm', 'graph', 'corpus-graph.json')),
-  join(altWorkspace, '.swarm', 'graph', 'corpus-graph.json'))
+  !existsSync(join(altWorkspace, '.agents', 'graph', 'corpus-graph.json')),
+  join(altWorkspace, '.agents', 'graph', 'corpus-graph.json'))
 
 // 6 — the summary
 const lines = []
@@ -225,7 +225,7 @@ check('the summary prints the coverage of the corpus',
   String(lines[3] ?? '').startsWith('coverage: 1 requirement blocks / 1 sets;'),
   JSON.stringify(lines[3]))
 check('the summary prints where the cache was written',
-  lines.includes('written: .swarm/graph/corpus-graph.json'),
+  lines.includes('written: .agents/graph/corpus-graph.json'),
   JSON.stringify(lines.filter((line) => line.startsWith('written:'))))
 
 const printed = []
@@ -239,9 +239,9 @@ check('the builder prints the summary when it is asked to',
 // 7 — the builder stays inside the root it was given
 check('the builder wrote nothing outside the root',
   JSON.stringify(listFiles(workspace)) === JSON.stringify([
-    '.swarm/graph/corpus-graph.json',
-    '.swarm/reports/alpha-report.md',
-    '.swarm/requirements/alpha.md',
+    '.agents/graph/corpus-graph.json',
+    '.agents/reports/alpha-report.md',
+    '.agents/requirements/alpha.md',
   ]),
   JSON.stringify(listFiles(workspace)))
 

@@ -20,6 +20,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import * as bundle from '../index.js'
+import { claimAgentRole } from '../role-registry.js'
 import { asarCandidates } from './lib/host-cordis.mjs'
 import { extractAsarTree, findPackageRoots, readAsarFile, readAsarHeader } from './lib/asar.mjs'
 
@@ -152,6 +153,8 @@ if (container === null) {
       },
     }
     const live = new Map([[coordinator.id, coordinator], [worker.id, worker], [staleWorker.id, staleWorker]])
+    claimAgentRole(coordinator, 'coordinator')
+    claimAgentRole(worker, 'developer')
     const registry = {
       get: (id) => live.get(id),
       list: () => [...live.values()],
@@ -159,12 +162,72 @@ if (container === null) {
 
     const ctx = new cordis.Context()
     const sections = []
+    const sources = new Set()
+    const teamCalls = []
+    let teamEnabled = false
+    let failFlush = false
+    const rootOf = (agent) => {
+      if (agent === coordinator || agent === worker) return coordinator
+      throw new Error('No live root')
+    }
     ctx.provide('agents', registry)
     ctx.provide('skills', { register: () => () => {} })
     ctx.provide('systemPrompt', { section: (definition) => { sections.push(definition); return () => {} } })
-    ctx.provide('tools', { register: () => () => {}, getAll: () => [{ name: 'swarm_task' }] })
+    ctx.provide('tools', {
+      register: () => () => {},
+      include: (source) => { sources.add(source); return () => sources.delete(source) },
+      getAll: (scope) => [{ name: 'swarm_task' }, { name: 'subagent' }, ...[...sources].flatMap((source) => source.getAll(scope))],
+    })
+    ctx.provide('subagents', { rootOf })
     ctx.plugin({ inject: bundle.inject, apply: bundle.apply })
+    check('the switch is absent before the Team service arrives', sources.size === 0)
+    ctx.provide('agentTeams', {
+      isEnabled: (agent) => rootOf(agent) === coordinator && teamEnabled,
+      async setEnabled(agent, enabled, signal) {
+        teamCalls.push({ agent, enabled, signal })
+        signal.throwIfAborted()
+        teamEnabled = enabled
+        if (failFlush) throw new Error('flush failed')
+      },
+    })
     await new Promise((resolve) => { setTimeout(resolve, 50) })
+
+    const switchName = 'enable_agent_teams'
+    const visible = (scope) => ctx.tools.getAll(scope).find((tool) => tool.name === switchName)
+    const enable = visible(coordinator)
+    check('the live root sees the switch even while Teams is off', enable !== undefined && !teamEnabled)
+    for (const [label, agent] of [['child', worker], ['stale child', staleWorker], ['unscoped caller', undefined]]) {
+      check(`the ${label} cannot resolve the switch`, visible(agent) === undefined
+        && [...sources].every((source) => source.get(switchName, agent) === undefined))
+    }
+    if (enable !== undefined) {
+      const signal = new AbortController().signal
+      const failure = async (agent, callSignal) => {
+        try {
+          await enable.execute({}, { agent, signal: callSignal })
+          return null
+        } catch (error) {
+          return error
+        }
+      }
+      for (const agent of [worker, staleWorker, { ...coordinator }, undefined]) {
+        check('a non-root invocation is denied before touching the Team service',
+          /live root/.test((await failure(agent, signal))?.message ?? '') && teamCalls.length === 0)
+      }
+      const cancelled = AbortSignal.abort(new Error('cancelled'))
+      check('cancellation does not turn Teams on', (await failure(coordinator, cancelled)) === cancelled.reason && !teamEnabled)
+      failFlush = true
+      const flushError = await failure(coordinator, signal)
+      check('a failed flush reports the live change without claiming persistence',
+        teamEnabled && /persistence was not confirmed/.test(flushError?.message ?? '') && flushError?.cause?.message === 'flush failed')
+      failFlush = false
+      const result = await enable.execute({}, { agent: coordinator, signal })
+      const call = teamCalls.at(-1)
+      check('a retry flushes via the host using the exact root and call signal',
+        teamCalls.length === 3 && call?.agent === coordinator && call?.enabled === true && call?.signal === signal)
+      check('the receipt tells the root to use the board on the next step', /next model step/.test(result))
+      check('a child still cannot see the switch after Teams is enabled', visible(worker) === undefined)
+    }
 
     const section = sections.find((entry) => entry.name === 'swarm-workflow:swarm')
     check('the bundle registered its prompt section', section !== undefined)
@@ -186,7 +249,9 @@ if (container === null) {
         check('the coordinator gets the coordinator prompt', coordinatorPrompt.includes('Coordinator'))
         check('the delegated worker gets the worker prompt', workerPrompt !== coordinatorPrompt)
         check('a worker the host cannot place does not get the coordinator prompt', stalePrompt !== coordinatorPrompt)
-        check('the capability block names the tool the host registers', coordinatorPrompt.includes('swarm_task'))
+        check('the capability block reports a surface the host registers',
+          coordinatorPrompt.includes('Host capabilities — probed live')
+            && coordinatorPrompt.includes('**Delegation:** `subagent`'))
       }
     }
   }

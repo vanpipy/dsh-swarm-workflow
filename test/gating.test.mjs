@@ -14,8 +14,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import * as bundle from '../index.js'
+import { claimAgentRole } from '../role-registry.js'
 import { ModelContext } from './lib/cordis-model.mjs'
 import { asarCandidates, loadHostCordis } from './lib/host-cordis.mjs'
+
+// These scenarios render prompts for the declared Coordinator used by the
+// fixture. Undeclared agents deliberately receive no Swarm prompt.
+claimAgentRole({ id: 'a1' }, 'coordinator')
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 80))
 let failures = 0
@@ -309,7 +314,7 @@ async function scenarios(makeHost, label) {
       await tick()
       check(prefix('K the prompt still composes when a skill is refused'), typeof prompt === 'string' && prompt.length > 0, true)
       check(prefix('K the refused skill is not registered'), registered.includes('swarm-craft-python'), false)
-      check(prefix('K the other skills still register'), registered.includes('swarm-engineering') && registered.includes('swarm-craft-shared'), true)
+      check(prefix('K the other skills still register'), registered.includes('swarm-coordinator') && registered.includes('swarm-developer') && registered.includes('swarm-craft-shared'), true)
       check(prefix('K the refusal is reported'), warnings.some((line) => line.includes('swarm-craft-python') && line.includes('refused')), true)
       check(prefix('K a continuing refusal is reported once'), reports(), 1)
       check(prefix('K the refused skill is tried again on the next render'), refused.length > 1, true)
@@ -334,9 +339,14 @@ async function scenarios(makeHost, label) {
       cpSync(join(root, 'index.js'), join(sandbox, 'swarm-bundle.mjs'))
       cpSync(join(root, 'prompt-overlay.md'), join(sandbox, 'prompt-overlay.md'))
       cpSync(join(root, 'swarm-prompt.md'), join(sandbox, 'swarm-prompt.md'))
+      cpSync(join(root, 'worker-prompt.md'), join(sandbox, 'worker-prompt.md'))
+      cpSync(join(root, 'role-policy.js'), join(sandbox, 'role-policy.js'))
+      cpSync(join(root, 'role-registry.js'), join(sandbox, 'role-registry.js'))
       cpSync(join(root, 'skills'), join(sandbox, 'skills'), { recursive: true })
       cpSync(join(root, 'craft'), join(sandbox, 'craft'), { recursive: true })
       const copy = await import(pathToFileURL(join(sandbox, 'swarm-bundle.mjs')).href)
+      const sandboxRegistry = await import(pathToFileURL(join(sandbox, 'role-registry.js')).href)
+      sandboxRegistry.claimAgentRole({ id: 'a1' }, 'coordinator')
       const sections = []
       const warnings = []
       const originalWarn = console.warn
@@ -559,63 +569,40 @@ async function scenarios(makeHost, label) {
 // --- V3: extractSection takes one heading section, verbatim ------------------
 {
   const overlay = readBundle('prompt-overlay.md')
-  const skill = readBundle('skills/swarm-engineering/swarm-engineering.md')
+  const role = readBundle('skills/roles/developer.md')
+  const sample = '# Guide\n\n## 1. One\n\nBody one.\n\n### Detail\n\nMore.\n\n## 2. Two\n\nBody two.\n'
 
   checkResult('V3 a section starts with its own heading', () =>
-    bundle.extractSection(skill, '13. Requirement Handover').startsWith('## 13. Requirement Handover'), true)
-  checkResult('V3 a section carries the user prose under it', () =>
-    bundle.extractSection(skill, '13. Requirement Handover').includes('A worker cites the requirement as'), true)
-  // The next section is named by the skill itself, so the check does not pin a
-  // title another lane may rename: what must not survive the extract is a
-  // heading of the next section number, at any level.
-  checkResult('V3 a section stops before the next section of the same level', () => {
-    const section = bundle.extractSection(skill, '13. Requirement Handover')
-    return !headings(section).some((title) => sectionNumber(title) === 14)
-  }, true)
-  checkResult('V3 the assignment contract stops before definition of success', () => {
-    const section = bundle.extractSection(skill, '8. Assignment and Reporting Contract')
-    return !headings(section).some((title) => sectionNumber(title) === 9)
-  }, true)
-  checkResult('V3 the assignment contract carries its own body', () =>
-    bundle.extractSection(skill, '8. Assignment and Reporting Contract').includes('Each worker must understand the assignment before execution'), true)
-  checkResult('V3 the orchestration section starts where it was asked for', () => {
-    const section = bundle.extractSection(overlay, '12. Swarm Orchestration')
-    return section.startsWith('## 12. Swarm Orchestration') && !section.includes('## 1. Mission and Ownership')
-  }, true)
-  checkResult('V3 the orchestration section keeps its subsections', () =>
-    bundle.extractSection(overlay, '12. Swarm Orchestration').includes('### 12.5 Assignment Brief'), true)
-  checkResult('V3 a section of the same level ends the one before it', () => {
-    const section = bundle.extractSection(skill, '2. Common Engineering Principles')
-    // The shipped skill nests its code-health section one tier deeper
-    // (`### 2.7`), so the section runs to the next heading of its own level,
-    // which is `## 3. Developer Role`, and the deeper section stays inside.
-    return !section.includes('## 3. Developer Role') &&
-      section.includes('### 2.1 Work Within the Assignment') &&
-      section.includes('### 2.7 Code Health and Change Risk Assessment')
-  }, true)
-  checkResult('V3 a subsection of a deeper level stays inside its section', () =>
-    bundle.extractSection(skill, '2. Common Engineering Principles').includes('#### 2.7.1 Keep the Assessments Separate'), true)
+    bundle.extractSection(role, 'Developer').startsWith('# Developer'), true)
+  checkResult('V3 a section carries its body', () =>
+    bundle.extractSection(role, 'Developer').includes('Turn the assigned brief into a coherent'), true)
+  checkResult('V3 a section stops before the next heading of its level', () =>
+    bundle.extractSection(sample, 'One').includes('### Detail') &&
+    !bundle.extractSection(sample, 'One').includes('## 2. Two'), true)
+  checkResult('V3 the role skill is one self-contained section', () =>
+    !bundle.extractSection(overlay, 'Own the outcome').includes('### Make a small') &&
+    bundle.extractSection(overlay, 'Own the outcome').includes('The Coordinator owns the whole task'), true)
   checkResult('V3 a heading that is not there yields null', () =>
-    bundle.extractSection(skill, '99. No Such Section'), null)
-  checkResult('V3 a title is matched without regard to case', () =>
-    bundle.extractSection(skill, '13. requirement handover').startsWith('## 13. Requirement Handover'), true)
-  checkResult('V3 a title is matched with the number prefix stripped', () =>
-    bundle.extractSection(skill, 'Requirement Handover').startsWith('## 13. Requirement Handover'), true)
+    bundle.extractSection(role, 'No Such Section'), null)
+  checkResult('V3 a title ignores case', () =>
+    bundle.extractSection(role, 'developer').startsWith('# Developer'), true)
+  checkResult('V3 a title ignores a numeric heading prefix', () =>
+    bundle.extractSection(sample, 'One').startsWith('## 1. One'), true)
 }
 
 // --- V4: extractUntil takes everything before the heading --------------------
 {
   const overlay = readBundle('prompt-overlay.md')
-  const skill = readBundle('skills/swarm-engineering/swarm-engineering.md')
+  const role = readBundle('skills/roles/tester.md')
 
   checkResult('V4 everything before the heading is kept', () =>
-    bundle.extractUntil(overlay, '12. Swarm Orchestration').includes('## 11. Policy and Tool Boundaries'), true)
+    bundle.extractUntil(overlay, 'Make a small, compatible change').includes('### Investigate only what changes the work'), true)
   checkResult('V4 the heading itself is not included', () =>
-    !bundle.extractUntil(overlay, '12. Swarm Orchestration').includes('## 12. Swarm Orchestration'), true)
+    !bundle.extractUntil(overlay, 'Make a small, compatible change').includes('### Make a small, compatible change'), true)
   checkResult('V4 the text before the first heading is kept', () =>
-    bundle.extractUntil(overlay, '12. Swarm Orchestration').includes('# Global Execution Policy'), true)
+    bundle.extractUntil(role, 'Establish the test target').startsWith('---\nname: swarm-tester'), true)
   checkResult('V4 a heading that is not there yields null', () =>
-    bundle.extractUntil(skill, '99. No Such Section'), null)
+    bundle.extractUntil(role, 'No Such Section'), null)
 }
 
 // The real-runtime arm runs when this machine has an installed host: the

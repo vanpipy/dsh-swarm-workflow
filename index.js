@@ -1,33 +1,17 @@
 /**
  * Host half of the swarm-workflow bundle.
  *
- * It contributes the swarm workflow that the global execution policy defers to
- * the delegation briefing: the session's main agent is the swarm Coordinator
- * and receives the orchestration policy, while a delegated worker receives the
- * policy that governs delegated work. It also registers the
- * `swarm-engineering` skill that carries the role-specific engineering methods,
- * and a `/swarm` command that reports what this session can actually do.
- *
- * The bundle ships three markdown files: `prompt-overlay.md` (the global
- * execution policy), `swarm-prompt.md` (the delegation briefing) and
- * `skills/swarm-engineering/swarm-engineering.md` (the role methods). They are
- * the user's own text; the plugin reads them, composes a view of them for the
- * audience it is assembling a prompt for, and does not change what a passage
- * says: the composition cuts the policy at the section a worker does not need,
- * drops the lines that name a surface this session does not have, and labels
- * the skill's section headings with the document they belong to. The text names
- * the surfaces of the host it ships on, so the shipped files differ from the
- * upstream canonical by design.
- *
- * Two properties make the workflow track the host instead of a snapshot:
- * every file is re-read when it changes on disk, and the host facts are
- * generated from the live tool registry, so a prompt states only the surfaces
- * this session can actually call.
+ * Explicit Swarm presets claim roles for live Agents. The runtime selects a
+ * prompt from that declaration and the Agent lineage, independent of tool
+ * availability. Free sessions keep their own prompts. The plugin also loads
+ * on-demand role skills, contributes host-backed primitives, and delivers
+ * routed craft guidance on the request path.
  */
 import { readFileSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve as resolvePath } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { SWARM_ROLES, claimedAgentRole } from './role-registry.js'
 import { craftMessage, createLedger, parseSections, selectCards } from './craft/inject.mjs'
 
 /**
@@ -136,8 +120,16 @@ const SKILL_SOURCE = 'dsh-swarm-workflow'
  * registers as skills; they are named, not composed.
  */
 const PROMPT_OVERLAY = './prompt-overlay.md'
+const DEFAULT_NOTICE = './craft/craft-notice.md'
 const SWARM_BRIEF = './swarm-prompt.md'
-const SKILL_FILE = './skills/swarm-engineering/swarm-engineering.md'
+const WORKER_HANDOFF = './worker-prompt.md'
+/** Role methods are loaded on demand by the preset that needs them. */
+const ROLE_SKILL_FILES = [
+  './skills/roles/coordinator.md',
+  './skills/roles/developer.md',
+  './skills/roles/tester.md',
+  './skills/roles/reviewer.md',
+]
 /**
  * The craft files that ship with this bundle, relative to this module.
  *
@@ -167,32 +159,6 @@ const CRAFT_FILES = {
  */
 const CRAFT_MAP = './craft/craft-map.json'
 const CRAFT_NOTICE = './craft/craft-notice.md'
-
-/**
- * The heading that ends the worker's share of the global execution policy.
- *
- * Section 12 is the Coordinator's operating manual — how to delegate, how to
- * judge a report — and it stays with the Coordinator.
- *
- * Exported so the test suite derives the worker's share of the policy from
- * the bundle's own definition instead of from a hand-written list of titles.
- */
-export const WORKER_OVERLAY_CUT = '12. Swarm Orchestration'
-
-/**
- * The skill sections a worker gets verbatim.
- *
- * These are the sections a lane cannot infer from its assignment alone: the
- * shared assignment contract and the two rules every lane reports against.
- *
- * Exported so the test suite derives the worker's share of the skill from the
- * bundle's own definition instead of from a hand-written list of titles.
- */
-export const WORKER_SKILL_SECTIONS = [
-  '8. Assignment and Reporting Contract',
-  '12. Requirement Matching',
-  '13. Requirement Handover',
-]
 
 /** A markdown heading, with the level it carries. */
 const HEADING = /^(#{1,6})\s+(.+?)\s*$/
@@ -247,14 +213,10 @@ const REQUIRE_MARKER_LOOSE = /swarm:requires/gi
  * `/swarm` command included.
  */
 const DEFAULT_SKILL_DESCRIPTION =
-  'Engineering execution methods for swarm workers: bounded investigation, Developer implementation, Tester verification, Reviewer code review, role boundaries, handoffs, and evidence-based completion.'
+  'Engineering guidance for a swarm role. Load the role skill named in your instructions.'
 
 /** The prefix readText uses when a bundled file cannot be read. */
 const FILE_ERROR_PREFIX = '> **The swarm bundle file'
-
-/** When the swarm-engineering skill is worth loading. */
-const MAIN_WHEN_TO_USE =
-  'Use before non-trivial engineering work in a swarm: leading and briefing subagents, reviewing their results, or executing a delegated task.'
 
 /** When a craft file without its own `whenToUse` is worth loading. */
 const DEFAULT_WHEN_TO_USE =
@@ -269,9 +231,8 @@ const DEFAULT_WHEN_TO_USE =
  * @returns {string} the fallback skill name.
  */
 function fallbackSkillName(file) {
-  if (file === SKILL_FILE) return 'swarm-engineering'
   const base = file.split('/').pop()?.replace(/\.md$/, '') ?? 'craft'
-  return `swarm-craft-${base}`
+  return ROLE_SKILL_FILES.includes(file) ? `swarm-${base}` : `swarm-craft-${base}`
 }
 
 /**
@@ -535,7 +496,7 @@ function craftPreStepListener(ledger) {
  * @param {string} [fallbackDescription] - the description used when the file has none.
  * @returns {{ name: string, description: string, whenToUse: string | null, content: string }} the parsed skill.
  */
-function parseSkillFile(raw, fallbackName = 'swarm-engineering', fallbackDescription = DEFAULT_SKILL_DESCRIPTION) {
+function parseSkillFile(raw, fallbackName = 'swarm-role', fallbackDescription = DEFAULT_SKILL_DESCRIPTION) {
   const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(raw)
   if (match === null) {
     return { name: fallbackName, description: fallbackDescription, whenToUse: null, content: raw }
@@ -633,121 +594,17 @@ export function extractUntil(markdown, title) {
   return markdown.slice(0, heading.start)
 }
 
-/**
- * The number a section title carries, and the title without it.
- *
- * The shipped files number their sections ("8. ", "12.4 "), and a caller
- * asks for a section by name, so the number is split off here: the number
- * says where the section sits, the title says what it is.
- * @param {string} title - the section title.
- * @returns {{ number: string, title: string } | null} the split, or null when the title carries no number.
- */
-function splitSectionNumber(title) {
-  const match = /^(\d+(?:\.\d+)*)(?:[A-Za-z]?\.?)\s+(.*)$/u.exec(title)
-  if (match === null) return null
-  return { number: match[1], title: match[2] }
-}
-
-/**
- * The label a skill section's heading carries in a worker's prompt.
- *
- * The policy and the skill number their sections independently, so one number
- * names two different sections in a worker's prompt: the policy's section 8
- * is Verification and Review Discipline, the skill's section 8 is the
- * Assignment and Reporting Contract. A heading that names the document it
- * belongs to removes the ambiguity without touching what the section says.
- */
-const SKILL_SECTION_LABEL = 'Skill §'
-
-/**
- * Label one skill section's heading with the document the section belongs to.
- *
- * Only the label is added; the heading's own text is the user's, and the
- * section body is untouched.
- * @param {string} section - the section, verbatim.
- * @returns {string} the section with its heading labelled.
- */
-export function labelSkillSection(section) {
-  if (typeof section !== 'string') return ''
-  const lines = section.split('\n')
-  const at = lines.findIndex((line) => HEADING.test(line))
-  if (at === -1) return section
-  lines[at] = lines[at].replace(HEADING, (match, hashes, title) => {
-    const labelled = title.replace(/^(\d+(?:\.\d+)*)/u, `${SKILL_SECTION_LABEL}$1`)
-    // The match holds the space between the hashes and the title, so the
-    // replacement has to put it back: "## 8. ..." becomes "## Skill §8. ...".
-    return `${hashes} ${labelled}`
-  })
-  return lines.join('\n')
-}
-
-/**
- * The note that tells a worker which document each section number belongs to.
- *
- * The note names the skill's own sections, names the policy section that
- * shares a number with one of them, and says where the policy stops, so a
- * worker that cites "section 8" can say which document it meant.
- * @param {string | null} policy - the policy text the worker gets.
- * @returns {string} the note.
- */
-function skillNumberingNote(policy) {
-  const skillSections = WORKER_SKILL_SECTIONS.map((title) => {
-    const split = splitSectionNumber(title)
-    return split === null ? title : `skill §${split.number} (${split.title})`
-  })
-  const skillNumbers = new Set(
-    WORKER_SKILL_SECTIONS
-      .map((title) => splitSectionNumber(title))
-      .filter((split) => split !== null)
-      .map((split) => split.number),
-  )
-  const shared = findHeadings(policy ?? '')
-    .filter((heading) => heading.level === 2)
-    .map((heading) => splitSectionNumber(heading.title))
-    .filter((split) => split !== null && skillNumbers.has(split.number))
-    .map((split) => `its section ${split.number} is ${split.title}`)
-  const cut = splitSectionNumber(WORKER_OVERLAY_CUT)
-  const sharedClause = shared.length > 0 ? `${shared.join('; ')}; ` : ''
-  const policySentence =
-    policy === null || policy.trim() === ''
-      ? 'This prompt carries no global execution policy, so the skill numbers below are the only section numbers in it.'
-      : `The global execution policy above is numbered on its own - ${sharedClause}it stops before section ${cut?.number ?? '12'} (${cut?.title ?? 'Swarm Orchestration'}), the Coordinator's manual, which stays with the Coordinator.`
-  const sentences = [
-    `> The sections below are the swarm-engineering skill's own sections, so their headings carry the skill's number: ${skillSections.join(', ')}.`,
-    policySentence,
-  ]
-  return sentences.join(' ')
-}
-
-/**
- * The name a bundled file is called in a notice.
- * @param {string} path - the path of the bundled file.
- * @returns {string} the file name.
- */
+/** The path of a bundled file, as it appears in a prompt pointer. */
 function bundleName(path) {
   return path.replace(/^\.\//, '')
 }
 
-/**
- * The absolute path of a file that ships with this bundle.
- *
- * A lane has to be able to open a craft file, so the path is resolved where the
- * module actually lives rather than where the pointer is read from.
- * @param {string} relativePath - the path of the bundled file, relative to this module.
- * @returns {string} the absolute path.
- */
+/** Resolve a bundled file relative to this module. */
 function bundlePath(relativePath) {
   return fileURLToPath(new URL(relativePath, import.meta.url))
 }
 
-/**
- * The text that points at a craft file.
- *
- * When a craft file is missing, the pointer says so instead of naming a path
- * that opens nothing.
- * @param {string} relativePath - the path of the bundled file, relative to this module.
- * @returns {string} the absolute path, or the notice that stands in for it.
- */
+/** Point at a bundled craft file, or name it as missing. */
 function bundlePointer(relativePath) {
   try {
     statSync(new URL(relativePath, import.meta.url))
@@ -755,25 +612,6 @@ function bundlePointer(relativePath) {
     return `**the file \`${bundleName(relativePath)}\` is missing from this bundle**`
   }
   return bundlePath(relativePath)
-}
-
-/**
- * The notice that stands in for a section the shipped file no longer carries.
- *
- * A section that quietly disappears reads as "there is nothing to read here",
- * so a gap in the bundle is named instead: the file that was searched and the
- * section that was asked for.
- * @param {string} file - the file that was searched.
- * @param {string} title - the section that was requested.
- * @returns {string} the notice.
- */
-function missingSectionNotice(file, title) {
-  // The skill is read through the skill loader; any other bundled file is read
-  // where it ships, so the notice points at the right place.
-  const where = file === bundleName(SKILL_FILE)
-    ? 'Load the skill and read it there.'
-    : 'Read the file that ships with this bundle and check its section list.'
-  return `> **The bundled \`${file}\` no longer contains the section "${title}". ${where}**`
 }
 
 /**
@@ -797,30 +635,15 @@ export function composeCoordinatorPrompt(input) {
 /**
  * The worker prompt.
  *
- * A worker gets the part of the global execution policy that binds delegated
- * work, and the skill sections a lane cannot infer from its assignment. The
- * Coordinator's operating manual and the delegation briefing stay with the
- * Coordinator.
- * @param {{ overlay: string, skill: string, notice?: string, names?: string[], options?: object }} input - the bundle texts and the rendering options.
+ * A worker gets the shared execution policy and its own handoff contract.
+ * It never receives the Coordinator manual or delegation briefing.
+ * @param {{ overlay: string, handoff: string, notice?: string, names?: string[], options?: object }} input - the bundle texts and the rendering options.
  * @returns {string} the worker prompt.
  */
 export function composeWorkerPrompt(input) {
-  const overlay = input?.overlay ?? ''
-  const skill = parseSkillFile(input?.skill ?? '').content
-  const policy = extractUntil(overlay, WORKER_OVERLAY_CUT)
-  const sections = WORKER_SKILL_SECTIONS.map((title) => {
-    const section = extractSection(skill, title)
-    // The skill numbers its sections on its own, so a worker's prompt would
-    // otherwise carry two sections called 8. The heading says which document
-    // the section belongs to, and the note below says it in words.
-    return section === null
-      ? missingSectionNotice(bundleName(SKILL_FILE), title)
-      : labelSkillSection(section)
-  })
   const parts = [
-    policy ?? missingSectionNotice(bundleName(PROMPT_OVERLAY), WORKER_OVERLAY_CUT),
-    skillNumberingNote(policy),
-    ...sections,
+    input?.overlay ?? '',
+    input?.handoff ?? '',
     input?.notice ?? '',
   ].filter((part) => part.length > 0)
   return renderPrompt(parts.join('\n\n'), input?.names, input?.options ?? {})
@@ -840,69 +663,16 @@ function resolveAgent(context) {
 }
 
 /**
- * The root of the tree an agent belongs to, when the host can name it.
- *
- * A host with the subagents service resolves the live tree root: a delegated
- * worker then names the Coordinator, and an ordinary session names itself. A
- * host that has no subagents service answers from the agent registry instead,
- * where the live agents that are not delegated children are the roots.
- *
- * An agent the host cannot place has no root here, and it is not the
- * Coordinator.
- * @param {object} ctx - the plugin context.
- * @param {object} agent - the agent whose root is looked for.
- * @returns {object | undefined} the root, when the host names one.
+ * Select the prompt for an Agent explicitly declared into a Swarm preset.
+ * A delegated child reusing the Coordinator composition is always a worker.
+ * @param {object | undefined} agent - the Agent being rendered.
+ * @returns {'coordinator' | 'developer' | 'tester' | 'reviewer' | 'worker' | undefined} its prompt role.
  */
-function treeRootOf(ctx, agent) {
-  const subagents = optionalService(ctx, 'subagents')
-  if (subagents !== undefined && typeof subagents.rootOf === 'function') {
-    try {
-      const root = subagents.rootOf(agent)
-      if (root !== undefined && root !== null) return root
-    } catch {
-      // The host cannot place this agent; the registry answers below.
-    }
-  }
-  // A host without the subagents service still keeps the runtime roots in its
-  // agent registry.
-  if (typeof ctx.agents.roots === 'function') {
-    try {
-      const roots = ctx.agents.roots()
-      if (Array.isArray(roots)) return roots.find((root) => root?.id === agent?.id)
-    } catch {
-      // The registry cannot place this agent either.
-    }
-  }
-  let agents = []
-  try {
-    agents = ctx.agents.list()
-  } catch {
-    return undefined
-  }
-  const live = agents.find((candidate) => candidate?.id === agent?.id)
-  if (live === undefined) return undefined
-  // A delegated child is owned by its parent, so it is not a root.
-  if (live.session?.header?.origin === 'subagent') return undefined
-  return live
-}
-
-/**
- * Whether an assembly belongs to the session's main agent, the swarm Coordinator.
- *
- * Top-level agents are the runtime roots; a delegated subagent is owned by its
- * parent and therefore not a root.
- * @param {object} ctx - the plugin context.
- * @param {object} context - the prompt assembly context.
- * @returns {boolean} true for the Coordinator prompt.
- */
-function isCoordinator(ctx, context) {
-  const agent = resolveAgent(context)
-  // An assembly that names no agent is the session's own prompt, and the
-  // session's own agent is the Coordinator. A delegated worker always resolves
-  // to an agent that is not a root, so it never takes this branch.
-  if (agent === undefined) return true
-  const root = treeRootOf(ctx, agent)
-  return root !== undefined && root.id === agent.id
+export function promptRoleForAgent(agent) {
+  const declared = claimedAgentRole(agent)
+  if (!SWARM_ROLES.includes(declared)) return undefined
+  if (declared === 'coordinator' && agent?.session?.header?.origin === 'subagent') return 'worker'
+  return declared
 }
 
 /**
@@ -1359,6 +1129,53 @@ function textBlock(text) {
 function callingAgent(exec) {
   const agent = exec?.agent
   return typeof agent?.id === 'string' ? agent : undefined
+}
+
+/** Include the Teams switch only in the exact live root's tool view. */
+function includeTeamsSwitch(ctx) {
+  const { tools, agentTeams, subagents } = ctx
+  if (typeof tools.include !== 'function' || typeof agentTeams.setEnabled !== 'function'
+    || typeof agentTeams.isEnabled !== 'function' || typeof subagents.rootOf !== 'function') return undefined
+
+  const isLiveRoot = (agent) => {
+    if (typeof agent?.id !== 'string') return false
+    try {
+      return subagents.rootOf(agent) === agent
+    } catch {
+      return false
+    }
+  }
+  const tool = {
+    name: 'enable_agent_teams',
+    host: 'independent',
+    description: 'Enable Agent Teams for this root session only. Call this when multiple agents need a shared board to claim, order, or hand off tasks and Teams is not on. Ordinary delegation does not need it. Wait for success and use the board on the next model step.',
+    parameters: { type: 'object', properties: {}, additionalProperties: false },
+    output: { schema: { type: 'string' }, render: (_args, value) => [textBlock(value)] },
+    async execute(_args, exec) {
+      const agent = callingAgent(exec)
+      if (!isLiveRoot(agent)) throw new Error('Only the live root Agent can enable its own Teams session.')
+      try {
+        // Do not skip an already-enabled selection: the host can retry its flush without a duplicate event.
+        await agentTeams.setEnabled(agent, true, exec.signal)
+      } catch (error) {
+        if (exec.signal?.aborted || !isLiveRoot(agent) || !agentTeams.isEnabled(agent)) throw error
+        throw new Error('Agent Teams is enabled in this session, but persistence was not confirmed. Retry this tool to save the selection.', { cause: error })
+      }
+      if (!agentTeams.isEnabled(agent)) throw new Error('Agent Teams is not enabled now. Check the session setting before using the board.')
+      return 'Agent Teams is enabled for this session tree. Use the shared task board on the next model step.'
+    },
+  }
+  // A root-level registration would be inherited by descendants. Resolve the
+  // included definition from the viewing Agent instead, including after reload.
+  try {
+    return tools.include({
+      get: (name, scope) => name === tool.name && isLiveRoot(scope) ? tool : undefined,
+      getAll: (scope) => isLiveRoot(scope) ? [tool] : [],
+    })
+  } catch (error) {
+    reportRefusedRegistration(tool.name, error)
+    return undefined
+  }
 }
 
 /**
@@ -1903,7 +1720,7 @@ export function buildSwarmToolDefinitions(ctx) {
     {
       name: 'swarm_graph',
       description:
-        "Answer a question about the task graph this session's own work already describes: the requirement blocks, the board tasks, the lane reports and the decisions. The graph is derived on every call from the artefacts under .swarm/ and from the live board, so it stores nothing of its own and never goes stale. The five questions: coverage (which requirement ids no task covers, with the ids themselves), conflicts (which tasks' write scopes intersect, and which files two different lanes both claim), critical_path (the longest dependency chain and the weight behind its gate), frontier (which tasks are ready now, and which requirements have no task at all), expansion (which discoveries a lane reported and no task was ever made for). Read-only: it never writes to the board and never creates a task. A lane may read it to see what its own work covers and what waits for it; the decisions the graph feeds — the promotion of a discovery, the plan of the work — belong to the Coordinator. The board is optional: on a host without the agent teams service the tool still answers from the workspace's own artefacts and says that the board is missing. The corpus is the workspace's own .swarm/, so a checkout that does not carry it (a fresh clone, a worktree) has no graph to read.",
+        "Answer a question about the task graph this session's own work already describes: the requirement blocks, the board tasks, the lane reports and the decisions. The graph is derived on every call from the artefacts under .agents/ and from the live board, so it stores nothing of its own and never goes stale. The five questions: coverage (which requirement ids no task covers, with the ids themselves), conflicts (which tasks' write scopes intersect, and which files two different lanes both claim), critical_path (the longest dependency chain and the weight behind its gate), frontier (which tasks are ready now, and which requirements have no task at all), expansion (which discoveries a lane reported and no task was ever made for). Read-only: it never writes to the board and never creates a task. A lane may read it to see what its own work covers and what waits for it; the decisions the graph feeds — the promotion of a discovery, the plan of the work — belong to the Coordinator. The board is optional: on a host without the agent teams service the tool still answers from the workspace's own artefacts and says that the board is missing. The corpus is the workspace's own .agents/, so a checkout that does not carry it (a fresh clone, a worktree) has no graph to read.",
       parameters: {
         type: 'object',
         properties: {
@@ -1914,7 +1731,7 @@ export function buildSwarmToolDefinitions(ctx) {
           },
           root: {
             type: 'string',
-            description: 'The workspace root that holds .swarm/. Optional: without it the tool walks up from the current directory and reports every directory it tried.',
+            description: 'The workspace root that holds .agents/. Optional: without it the tool walks up from the current directory and reports every directory it tried.',
           },
         },
         required: ['op'],
@@ -2035,7 +1852,7 @@ export function buildSwarmToolDefinitions(ctx) {
           upsertCheck({
             check: 'workspace artefacts present',
             ok: false,
-            detail: `no .swarm/ artefacts under ${resolved.root ?? 'the workspace root'}`,
+            detail: `no .agents/ artefacts under ${resolved.root ?? 'the workspace root'}`,
           })
         }
         if (board === null) {
@@ -2353,10 +2170,10 @@ export function buildSwarmToolDefinitions(ctx) {
         'op=scan proposes the requirement sets and the reviewer reports that have no queue item yet, and writes nothing. ' +
         'op=list returns every item with the count per state. ' +
         'op=show returns one item with its claims and its findings. ' +
-        'op=record writes the claims, the findings and the new state into that one item file under .swarm/reviews/. ' +
+        'op=record writes the claims, the findings and the new state into that one item file under .agents/reviews/. ' +
         'A recording carries the repository facts of the work: the directory, the branch and the branch it is based on. ' +
         'The caller may name them; the ones it leaves out are read from the repository. ' +
-        'The tool takes an optional root; without one it walks up from the session working directory to the workspace that holds .swarm/.',
+        'The tool takes an optional root; without one it walks up from the session working directory to the workspace that holds .agents/.',
       parameters: {
         type: 'object',
         properties: {
@@ -2367,11 +2184,11 @@ export function buildSwarmToolDefinitions(ctx) {
           },
           root: {
             type: 'string',
-            description: 'The workspace root to read, as an absolute path. Without it the tool walks up from the session working directory to the first directory that holds .swarm/.',
+            description: 'The workspace root to read, as an absolute path. Without it the tool walks up from the session working directory to the first directory that holds .agents/.',
           },
           id: {
             type: 'string',
-            description: 'The id of the item, which is the base name of its file under .swarm/reviews/. op=show and op=record need it.',
+            description: 'The id of the item, which is the base name of its file under .agents/reviews/. op=show and op=record need it.',
           },
           state: {
             type: 'string',
@@ -2752,14 +2569,14 @@ export function apply(ctx) {
   /**
    * Register the skills, and re-register them when their files changed on disk.
    *
-   * The bundle ships the swarm-engineering skill and the craft guidance, and
-   * the craft files are registered the same way the skill is: the catalog is
+   * The bundle ships four role skills and the craft guidance. They are
+   * registered the same way: the catalog is
    * what an agent reads before it decides to load one, and a lane that can
    * load the developer's craft does not need a path in its brief.
    * @returns {void}
    */
   const syncSkills = () => {
-    const files = [SKILL_FILE, ...Object.values(CRAFT_FILES)]
+    const files = [...ROLE_SKILL_FILES, ...Object.values(CRAFT_FILES)]
     // Every file is read before the stamp is built: the stamp comes from the
     // file cache, so a file that was not read yet would stamp as "missing" and
     // the next pass would read as a change that never happened.
@@ -2789,9 +2606,7 @@ export function apply(ctx) {
         description: HOST_LINE + parsed.description,
         content: parsed.content,
         source: SKILL_SOURCE,
-        whenToUse: file === SKILL_FILE
-          ? MAIN_WHEN_TO_USE
-          : parsed.whenToUse ?? DEFAULT_WHEN_TO_USE,
+        whenToUse: parsed.whenToUse ?? DEFAULT_WHEN_TO_USE,
       })
     }
   }
@@ -2841,6 +2656,8 @@ export function apply(ctx) {
       }
     })
   }
+
+  registerWhenAvailable(ctx, ['tools', 'agentTeams', 'subagents'], 'enable_agent_teams', includeTeamsSwitch)
 
   // The compiler-backed language server, registered on the host's seam.
   //
@@ -2911,7 +2728,10 @@ export function apply(ctx) {
       if (commandRefused) registerCommand(commandContext)
       const names = probeToolNames(ctx, context)
       const options = { command: commandRegistered }
-      if (isCoordinator(ctx, context)) {
+      const agent = resolveAgent(context)
+      const role = promptRoleForAgent(agent)
+      if (role === undefined) return ''
+      if (role === 'coordinator') {
         return composeCoordinatorPrompt({
           overlay: readText(PROMPT_OVERLAY),
           brief: readText(SWARM_BRIEF),
@@ -2922,8 +2742,8 @@ export function apply(ctx) {
       }
       return composeWorkerPrompt({
         overlay: readText(PROMPT_OVERLAY),
-        skill: readText(SKILL_FILE),
-        notice: readText(CRAFT_NOTICE),
+        handoff: readText(WORKER_HANDOFF),
+        notice: readText(DEFAULT_NOTICE),
         names,
         options,
       })
@@ -2955,7 +2775,7 @@ export function apply(ctx) {
           const block = capabilityBlock(names, { command: true })
           return {
             kind: 'success',
-            text: `${block}\n\nThe Coordinator drives the swarm: open a session goal, give every parallel lane its own files, and delegate with the surfaces listed above. The \`swarm-engineering\` skill carries the role methods — Developer, Tester, Reviewer, and the capability block above carries this host's facts. Every brief names the craft guidance for its lane; the craft files that ship with this bundle are ${Object.values(CRAFT_FILES).map((file) => bundlePointer(file)).join(', ')}.`,
+            text: `${block}\n\nThe Coordinator owns the task and delegates bounded work to a Developer, Tester, or Reviewer. Each role loads its own skill: ${ROLE_SKILL_FILES.map((file) => bundlePointer(file)).join(', ')}. Language and craft guidance is loaded only when relevant: ${Object.values(CRAFT_FILES).map((file) => bundlePointer(file)).join(', ')}.`,
           }
         },
       })

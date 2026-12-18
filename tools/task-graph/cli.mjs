@@ -133,7 +133,7 @@ export function main(argv = [], { root: rootOverride = undefined } = {}) {
 
   const resolved = resolveRoot(rootOverride ?? flags.root);
   if (!resolved.root) {
-    console.error(`no workspace with a .swarm/ directory (tried: ${resolved.tried.join(', ')})`);
+    console.error(`no workspace with a .agents/ directory (tried: ${resolved.tried.join(', ')})`);
     return 1;
   }
 

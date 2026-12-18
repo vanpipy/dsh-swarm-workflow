@@ -31,7 +31,7 @@
 // which is the host's own result flattening
 // (dsh-client-ui-tool/lib/client.js:193-199).
 //
-// The review queue IS read live: the page lists `.swarm/reviews` and reads
+// The review queue IS read live: the page lists `.agents/reviews` and reads
 // every item file over the Remote face, so it cannot drift from the files the
 // review tool writes. A plugin client half that cannot reach the Remote face
 // falls back to the queue the tool last returned, and says that what it
@@ -57,7 +57,7 @@ window.__ModuleLoader__.load({
     // dsh-cordis-client-runner/src/client/slot-catalog.ts, `sidebar.panellist`).
     const REVIEW_PANEL_ID = 'swarm-review';
     // The queue is a directory of JSON files in the workspace, one per item.
-    const REVIEW_DIR = '.swarm/reviews';
+    const REVIEW_DIR = '.agents/reviews';
     // The segments the switcher filters by. `stale` is a state of an item but
     // not a segment: such an item shows under `All` only.
     const REVIEW_SEGMENTS = [

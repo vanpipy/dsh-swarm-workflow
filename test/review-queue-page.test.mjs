@@ -518,7 +518,7 @@ function reviewFile(id, state, updatedAt) {
     schema: 'swarm.review/1',
     id,
     title: id + ' title',
-    subject: { kind: 'requirement-set', path: '.swarm/requirements/' + id + '.md', repo: 'D:/project/swarm-lab' },
+    subject: { kind: 'requirement-set', path: '.agents/requirements/' + id + '.md', repo: 'D:/project/swarm-lab' },
     state,
     claims: [
       { id: 'AC-1', verdict: 'met', evidence: 'src/core.py:12' },
@@ -538,7 +538,7 @@ function reviewFileWithFacts(id, state, updatedAt) {
     title: id + ' title',
     subject: {
       kind: 'requirement-set',
-      path: '.swarm/requirements/' + id + '.md',
+      path: '.agents/requirements/' + id + '.md',
       repo: 'D:/project/swarm-lab',
       branch: 'feature/x',
       upstream: 'main',
@@ -561,7 +561,7 @@ function bareReviewFile(id, state, updatedAt) {
     schema: 'swarm.review/1',
     id,
     title: id + ' title',
-    subject: { kind: 'requirement-set', path: '.swarm/requirements/' + id + '.md' },
+    subject: { kind: 'requirement-set', path: '.agents/requirements/' + id + '.md' },
     state,
     claims: [{ id: 'AC-1', verdict: 'met', evidence: 'src/core.py:12' }],
     findings: [],
@@ -579,7 +579,7 @@ function closedReviewFile(id, state, updatedAt) {
     schema: 'swarm.review/1',
     id,
     title: id + ' title',
-    subject: { kind: 'requirement-set', path: '.swarm/requirements/' + id + '.md', repo: 'D:/project/swarm-lab' },
+    subject: { kind: 'requirement-set', path: '.agents/requirements/' + id + '.md', repo: 'D:/project/swarm-lab' },
     state,
     claims: [
       { id: 'AC-1', verdict: 'met', evidence: 'src/core.py:12' },
@@ -1217,7 +1217,7 @@ await checkAsync('the list column carries the header of the reference list', asy
   assert(refresh, 'the header of the list column carries no refresh button');
   assert(refresh.props['aria-label'] === 'Read the queue again',
     'the refresh button is labelled ' + JSON.stringify(refresh.props['aria-label']));
-  assert(String(refresh.props.title || '').indexOf('.swarm/reviews') >= 0,
+  assert(String(refresh.props.title || '').indexOf('.agents/reviews') >= 0,
     'the refresh button does not say what it reads: ' + JSON.stringify(refresh.props.title));
   const refreshStyle = styleOf(refresh, 'the refresh button');
   assert(refreshStyle.width === '28px',
