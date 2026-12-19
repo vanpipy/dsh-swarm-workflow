@@ -134,25 +134,26 @@ async function scenarios(makeHost, label) {
     ctx.provide('commands', { register: () => () => {} })
     ctx.plugin({ inject: bundle.inject, apply: bundle.apply })
     await tick()
-    check(prefix('A services-before-apply registers all five primitives'), registered.slice().sort(), ['swarm_child', 'swarm_graph', 'swarm_review', 'swarm_task', 'swarm_worktree'])
+    check(prefix('A services-before-apply registers all six primitives'), registered.slice().sort(), ['swarm_child', 'swarm_graph', 'swarm_review', 'swarm_skills', 'swarm_task', 'swarm_worktree'])
   }
 
   // --- B: the services appear AFTER the plugin was applied -------------------
   // The graph waits for the tool registry alone — it derives itself from the
-  // workspace's artefacts and reads the board only as a bonus — so it is
-  // registered as soon as the registry is there, while the other three wait
-  // for their own service.
+  // workspace's artefacts and reads the board only as a bonus — and so do the
+  // review queue and the skill catalog, which read the workspace's own files.
+  // They are registered as soon as the registry is there, while the other
+  // three wait for their own service.
   {
     const registered = []
     const ctx = makeHost(registered)
     ctx.plugin({ inject: bundle.inject, apply: bundle.apply })
     await tick()
-    check(prefix('B only the graph and the review queue register before the other services arrive'), registered.slice(), ['swarm_graph', 'swarm_review'])
+    check(prefix('B only the graph, the review queue and the skill catalog register before the other services arrive'), registered.slice(), ['swarm_graph', 'swarm_review', 'swarm_skills'])
     ctx.provide('agentTeams', teams)
     ctx.provide('worktrees', worktrees)
     ctx.provide('subagents', subagents)
     await tick()
-    check(prefix('B the late services register their primitives'), registered.slice().sort(), ['swarm_child', 'swarm_graph', 'swarm_review', 'swarm_task', 'swarm_worktree'])
+    check(prefix('B the late services register their primitives'), registered.slice().sort(), ['swarm_child', 'swarm_graph', 'swarm_review', 'swarm_skills', 'swarm_task', 'swarm_worktree'])
   }
 
   // --- C: one late service registers exactly the board primitives -------------
@@ -163,12 +164,13 @@ async function scenarios(makeHost, label) {
     await tick()
     ctx.provide('agentTeams', teams)
     await tick()
-    check(prefix('C a late agentTeams registers the board primitives'), registered.slice(), ['swarm_graph', 'swarm_review', 'swarm_task'])
+    check(prefix('C a late agentTeams registers the board primitives'), registered.slice(), ['swarm_graph', 'swarm_review', 'swarm_skills', 'swarm_task'])
   }
 
   // --- D: a host that never provides a service registers none ----------------
-  // Except the graph: it needs the registry and the workspace, and it says so
-  // in its answer when the board is not there.
+  // Except the graph, the review queue and the skill catalog: they need the
+  // registry and the workspace, and they say so in their answers when the
+  // board is not there.
   {
     const registered = []
     const ctx = makeHost(registered)
@@ -176,7 +178,7 @@ async function scenarios(makeHost, label) {
     await tick()
     ctx.provide('commands', { register: () => () => {} })
     await tick()
-    check(prefix('D no service leaves the graph and the review queue as the only primitives'), registered.slice(), ['swarm_graph', 'swarm_review'])
+    check(prefix('D no service leaves the graph, the review queue and the skill catalog as the only primitives'), registered.slice(), ['swarm_graph', 'swarm_review', 'swarm_skills'])
   }
 
   // --- G: the tool registry arrives after the plugin was applied ---------------
@@ -194,7 +196,7 @@ async function scenarios(makeHost, label) {
     check(prefix('G nothing is registered before the tool registry arrives'), registered.slice(), [])
     ctx.provide('tools', hostServices(registered).tools)
     await tick()
-    check(prefix('G a late tool registry still registers every primitive'), registered.slice().sort(), ['swarm_child', 'swarm_graph', 'swarm_review', 'swarm_task', 'swarm_worktree'])
+    check(prefix('G a late tool registry still registers every primitive'), registered.slice().sort(), ['swarm_child', 'swarm_graph', 'swarm_review', 'swarm_skills', 'swarm_task', 'swarm_worktree'])
   }
 
   // --- H: the tool registry is provided by a sibling that is still booting ----
@@ -216,7 +218,7 @@ async function scenarios(makeHost, label) {
     check(prefix('H a booting tool registry registers no primitive'), registered.slice(), [])
     ctx.provide('lateToolRegistry', {})
     await tick()
-    check(prefix('H the primitives register once the registry is really there'), registered.slice().sort(), ['swarm_child', 'swarm_graph', 'swarm_review', 'swarm_task', 'swarm_worktree'])
+    check(prefix('H the primitives register once the registry is really there'), registered.slice().sort(), ['swarm_child', 'swarm_graph', 'swarm_review', 'swarm_skills', 'swarm_task', 'swarm_worktree'])
   }
 
   // --- I: every service but the registry means no primitive ------------------
@@ -267,7 +269,7 @@ async function scenarios(makeHost, label) {
     }
     check(prefix('J the refusing registry was asked for the refused tool'), refused.slice(), ['swarm_task'])
     check(prefix('J the refused tool is not registered'), registered.includes('swarm_task'), false)
-    check(prefix('J the other primitives still register'), registered.slice().sort(), ['swarm_child', 'swarm_graph', 'swarm_review', 'swarm_worktree'])
+    check(prefix('J the other primitives still register'), registered.slice().sort(), ['swarm_child', 'swarm_graph', 'swarm_review', 'swarm_skills', 'swarm_worktree'])
     check(prefix('J the refusal is reported'), warnings.some((line) => line.includes('swarm_task') && line.includes('refused')), true)
   }
 
@@ -600,7 +602,9 @@ async function scenarios(makeHost, label) {
   checkResult('V4 the heading itself is not included', () =>
     !bundle.extractUntil(overlay, 'Make a small, compatible change').includes('### Make a small, compatible change'), true)
   checkResult('V4 the text before the first heading is kept', () =>
-    bundle.extractUntil(role, 'Establish the test target').startsWith('---\nname: swarm-tester'), true)
+    // The checkout may carry CRLF (git autocrlf); the check reads the same
+    // text either way, so the line endings are normalised before comparing.
+    bundle.extractUntil(role, 'Establish the test target').replace(/\r\n/g, '\n').startsWith('---\nname: swarm-tester'), true)
   checkResult('V4 a heading that is not there yields null', () =>
     bundle.extractUntil(role, 'No Such Section'), null)
 }

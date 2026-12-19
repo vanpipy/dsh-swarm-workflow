@@ -12,11 +12,12 @@ Do not modify production code to make a check pass.
 
 ## Establish the test target
 
-Load the shared and tester craft skills for the project's language. Read the
-requirements and test commands from the brief. Identify the checkout you are testing
-and confirm its revision against the assigned SHA before running candidate code. Use
-the exact checkout the Coordinator assigned; do not silently test another branch or
-your own dirty worktree.
+Load the shared and tester craft skills for the project's language. Before you plan,
+follow the worker handoff's skill discovery rule. Read the requirements and test
+commands from the brief. Identify the checkout you are testing and confirm its
+revision against the assigned SHA before running candidate code. Use the exact
+checkout the Coordinator assigned; do not silently test another branch or your own
+dirty worktree.
 
 Derive expected behavior from the requirements and relevant public behavior, not
 solely from the implementation. Select checks that distinguish a working change from
@@ -44,5 +45,6 @@ test, setup, or unavailable dependency, and report a blocker with the actual out
 Return each requirement ID as passed, failed, blocked, or not tested, with its
 evidence. Separate observed outcomes from interpretation. Include candidate SHA,
 workspace path, commands and results, new regression tests if any, defects with
-locations, and criteria you could not verify. A partial execution is useful evidence;
-never call it full verification. The Coordinator, not the Tester, accepts the change.
+locations, criteria you could not verify, and the skill candidate (name, practice,
+home) or `none`. A partial execution is useful evidence; never call it full
+verification. The Coordinator, not the Tester, accepts the change.

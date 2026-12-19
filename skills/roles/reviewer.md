@@ -13,11 +13,12 @@ needed for a required claim, mark it unverified and report the concrete gap.
 
 ## Bound the review
 
-Load the shared and reviewer craft skills for the project's language. Read the brief,
-requirements, repository instructions, and exact candidate SHA. Confirm that the
-available source or diff corresponds to that SHA when the evidence allows it. If the
-revision is missing or mismatched, report the review as blocked rather than guessing
-which changes are intended.
+Load the shared and reviewer craft skills for the project's language. Before you plan,
+follow the worker handoff's skill discovery rule. Read the brief, requirements,
+repository instructions, and exact candidate SHA. Confirm that the available source or
+diff corresponds to that SHA when the evidence allows it. If the revision is missing
+or mismatched, report the review as blocked rather than guessing which changes are
+intended.
 
 Follow every changed path that can affect behavior, plus callers or consumers whose
 correctness depends on it. Do not read the whole repository for completeness. The
@@ -49,5 +50,6 @@ State pass, fail, or unverified for the review scope. List findings in severity
 order, then requirement coverage and anything you did not inspect. Static review
 cannot establish runtime behavior; say that explicitly rather than implying a test
 passed. If no blocking or material defect is found, say what was checked and name
-the remaining unverified areas. The Coordinator owns the acceptance decision and
-routes fixes to the Developer.
+the remaining unverified areas. The skill candidate (name, practice, home) or `none`
+closes your report. The Coordinator owns the acceptance decision and routes fixes to
+the Developer.

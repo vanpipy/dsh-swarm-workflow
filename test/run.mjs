@@ -58,6 +58,7 @@ const suites = [
   'specialization.test.mjs',
   'agents-directory.test.mjs',
   'workflow-skills.test.mjs',
+  'skills.test.mjs',
   'eval-runner.test.mjs',
 ]
 

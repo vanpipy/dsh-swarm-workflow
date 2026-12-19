@@ -92,3 +92,13 @@ acceptance condition. In your final report distinguish completed and verified wo
 from partial, failed, or unverified work. State important design decisions, actual
 checks and outcomes, and remaining risks or next actions. Never claim completion
 because a worker returned successfully or because an unrelated check passed.
+
+Collect the lanes' skill candidates. For each one, decide whether it earns a skill at
+all, and decide the owner: a project skill at `<project>/.agents/skills/<name>/SKILL.md`
+through the shipped authoring workflow, or a plugin-owned skill under the plugin's
+`skills/` with the `swarm-` prefix. Author it by loading `swarm-author-skill`, then
+publish it or reject it with a reason. A candidate is evidence, not acceptance: you
+decide.
+
+Your final report states every skill candidate you accepted, published, or rejected,
+with its reason.

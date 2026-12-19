@@ -5,6 +5,15 @@ role instructions with the skill tool before starting. Load relevant craft skill
 from the available-skills catalog when the task matches them; do not try to read a
 skill by a guessed path. The role skill and your task brief govern what you may do.
 
+## Find the skills that apply
+
+Before you plan, list the skills that apply: call `swarm_skills` with `op=list`, or read
+the available-skills catalog. Load one with the `skill` tool by its exact name; never
+guess a path. The plugin ships four workflow skills: `swarm-author-skill` (author or
+revise a skill), `swarm-correct` (turn a repeated mistake into a check),
+`swarm-create-verification-skill` (build a project verification skill), and `swarm-eval`
+(evaluate agent guidance with recorded traces).
+
 ## Read the brief before acting
 
 Identify the objective, exact workspace, candidate revision if any, requirement IDs,
@@ -58,6 +67,8 @@ End with a concise report that contains:
 4. Checks actually run, with outcome; checks not run and why.
 5. Findings or blocking issues, remaining limitations, and the next action the
    Coordinator needs to take.
+6. The skill candidate: its name, the practice it would carry, and where it would
+   live — or the literal `none`.
 
 Your final message is the handoff. A conclusion with explicit gaps is valid; an open
 question without a reported blocker is not complete. Never turn a partial result into

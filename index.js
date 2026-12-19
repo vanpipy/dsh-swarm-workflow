@@ -33,14 +33,16 @@ import { craftMessage, createLedger, parseSections, selectCards } from './craft/
  * tool registry is waited for in the same way, and for the same reason: it is
  * read strictly, so a host that is still booting reads it as absent.
  *
- * Five tools are built here, and they are not the same kind of thing: three of
+ * Seven tools are built here, and they are not the same kind of thing: three of
  * them are thin pass-throughs to a host service (swarm_worktree, swarm_task,
  * swarm_child), the fourth (swarm_graph) computes a graph over the
  * workspace's own artefacts and the live board, so it needs the board for the
- * board's state and the filesystem for the rest, and the fifth (swarm_lsp)
- * asks the host's LSP seam about one name in one file. It waits for the teams
- * service like the others, because a board it cannot read is a board it must
- * not pretend to know.
+ * board's state and the filesystem for the rest, the fifth (swarm_lsp)
+ * asks the host's LSP seam about one name in one file, the sixth (swarm_review)
+ * reads the review queue the workspace keeps, and the seventh (swarm_skills)
+ * reads the skill catalogs a session can load: the plugin's own and the
+ * project's. The LSP tool waits for the teams service like the others, because
+ * a board it cannot read is a board it must not pretend to know.
  *
  * The seam is answered by a provider this plugin registers on it: the
  * compiler-backed provider in tools/lsp/, which answers for Python, for Java,
@@ -502,17 +504,22 @@ function craftPreStepListener(ledger) {
  * @param {string} raw - the raw file content.
  * @param {string} [fallbackName] - the name used when the file has no frontmatter.
  * @param {string} [fallbackDescription] - the description used when the file has none.
- * @returns {{ name: string, description: string, whenToUse: string | null, content: string }} the parsed skill.
+ * @returns {{ name: string, description: string, whenToUse: string | null, frontmatter: Array<{ key: string, value: string }>, content: string }} the parsed skill.
  */
-function parseSkillFile(raw, fallbackName = 'swarm-role', fallbackDescription = DEFAULT_SKILL_DESCRIPTION) {
+export function parseSkillFile(raw, fallbackName = 'swarm-role', fallbackDescription = DEFAULT_SKILL_DESCRIPTION) {
   const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(raw)
   if (match === null) {
-    return { name: fallbackName, description: fallbackDescription, whenToUse: null, content: raw }
+    return { name: fallbackName, description: fallbackDescription, whenToUse: null, frontmatter: [], content: raw }
   }
   const fields = {}
+  const frontmatter = []
   for (const line of match[1].split(/\r?\n/)) {
     const field = /^([A-Za-z][\w-]*):\s*(.*)$/.exec(line)
-    if (field !== null) fields[field[1].toLowerCase()] = field[2].trim()
+    if (field === null) continue
+    fields[field[1].toLowerCase()] = field[2].trim()
+    // The spelling the file used is kept beside the parsed field: the host
+    // reads two boolean keys, and a key it cannot spell drops the whole skill.
+    frontmatter.push({ key: field[1], value: field[2].trim() })
   }
   return {
     name: fields.name ?? fallbackName,
@@ -524,6 +531,7 @@ function parseSkillFile(raw, fallbackName = 'swarm-role', fallbackDescription = 
     whenToUse: fields.whentouse === undefined || fields.whentouse.length === 0
       ? null
       : fields.whentouse,
+    frontmatter,
     content: raw.slice(match[0].length),
   }
 }
@@ -929,7 +937,7 @@ export function renderPrompt(raw, names, options = {}) {
  * review queue. Every one of them asks a host service for the answer, so the
  * host keeps the behaviour and the plugin only makes it reachable from a lane.
  */
-export const SWARM_TOOL_NAMES = ['swarm_worktree', 'swarm_task', 'swarm_graph', 'swarm_child', 'swarm_lsp', 'swarm_review']
+export const SWARM_TOOL_NAMES = ['swarm_worktree', 'swarm_task', 'swarm_graph', 'swarm_child', 'swarm_lsp', 'swarm_review', 'swarm_skills']
 
 /**
  * The host service behind each swarm tool.
@@ -953,7 +961,18 @@ export const SWARM_TOOL_SERVICES = {
   swarm_graph: 'tools',
   swarm_lsp: 'lsp',
   swarm_review: 'tools',
+  swarm_skills: 'tools',
 }
+
+/**
+ * The plugin's own skills, keyed by name, as the host was given them.
+ *
+ * The skill catalog tool reports this map, so the tool cannot drift from the
+ * catalog: the entries here are the entries `ctx.skills.register` was called
+ * with, and a skill the host refused is marked as not registered.
+ * @type {Map<string, object>}
+ */
+const pluginSkillCatalog = new Map()
 
 /**
  * One host service, when this host has it.
@@ -1351,6 +1370,27 @@ export function buildSwarmToolDefinitions(ctx) {
       throw new Error(`swarm_graph could not load the graph module: ${error?.message ?? String(error)}`)
     }
     return graphModule
+  }
+
+  /**
+   * The skill catalog module, loaded on demand.
+   *
+   * The module lives in the package (tools/skills/), not in the workspace, for
+   * the same reason the graph module does: a workspace directory can be
+   * deleted with one command while a shipped plugin cannot. The import is
+   * lazy, so a missing module costs the caller one clear message instead of
+   * the whole plugin failing to load.
+   * @returns {Promise<object>} the module.
+   */
+  let skillsModule = null
+  const loadSkills = async () => {
+    if (skillsModule !== null) return skillsModule
+    try {
+      skillsModule = await import('./tools/skills/index.mjs')
+    } catch (error) {
+      throw new Error(`swarm_skills could not load the skill catalog module: ${error?.message ?? String(error)}`)
+    }
+    return skillsModule
   }
 
   /**
@@ -2413,6 +2453,152 @@ export function buildSwarmToolDefinitions(ctx) {
         throw new Error(`swarm_review does not know the op ${JSON.stringify(op)}; use one of: scan, list, show, record.`)
       },
     },
+    {
+      name: 'swarm_skills',
+      description:
+        'The skills this session can load: the plugin\'s own skills and the project\'s own skill roots. ' +
+        'op=list returns every skill name, its description, and the one relation that decides which of two skills that share a name wins. ' +
+        'It reads the plugin\'s own catalog and the two project roots <root>/.dsh/skills and <root>/.agents/skills, one level below each root: a bundle <name>/SKILL.md or a flat <name>.md. Nested SKILL.md files are deliberately not discovered. ' +
+        'The root is the one the caller names; without one it is the nearest ancestor of the session working directory that holds .git, or the session working directory when there is none. ' +
+        'The precedence is the host\'s own: a project skill outranks the plugin\'s own skill of the same name, .dsh/skills outranks .agents/skills, and the first entry of a name wins inside a layer. ' +
+        'The loser carries shadowedBy with the winner\'s path; that is the only name the winner and loser relation has. ' +
+        'A plugin skill the host refused is marked registered:false, and a skill with disable-model-invocation:true is marked modelVisible:false, because the host keeps it out of the model catalog and the loaders. ' +
+        'A skill whose frontmatter the host would reject is not offered as loadable: it is reported under dropped, with the reason. ' +
+        'The tool writes nothing and never returns a skill body; it says which skills exist, and the skill tool loads one by its exact name. ' +
+        'The filesystem is read at call time, so a new, renamed or deleted skill shows up in the next call without a restart. ' +
+        'It covers the plugin\'s own skills and the project roots only; the host\'s user skill roots and its bundled skill directory are outside this tool.',
+      parameters: {
+        type: 'object',
+        properties: {
+          op: {
+            type: 'string',
+            enum: ['list'],
+            description: 'Which question to ask the catalog.',
+          },
+          root: {
+            type: 'string',
+            description: 'The project root to read, as an absolute path. Without it the tool walks up from the session working directory to the nearest directory that holds .git, and uses the session working directory when there is none.',
+          },
+        },
+        required: ['op'],
+        additionalProperties: false,
+      },
+      output: {
+        schema: {
+          type: 'object',
+          properties: {
+            op: { type: 'string', description: 'Which question was asked.' },
+            root: { type: 'string', description: 'The root the project roots were read from.' },
+            rootRule: {
+              type: 'string',
+              enum: ['explicit', 'git', 'cwd'],
+              description: 'The rule that chose the root.',
+            },
+            roots: {
+              type: 'array',
+              description: 'The project roots that were scanned.',
+              items: { type: 'string' },
+            },
+            plugin: {
+              type: 'array',
+              description: 'The plugin\'s own skills.',
+              items: {
+                type: 'object',
+                properties: {
+                  name: { type: 'string' },
+                  description: { type: 'string' },
+                  whenToUse: { type: 'string' },
+                  source: { type: 'string' },
+                  file: { type: 'string' },
+                  path: { type: 'string' },
+                  registered: { type: 'boolean' },
+                  modelVisible: { type: 'boolean' },
+                  shadowedBy: { type: 'string' },
+                },
+                required: ['name'],
+                additionalProperties: false,
+              },
+            },
+            project: {
+              type: 'array',
+              description: 'The project skills.',
+              items: {
+                type: 'object',
+                properties: {
+                  name: { type: 'string' },
+                  description: { type: 'string' },
+                  whenToUse: { type: 'string' },
+                  path: { type: 'string' },
+                  root: { type: 'string' },
+                  modelVisible: { type: 'boolean' },
+                  userInvocable: { type: 'boolean' },
+                  shadowedBy: { type: 'string' },
+                },
+                required: ['name'],
+                additionalProperties: false,
+              },
+            },
+            dropped: {
+              type: 'array',
+              description: 'The skills the host would drop, with the reason.',
+              items: {
+                type: 'object',
+                properties: {
+                  name: { type: 'string' },
+                  path: { type: 'string' },
+                  root: { type: 'string' },
+                  reason: { type: 'string' },
+                },
+                required: ['name'],
+                additionalProperties: false,
+              },
+            },
+            counts: {
+              type: 'object',
+              description: 'How many entries each list holds.',
+              properties: {
+                plugin: { type: 'number' },
+                project: { type: 'number' },
+              },
+              required: ['plugin', 'project'],
+              additionalProperties: false,
+            },
+          },
+          required: ['op', 'root', 'rootRule', 'roots', 'plugin', 'project', 'dropped', 'counts'],
+          additionalProperties: false,
+        },
+        render: (args, value) => {
+          const lines = [`swarm_skills ${value.op} — ${value.root} (${value.rootRule})`]
+          for (const entry of value.plugin) {
+            const flags = []
+            if (entry.registered !== true) flags.push('not registered')
+            if (entry.modelVisible !== true) flags.push('not model-visible')
+            if (entry.shadowedBy !== undefined) flags.push(`shadowed by ${entry.shadowedBy}`)
+            lines.push(`  plugin ${entry.name}${flags.length === 0 ? '' : ` (${flags.join('; ')})`}`)
+          }
+          for (const entry of value.project) {
+            const flags = []
+            if (entry.modelVisible !== true) flags.push('not model-visible')
+            if (entry.shadowedBy !== undefined) flags.push(`shadowed by ${entry.shadowedBy}`)
+            lines.push(`  project ${entry.name} — ${entry.path}${flags.length === 0 ? '' : ` (${flags.join('; ')})`}`)
+          }
+          for (const entry of value.dropped) {
+            lines.push(`  dropped ${entry.name} — ${entry.reason}`)
+          }
+          lines.push(`  ${value.counts.plugin} plugin skill(s), ${value.counts.project} project skill(s)`)
+          return [textBlock(lines.join('\n'))]
+        },
+      },
+      async execute(args, exec) {
+        const op = args?.op
+        if (op !== 'list') {
+          throw new Error(`swarm_skills does not know the op ${JSON.stringify(op)}; use one of: list.`)
+        }
+        const skills = await loadSkills()
+        const cwd = await sessionWorkingDirectory(ctx, exec)
+        return skills.listSkills({ explicitRoot: args?.root, cwd, plugin: pluginSkillCatalog })
+      },
+    },
   ]
 
   return definitions
@@ -2441,6 +2627,25 @@ async function resolveWorkspaceRoot(ctx, args, exec) {
     }
   }
   throw new Error('swarm_lsp needs a workspace root: pass workspace_root, or run the call from a session that has a working directory.')
+}
+
+/**
+ * The session's own working directory, when the host names one.
+ *
+ * A lane that works in a workspace means that workspace, so the skill catalog
+ * is read from the root the session is in. A host that names no working
+ * directory leaves the tool to fall back to the working directory it runs in.
+ * @param {object} ctx - the plugin context.
+ * @param {object} exec - the tool run context.
+ * @returns {Promise<string | undefined>} the working directory, when the host names one.
+ */
+async function sessionWorkingDirectory(ctx, exec) {
+  const service = optionalService(ctx, 'workingDirectory')
+  if (service === undefined || typeof service.ensure !== 'function') return undefined
+  const agent = callingAgent(exec)
+  if (agent === undefined) return undefined
+  const root = await service.ensure(agent, exec?.signal)
+  return typeof root === 'string' && root.trim().length > 0 ? root.trim() : undefined
 }
 
 /**
@@ -2546,18 +2751,21 @@ export function apply(ctx) {
    * of it is half-applied — and the refusal is reported, because a refusal
    * nobody can see is a refusal that is swallowed.
    * @param {object} definition - the skill to register.
+   * @param {object} [entry] - the catalog entry the skill catalog tool reports.
    * @returns {void}
    */
-  const registerSkill = (definition) => {
+  const registerSkill = (definition, entry) => {
     try {
       const disposer = ctx.skills.register(definition)
       if (typeof disposer === 'function') skillDisposers.push(disposer)
       pendingSkills.delete(definition.name)
+      if (entry !== undefined) entry.registered = true
       // The skill is in the catalog now. A refusal that comes back later is a
       // new failure, not the one already reported.
       reportedFailures.delete(definition.name)
     } catch (error) {
-      pendingSkills.set(definition.name, definition)
+      if (entry !== undefined) entry.registered = false
+      pendingSkills.set(definition.name, { definition, entry })
       reportOnce(definition.name, error, (thrown) => reportRefusedSkill(definition.name, thrown))
     }
   }
@@ -2571,7 +2779,7 @@ export function apply(ctx) {
    * @returns {void}
    */
   const retryPendingSkills = () => {
-    for (const definition of [...pendingSkills.values()]) registerSkill(definition)
+    for (const pending of [...pendingSkills.values()]) registerSkill(pending.definition, pending.entry)
   }
 
   /**
@@ -2603,9 +2811,10 @@ export function apply(ctx) {
     for (const disposer of skillDisposers) disposer()
     skillDisposers = []
     pendingSkills.clear()
+    pluginSkillCatalog.clear()
     for (const [index, file] of files.entries()) {
       const parsed = parseSkillFile(bodies[index], fallbackSkillName(file), DEFAULT_SKILL_DESCRIPTION)
-      registerSkill({
+      const definition = {
         name: parsed.name,
         // The description in the file is the file's own text and stays byte for
         // byte; the runtime this plugin runs on is named in front of it,
@@ -2615,7 +2824,20 @@ export function apply(ctx) {
         content: parsed.content,
         source: SKILL_SOURCE,
         whenToUse: parsed.whenToUse ?? DEFAULT_WHEN_TO_USE,
-      })
+      }
+      // The catalog entry is the skill the host was given, kept so the skill
+      // catalog tool reports the host's own catalog and cannot drift from it.
+      const entry = {
+        name: definition.name,
+        description: definition.description,
+        whenToUse: definition.whenToUse,
+        source: definition.source,
+        file: file.replace(/^\.\//, ''),
+        path: fileURLToPath(new URL(file, import.meta.url)),
+        registered: false,
+      }
+      pluginSkillCatalog.set(definition.name, entry)
+      registerSkill(definition, entry)
     }
   }
 

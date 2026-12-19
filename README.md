@@ -93,6 +93,34 @@ registered with the host's skill registry. Each skill's body and description
 come from its own file, and the registration is refreshed when any covered file
 changes.
 
+### Finding and capturing skills
+
+A lane that does not know which skills exist cannot use them. The `swarm_skills`
+tool answers that in one read: it lists the plugin's own skills and the project's
+own skill roots, `<root>/.dsh/skills` and `<root>/.agents/skills`, one level below
+each root, as a bundle `<name>/SKILL.md` or a flat `<name>.md`. The root is the one
+the caller names; without one it is the nearest ancestor of the session working
+directory that holds `.git`, or the session working directory when there is none.
+
+The tool reports the host's own precedence: a project skill outranks the plugin's
+skill of the same name, `.dsh/skills` outranks `.agents/skills`, and the loser
+carries `shadowedBy` with the winner's path. A plugin skill the host refused is
+marked `registered: false`; a skill with `disable-model-invocation: true` is marked
+`modelVisible: false`; a skill whose frontmatter the host would reject is reported
+under `dropped` with the reason. The tool writes nothing and returns no skill body:
+the `skill` tool loads one by its exact name. The filesystem is read at call time,
+so a new, renamed or deleted skill appears in the next call without a restart. The
+view covers the plugin's own skills and the project roots only; the host's user
+skill roots and its bundled skill directory are outside it.
+
+Discovery is one rule with one home, in `worker-prompt.md`. Every lane reports the
+skill candidate it found: the name, the practice it would carry, and where it would
+live, or `none`. The Coordinator closes the loop: it decides which candidates earn a
+skill, who owns them (a project skill at `<project>/.agents/skills/<name>/SKILL.md`,
+or a plugin-owned skill under the plugin's `skills/` with the `swarm-` prefix),
+authors them through `swarm-author-skill`, and publishes or rejects each one with a
+reason. A candidate is evidence, not acceptance.
+
 ## Role presets and tool policy
 
 Select **Swarm Coordinator** (`swarm-coordinator`) for a new Desktop or Web
@@ -130,6 +158,7 @@ board that was not enabled.
 | `swarm_graph` | answer coverage, conflicts, critical path, frontier, and expansion questions from `.agents/` artefacts | tool registry; board is optional |
 | `swarm_review` | read and update review queues under `.agents/reviews` | tool registry |
 | `swarm_lsp` | compiler-backed navigation through the host LSP seam | tool registry plus LSP seam |
+| `swarm_skills` | list the skills a session can load: the plugin's own and the project's | tool registry |
 | `/swarm` | print the live capability block and available role/craft skill paths | command registry |
 
 Primitives wait for their services and register when a provider becomes

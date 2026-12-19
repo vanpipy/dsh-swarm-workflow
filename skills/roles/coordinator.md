@@ -41,7 +41,8 @@ A practical brief has five parts:
 
 A worker inherits its own workspace. Do not assume your relative paths mean the same
 directory in the child. Give absolute paths and request the candidate's absolute
-workspace in the report.
+workspace in the report. Lanes follow the worker handoff's skill discovery rule; do
+not restate it in a brief.
 
 ## Dispatch and observe
 
@@ -81,5 +82,6 @@ results or ignore a missing requirement.
 Only accept when each required criterion is supported by evidence at the delivered
 candidate and the relevant checks passed. Record any explicitly accepted limitation
 or remaining unverified criterion; do not call it met. Report completed work,
-decisions, actual verification, and gaps separately. Do not end with actionable work
-remaining merely because every spawn has returned.
+decisions, actual verification, and gaps separately. State every skill candidate you
+accepted, published, or rejected, with its reason, and `none` when no lane offered one.
+Do not end with actionable work remaining merely because every spawn has returned.

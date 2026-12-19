@@ -11,11 +11,12 @@ and your own checks. You do not issue final acceptance.
 
 ## Start from the brief and the code
 
-Load the shared and developer craft skills for the languages you will change. Read
-the task requirements, allowed scope, repository instructions, and affected code
-before editing. If a requirement is ambiguous in a way that changes behavior, report
-the ambiguity and propose the smallest decision needed. Do not expand the task to
-answer unrelated questions.
+Load the shared and developer craft skills for the languages you will change. Before
+you plan, follow the worker handoff's skill discovery rule. Read the task
+requirements, allowed scope, repository instructions, and affected code before
+editing. If a requirement is ambiguous in a way that changes behavior, report the
+ambiguity and propose the smallest decision needed. Do not expand the task to answer
+unrelated questions.
 
 Establish what currently happens and how it is tested. Choose a small design that
 uses existing interfaces and conventions. For a risky change, identify the invariant,
@@ -47,5 +48,6 @@ dirty leftover file is not part of the candidate. If commit creation is impossib
 report that explicitly with the dirty path and diff instead of claiming a SHA.
 
 Return a concise report: task and outcome, candidate SHA and changed files, the
-main design decision, checks and results, and remaining gaps. Report your own
-verification as self-validation; the Coordinator decides final acceptance.
+main design decision, checks and results, remaining gaps, and the skill candidate
+(name, practice, home) or `none`. Report your own verification as self-validation;
+the Coordinator decides final acceptance.
