@@ -504,6 +504,8 @@ function craftPreStepListener(ledger) {
 const YAML_ESCAPES = new Map([
   ['"', '"'], ['\\', '\\'], ['/', '/'], ['n', '\n'], ['t', '\t'],
   ['r', '\r'], ['0', '\0'], ['b', '\b'], ['f', '\f'],
+  ['a', '\x07'], ['v', '\x0b'], ['e', '\x1b'], [' ', ' '],
+  ['N', '\u0085'], ['_', '\u00a0'], ['L', '\u2028'], ['P', '\u2029'],
 ])
 
 /**
@@ -568,6 +570,21 @@ function readPlainScalar(text) {
   }
   if (first === '{' || first === '[') {
     return { value: '', error: 'a flow collection is not a single-line value', end: 0 }
+  }
+  if (first === '@' || first === '`') {
+    return { value: '', error: `a plain value cannot start with the reserved character ${JSON.stringify(first)}`, end: 0 }
+  }
+  if (first === '%' || first === '!' || first === ',' || first === ']' || first === '}') {
+    return { value: '', error: `a plain value cannot start with the indicator ${JSON.stringify(first)}`, end: 0 }
+  }
+  if ((first === '-' || first === '?' || first === ':') && (value.length === 1 || /\s/.test(value[1]))) {
+    const indicator = first === '-' ? 'block sequence' : first === '?' ? 'mapping key' : 'mapping value'
+    return { value: '', error: `a plain value cannot start with the ${indicator} indicator ${JSON.stringify(first)} followed by whitespace`, end: 0 }
+  }
+  // A colon ends a plain scalar when whitespace follows it: the host reads
+  // `warns: then fails` as a nested mapping, not as one string.
+  if (/:(\s|$)/.test(value)) {
+    return { value: '', error: 'a plain value cannot hold a colon followed by whitespace', end: 0 }
   }
   return { value, error: '', end: raw.trimEnd().length }
 }
@@ -634,9 +651,9 @@ function readSingleQuoted(text) {
  * double-quoted value is decoded.
  *
  * This reader is not a YAML parser. It reads single-line scalars only: block
- * scalars (`description: >-`), multi-line values, anchors, aliases, flow
- * mappings, duplicate keys and the type coercion YAML applies to `name` and
- * `description` are outside it. A value it cannot read is refused, so the
+ * scalars (`description: >-`), multi-line values, anchors, aliases and flow
+ * collections are outside it, and the type coercion YAML applies to `name`
+ * and `description` is not done. A value it cannot read is refused, so the
  * skill that carries it is refused too instead of silently misread.
  * @param {string} raw - the text after the key's colon.
  * @returns {{ value: string, error: string, end: number }} the value, why there is none, and where the scalar ended.
@@ -675,6 +692,9 @@ function readFieldValue(text) {
   // The space after the colon belongs to the syntax, not to the value: YAML
   // reads the value after it.
   const start = raw.length - raw.trimStart().length
+  // A value that is only a comment is empty in YAML (null). Unknown keys that
+  // carry one are ignored like any other unknown key.
+  if (raw.slice(start).startsWith('#')) return { value: '', error: '' }
   const scalar = readYamlScalar(raw.slice(start))
   if (scalar.error !== '') return { value: '', error: scalar.error }
   const trailer = readTrailer(raw.slice(start + scalar.end))
@@ -699,16 +719,21 @@ function readFrontmatterField(line) {
     const key = readYamlScalar(text)
     if (key.error !== '') return { key: '', value: '', error: `the key could not be read: ${key.error}` }
     const rest = text.slice(key.end)
-    const colon = /^\s*:/.exec(rest)
-    if (colon === null) return { key: key.value, value: '', error: `the key ${JSON.stringify(key.value)} is not followed by a colon` }
+    const colon = /^[ \t]*:(?=[ \t]|$)/.exec(rest)
+    if (colon === null) return { key: key.value, value: '', error: `the key ${JSON.stringify(key.value)} is not followed by a colon and separation` }
     const value = readFieldValue(rest.slice(colon[0].length))
     if (value.error !== '') {
       return { key: key.value, value: '', error: `the value of ${JSON.stringify(key.value)} could not be read: ${value.error}` }
     }
     return { key: key.value, value: value.value, error: '' }
   }
-  const field = /^([A-Za-z][\w-]*)\s*:(.*)$/.exec(text)
-  if (field === null) return null
+  // Blank lines and comments carry no field. Anything else must be one
+  // mapping entry: the colon needs separation, so `name:foo` is not a field.
+  if (text.trim().length === 0 || text.trimStart().startsWith('#')) return null
+  const field = /^([A-Za-z][\w-]*)[ \t]*:(?=[ \t]|$)(.*)$/.exec(text)
+  if (field === null) {
+    return { key: '', value: '', error: `the line ${JSON.stringify(text)} is not a mapping entry: a key must be followed by a colon and separation` }
+  }
   const value = readFieldValue(field[2])
   if (value.error !== '') {
     return { key: field[1], value: '', error: `the value of ${JSON.stringify(field[1])} could not be read: ${value.error}` }
@@ -722,15 +747,18 @@ function readFrontmatterField(line) {
  * The skill file keeps the standard frontmatter shape, so its name and
  * description live in one place instead of being duplicated in this module.
  *
- * The frontmatter is read by YAML's rules for single-line scalars: a quoted
- * value carries no quotes, a plain value carries the quotes it holds as
- * ordinary characters, a trailing comment is not part of the value, and a
- * quoted key is the property name it spells. A line whose value is not YAML
- * the host can read — an unterminated quote, an escape YAML does not know,
- * text after a closing quote — is reported through `invalid`, and the skill
- * that carries it is not loadable. Block scalars, multi-line values,
- * anchors, aliases, flow mappings and duplicate keys are outside this
- * reader.
+ * The frontmatter is read by a strict subset of YAML's single-line scalars:
+ * a quoted value carries no quotes, its YAML escapes are decoded, a plain
+ * value carries the quotes it holds as ordinary characters, a trailing
+ * comment is not part of the value, and a quoted key is the property name it
+ * spells. A line the host cannot read — an unterminated quote, an escape
+ * YAML does not know, text after a closing quote, a reserved or misused plain
+ * scalar indicator, a colon without separation — is reported through
+ * `invalid`, and the skill that carries it is not loadable. A duplicate key
+ * and a value continued on a later line are refused the same way. Block
+ * scalars, multi-line values, anchors, aliases and flow collections are
+ * valid YAML this reader deliberately does not read; it refuses them instead
+ * of reporting part of them.
  * @param {string} raw - the raw file content.
  * @param {string} [fallbackName] - the name used when the file has no frontmatter.
  * @param {string} [fallbackDescription] - the description used when the file has none.
@@ -743,6 +771,7 @@ export function parseSkillFile(raw, fallbackName = 'swarm-role', fallbackDescrip
   }
   const fields = {}
   const frontmatter = []
+  const seen = new Set()
   let invalid
   const lines = match[1].split(/\r?\n/)
   for (const [index, line] of lines.entries()) {
@@ -752,17 +781,31 @@ export function parseSkillFile(raw, fallbackName = 'swarm-role', fallbackDescrip
       invalid = { field: field.key, reason: `the frontmatter could not be read as YAML: ${field.error}` }
       break
     }
+    // YAML refuses a mapping whose keys repeat. The decoded key is what
+    // counts, so a quoted spelling of an earlier key repeats it too.
+    if (seen.has(field.key)) {
+      invalid = { field: field.key, reason: `the frontmatter could not be read as YAML: duplicate key ${JSON.stringify(field.key)}` }
+      break
+    }
     // A value that continues on the next line is not a single-line value: the
     // host folds it into one string, and this reader refuses it rather than
-    // report the first line of it.
-    const next = lines[index + 1]
-    if (next !== undefined && next.trim().length > 0 && /^[ \t]/.test(next)) {
+    // report the first line of it. Blank lines and comments between the two
+    // parts do not end the value.
+    let continues = false
+    for (const later of lines.slice(index + 1)) {
+      const text = later.trim()
+      if (text.length === 0 || text.startsWith('#')) continue
+      continues = /^[ \t]/.test(later)
+      break
+    }
+    if (continues) {
       invalid = {
         field: field.key,
         reason: `the frontmatter could not be read as YAML: the value of ${JSON.stringify(field.key)} continues on the next line, which this reader does not read`,
       }
       break
     }
+    seen.add(field.key)
     fields[field.key.toLowerCase()] = field.value
     // The spelling the file used is kept beside the parsed field: the host
     // reads two boolean keys, and a key it cannot spell drops the whole skill.
@@ -2811,6 +2854,7 @@ export function buildSwarmToolDefinitions(ctx) {
                   name: { type: 'string' },
                   path: { type: 'string' },
                   root: { type: 'string' },
+                  source: { type: 'string', description: 'The skill source, set on a dropped plugin skill.' },
                   reason: { type: 'string' },
                 },
                 required: ['name'],

@@ -1,7 +1,7 @@
 ---
 name: swarm-craft-shared
 description: The shared craft every lane works by - the three checks that hold in every language, the pieces that shape the code, and the same piece in another stack.
-whenToUse: Read in any lane before a non-trivial edit: the core the role files apply.
+whenToUse: "Read in any lane before a non-trivial edit: the core the role files apply."
 ---
 # The shared craft
 

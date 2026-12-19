@@ -11,8 +11,8 @@
  *   2. The prompts carry the rule and the capture: the discovery rule has one
  *      home, the role skills point at it, the lane report carries the
  *      candidate, and the coordinator's close-out decides it.
- *   3. This suite can fail. Thirteen faults are injected into a copy of the tree,
- *      and the copy's own suite has to go red on every one of them; the
+ *   3. This suite can fail. Each listed fault is injected into a copy of the
+ *      tree, and the copy's own suite has to go red on every one of them; the
  *      unmodified copy has to stay green.
  *
  * The shipped modules this suite covers:
@@ -86,6 +86,47 @@ function check(name, ok, detail = '') {
  */
 function named(entries, name) {
   return (entries ?? []).find((entry) => entry.name === name)
+}
+
+/**
+ * Check a result against the subset of JSON Schema the tool declares.
+ * A result that reaches the host carrying an undeclared property is rejected
+ * by the host's output validation, so the suite holds the tool to its own
+ * declaration instead of trusting that the two agree.
+ * @param {unknown} value - the value to check.
+ * @param {object} schema - the declared schema.
+ * @param {string} [at] - where in the value the check stands.
+ * @returns {string[]} every violation, empty when the value conforms.
+ */
+function schemaProblems(value, schema, at = '$') {
+  const problems = []
+  const type = schema?.type
+  if (type === 'object') {
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) return [`${at} is not an object`]
+    for (const key of schema.required ?? []) {
+      if (!Object.hasOwn(value, key)) problems.push(`${at}.${key} is required`)
+    }
+    for (const [key, item] of Object.entries(value)) {
+      if (schema.properties !== undefined && Object.hasOwn(schema.properties, key)) {
+        problems.push(...schemaProblems(item, schema.properties[key], `${at}.${key}`))
+      } else if (schema.additionalProperties === false) {
+        problems.push(`${at}.${key} is not declared by the schema`)
+      } else if (schema.additionalProperties !== undefined && typeof schema.additionalProperties === 'object') {
+        problems.push(...schemaProblems(item, schema.additionalProperties, `${at}.${key}`))
+      }
+    }
+  } else if (type === 'array') {
+    if (!Array.isArray(value)) return [`${at} is not an array`]
+    value.forEach((item, index) => problems.push(...schemaProblems(item, schema.items, `${at}[${index}]`)))
+  } else if (type === 'string') {
+    if (typeof value !== 'string') problems.push(`${at} is not a string`)
+  } else if (type === 'boolean') {
+    if (typeof value !== 'boolean') problems.push(`${at} is not a boolean`)
+  } else if (type === 'number') {
+    if (typeof value !== 'number' || !Number.isFinite(value)) problems.push(`${at} is not a finite number`)
+  }
+  if (Array.isArray(schema?.enum) && !schema.enum.includes(value)) problems.push(`${at} is not one of ${schema.enum.join(', ')}`)
+  return problems
 }
 
 /**
@@ -265,6 +306,62 @@ function buildFixture(base) {
     description: '>-',
     extra: ['  first line', '  second line'],
   })
+  // The escapes YAML defines beyond the common ones. The host decodes each,
+  // so the reported description carries the character, not the two letters.
+  writeSkill(join(root, '.agents/skills/escapes-full/SKILL.md'), {
+    name: 'escapes-full',
+    description: '"bell\\a vtab\\v esc\\e nnbsp\\N nbsp\\_ lsep\\L psep\\P gap\\ tail"',
+  })
+  // A colon not followed by whitespace is ordinary text in a plain value.
+  writeSkill(join(root, '.agents/skills/plain-colon-nospace/SKILL.md'), {
+    name: 'plain-colon-nospace',
+    description: 'a plain value with https://example.com/a:b stays a string',
+  })
+  // Values the host's YAML reader refuses. Each drops the whole skill.
+  writeSkill(join(root, '.agents/skills/plain-at/SKILL.md'), {
+    name: 'plain-at',
+    description: '@mention starts it',
+  })
+  writeSkill(join(root, '.agents/skills/plain-backtick/SKILL.md'), {
+    name: 'plain-backtick',
+    description: '`code` starts it',
+  })
+  writeSkill(join(root, '.agents/skills/plain-colon-space/SKILL.md'), {
+    name: 'plain-colon-space',
+    description: 'warns: then fails',
+  })
+  writeSkill(join(root, '.agents/skills/plain-dash-first/SKILL.md'), {
+    name: 'plain-dash-first',
+    description: '- dash first',
+  })
+  writeSkill(join(root, '.agents/skills/plain-question-first/SKILL.md'), {
+    name: 'plain-question-first',
+    description: '? what first',
+  })
+  // A mapping key needs a colon followed by separation: `name:foo` is one
+  // plain scalar to YAML, not a key and a value.
+  mkdirSync(join(root, '.agents/skills/mapping-no-space'), { recursive: true })
+  writeFileSync(join(root, '.agents/skills/mapping-no-space/SKILL.md'),
+    ['---', 'name:no-space', 'description: a description the host cannot read as a mapping', '---', '', '# no-space', ''].join('\n'),
+    'utf8')
+  // A mapping may not repeat a key; the decoded key is what repeats.
+  writeSkill(join(root, '.agents/skills/duplicate-canonical/SKILL.md'), {
+    name: 'duplicate-canonical',
+    description: 'a skill whose invocation key repeats',
+    extra: ['disable-model-invocation: true', 'disable-model-invocation: false'],
+  })
+  writeSkill(join(root, '.agents/skills/duplicate-quoted/SKILL.md'), {
+    name: 'duplicate-quoted',
+    description: 'a skill whose invocation key repeats under another spelling',
+    extra: ['disable-model-invocation: true', '"disable-model-invocation": false'],
+  })
+  // A plain value that continues after a blank line. The host folds the
+  // continuation into the value; the line directly after `description:` is
+  // blank, so a reader that only looks at that line would miss it.
+  mkdirSync(join(root, '.agents/skills/plain-continued'), { recursive: true })
+  writeFileSync(join(root, '.agents/skills/plain-continued/SKILL.md'),
+    ['---', 'name: plain-continued', 'description: first line', '', '  second line', '---', '', '# plain-continued', ''].join('\n'),
+    'utf8')
   writeSkill(join(root, '.agents/skills/nested/deep/SKILL.md'), {
     name: 'nested-deep',
     description: 'a skill two levels below the root',
@@ -527,6 +624,48 @@ try {
     blockScalar === undefined && blockScalarDrop !== undefined
       && String(blockScalarDrop.reason).includes('block scalar'),
     JSON.stringify(blockScalarDrop))
+  const escapedFull = named(explicit.project, 'escapes-full')
+  check('every escape YAML defines is decoded as the host decodes it',
+    escapedFull !== undefined
+      && escapedFull.description === 'bell\x07 vtab\x0b esc\x1b nnbsp\x85 nbsp\xa0 lsep\u2028 psep\u2029 gap tail',
+    JSON.stringify(escapedFull?.description))
+  const colonNoSpace = named(explicit.project, 'plain-colon-nospace')
+  check('a colon not followed by whitespace stays part of a plain value',
+    colonNoSpace !== undefined
+      && colonNoSpace.description === 'a plain value with https://example.com/a:b stays a string',
+    JSON.stringify(colonNoSpace?.description))
+
+  // A plain scalar the host refuses. The whole skill is dropped with a
+  // reason: reporting the text as a value would offer a skill the host
+  // never loads.
+  for (const name of ['plain-at', 'plain-backtick', 'plain-colon-space', 'plain-dash-first', 'plain-question-first']) {
+    const droppedValue = named(explicit.dropped, name)
+    check(`the host-invalid plain value ${name} is dropped with its reason`,
+      named(explicit.project, name) === undefined
+        && droppedValue !== undefined
+        && String(droppedValue.reason).includes('plain value'),
+      JSON.stringify(droppedValue))
+  }
+  const mappingDrop = named(explicit.dropped, 'mapping-no-space')
+  check('a mapping key with no separation after its colon is not read as a field',
+    named(explicit.project, 'mapping-no-space') === undefined
+      && mappingDrop !== undefined
+      && String(mappingDrop.reason).includes('mapping entry'),
+    JSON.stringify(mappingDrop))
+  for (const name of ['duplicate-canonical', 'duplicate-quoted']) {
+    const duplicateDrop = named(explicit.dropped, name)
+    check(`the repeated key of ${name} drops the skill`,
+      named(explicit.project, name) === undefined
+        && duplicateDrop !== undefined
+        && String(duplicateDrop.reason).includes('duplicate key'),
+      JSON.stringify(duplicateDrop))
+  }
+  const continuedDrop = named(explicit.dropped, 'plain-continued')
+  check('a plain value continued after a blank line is refused rather than cut at the first line',
+    named(explicit.project, 'plain-continued') === undefined
+      && continuedDrop !== undefined
+      && String(continuedDrop.reason).includes('continues on the next line'),
+    JSON.stringify(continuedDrop))
 
   // The shared rule the scanner and the registration both read.
   const legacy = readInvocationPolicy([{ key: 'modelInvocable', value: 'true' }])
@@ -558,6 +697,24 @@ try {
   check('the counts name both lists',
     explicit.counts.plugin === explicit.plugin.length && explicit.counts.project === explicit.project.length,
     JSON.stringify(explicit.counts))
+  // The host validates a tool's result against the schema the tool declares:
+  // one undeclared property on a dropped plugin skill fails the whole call.
+  const refusedPluginDrop = named(explicit.dropped, 'swarm-craft-python')
+  check('a plugin skill the host refused is reported under dropped with the host reason',
+    refusedPluginDrop !== undefined
+      && refusedPluginDrop.source === 'dsh-swarm-workflow'
+      && String(refusedPluginDrop.reason).includes('this host refuses the skill'),
+    JSON.stringify(refusedPluginDrop))
+  const schema = tool.output?.schema
+  const resultProblems = schemaProblems(explicit, schema)
+  check('the catalog result conforms to the schema the tool declares',
+    resultProblems.length === 0,
+    resultProblems.join('; '))
+  const withUndeclared = structuredClone(explicit)
+  withUndeclared.dropped[0].undeclared = 'property'
+  check('the schema check rejects a dropped entry with an undeclared property',
+    schemaProblems(withUndeclared, schema).some((line) => line.includes('undeclared')),
+    schemaProblems(withUndeclared, schema).join('; '))
 
   // The tool reads and does not write.
   const before = treeText(fixture.root)
@@ -836,6 +993,55 @@ const FAULTS = [
     from: "    if (typeof entry.reason === 'string' && entry.reason.length > 0) {",
     to: '    if (false) {',
     fails: 'a plugin skill the host would refuse is reported under dropped',
+  },
+  {
+    name: 'a dropped plugin entry carries a property the schema does not declare',
+    file: 'index.js',
+    from: "                  source: { type: 'string', description: 'The skill source, set on a dropped plugin skill.' },\n",
+    to: '',
+    fails: 'the catalog result conforms to the schema the tool declares',
+  },
+  {
+    name: 'the less common YAML escapes are not decoded',
+    file: 'index.js',
+    from: String.raw`  ['a', '\x07'], ['v', '\x0b'], ['e', '\x1b'], [' ', ' '],` + '\n',
+    to: '',
+    fails: 'every escape YAML defines is decoded as the host decodes it',
+  },
+  {
+    name: 'a plain value starting with a reserved character is accepted',
+    file: 'index.js',
+    from: "  if (first === '@' || first === '`') {\n",
+    to: "  if (first === '@@') {\n",
+    fails: 'the host-invalid plain value plain-at is dropped with its reason',
+  },
+  {
+    name: 'a plain value holding a colon and whitespace is accepted',
+    file: 'index.js',
+    from: '  if (/:(\\s|$)/.test(value)) {\n',
+    to: '  if (false) {\n',
+    fails: 'the host-invalid plain value plain-colon-space is dropped with its reason',
+  },
+  {
+    name: 'a mapping key without separation after its colon is accepted',
+    file: 'index.js',
+    from: '  const field = /^([A-Za-z][\\w-]*)[ \\t]*:(?=[ \\t]|$)(.*)$/.exec(text)\n',
+    to: '  const field = /^([A-Za-z][\\w-]*)[ \\t]*:(.*)$/.exec(text)\n',
+    fails: 'a mapping key with no separation after its colon is not read as a field',
+  },
+  {
+    name: 'a repeated frontmatter key is accepted',
+    file: 'index.js',
+    from: '    if (seen.has(field.key)) {\n',
+    to: '    if (false) {\n',
+    fails: 'the repeated key of duplicate-canonical drops the skill',
+  },
+  {
+    name: 'a blank line hides the continuation of a plain value',
+    file: 'index.js',
+    from: '      if (text.length === 0 || text.startsWith(\'#\')) continue\n',
+    to: '      if (text.length === 0 || text.startsWith(\'#\')) break\n',
+    fails: 'a plain value continued after a blank line is refused rather than cut at the first line',
   },
 ]
 

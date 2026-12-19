@@ -111,16 +111,31 @@ A plugin skill the host refused is marked `registered: false` and is reported
 under `dropped` with the reason the host gave, and so is a skill whose frontmatter
 the host would reject.
 
-Frontmatter is read with YAML's rules for single-line scalars, the way the host
-reads it: a quoted value carries no quotes, an escape inside a double-quoted value
-is decoded, a doubled apostrophe is one apostrophe, a quoted key is the property
+Frontmatter is read by a deliberately small YAML reader for single-line scalars:
+a quoted value carries no quotes, the escapes YAML defines in a double-quoted value
+are decoded, a doubled apostrophe is one apostrophe, a quoted key is the property
 it spells, and a plain value ends at a comment. A frontmatter the host cannot read
-— an unterminated quote, an escape YAML does not know, text after a closing quote,
-a block scalar — drops the whole skill with the reason, instead of reporting a
-value the host would never load. The reader is deliberately stricter than the host
-in two places: a boolean is compared the way the host compares it, so `" true "`
-is not a boolean, and a near-canonical invocation spelling such as `modelinvocable`
-or `disable_model_invocation` is refused although the host would ignore it.
+drops the whole skill with the reason, instead of reporting a value the host would
+never load. That includes an unterminated quote, an escape YAML does not know,
+text after a closing quote, a colon without separation or followed by whitespace
+inside a plain value, a plain value that starts with a reserved or misplaced
+indicator such as `@`, a backtick, `- ` or `? `, and a duplicate key.
+
+Reading a subset means refusing some valid YAML. The host loads block scalars
+(`description: >-` or `|`), multi-line quoted or plain values, anchors, aliases and
+flow collections; this reader reports each of those as `dropped` with the reason
+rather than returning part of the value. A value continued on a later line is
+refused even when blank lines or comments sit between the lines. These refusals are
+deliberately stricter than the host, not host errors.
+
+The reader is also deliberately stricter than the host on one invocation spelling:
+a near-canonical key such as `modelinvocable` or `disable_model_invocation` is
+refused although the host would ignore it. It is not stricter on booleans: a padded
+value such as `" true "` is refused because the host refuses it too. One respect in
+which the reader is looser: it does not apply YAML's type coercion. A plain
+`name: 123` (or `true`, `false` or `null`) is reported as the text written, while
+the host's typed reader drops the skill because its `name` or `description` is then
+not a string.
 
 The tool writes nothing and returns no skill body:
 the `skill` tool loads one by its exact name. The filesystem is read at call time,
