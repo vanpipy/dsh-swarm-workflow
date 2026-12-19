@@ -6,6 +6,50 @@ dispatched through a fixed specialist tool when independent work is useful.
 Roles, tools, prompt text, and skills are loaded only in sessions that opt into
 a Swarm preset.
 
+## Installation
+
+Use one installation method per DSH profile. Install from GitHub for regular
+use, or link a local checkout if you plan to edit or debug the plugin.
+
+### Install from GitHub
+
+In DSH Desktop or Web, open **Plugins → Add Plugin**, paste this Git URL, and
+choose **Enable Now** after installation:
+
+```text
+git+https://github.com/vanpipy/dsh-swarm-workflow.git#b3887b45a46ca0b3a826d267b3c1b1ea866c97da
+```
+
+The URL pins a specific source revision. DSH's package installer fetches the
+plugin and its declared dependencies; no local clone or `npm ci` is needed.
+
+### Install from a local checkout
+
+```sh
+git clone https://github.com/vanpipy/dsh-swarm-workflow.git
+cd dsh-swarm-workflow
+npm ci
+```
+
+In **Plugins → Add Plugin**, enter the absolute path to the cloned directory,
+then choose **Enable Now**. DSH links to the checkout rather than installing
+its dependencies into that directory. Run `npm ci` there before linking, or
+again when the lockfile changes. If an existing local link reports
+`role-policy: never started` because dependencies are missing, run `npm ci`
+in the linked directory and reload the bundle.
+
+### Verify and start a Swarm session
+
+1. Open **Settings → Agent Preset** and confirm that Swarm Coordinator,
+   Developer, Reviewer, and Tester are listed without **Failed to load**.
+   An enabled bundle in **Plugins** does not by itself prove its presets loaded.
+2. Open a new session and select **Swarm Coordinator** before sending the first
+   message. Installing the plugin does not change the default preset or convert
+   existing sessions.
+3. For an end-to-end check, ask the Coordinator to delegate a small read-only
+   review. Confirm that Agent Teams is enabled and that the specialist dispatch
+   creates a child session using **Swarm Reviewer**.
+
 ## Prompt and skill model
 
 The bundle no longer injects a monolithic role-method document. It separates
