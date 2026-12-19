@@ -1,98 +1,106 @@
 {
   "version": 1,
-  "updatedBy": "developer — the swarm skill lifecycle",
+  "updatedBy": "developer — the skill lifecycle fixes",
   "updatedAt": "2026-12-19",
   "previous": {
-    "round": "isolated eval runner",
-    "updatedBy": "lead — isolated eval runner",
-    "updatedAt": "2026-12-18",
-    "shippedModules": 23,
-    "shippedJavaScriptLines": 15496,
-    "note": "The isolated evaluator adds tools/eval/runner.mjs. The previous baseline is retained in previous; no pre-existing module span was raised.",
+    "round": "the swarm skill lifecycle",
+    "updatedBy": "developer — the swarm skill lifecycle",
+    "updatedAt": "2026-12-19",
+    "shippedModules": 25,
+    "shippedJavaScriptLines": 16742,
+    "note": "The swarm skill lifecycle round adds one shipped module, tools/skills/index.mjs (268 lines), and grows index.js from 2822 lines to 3044 lines: the swarm_skills tool reads the catalogs a session can load, so the tool definition, the service entry, the plugin skill catalog, the loader that keeps that catalog the host's own, and the shared root resolution were added. The shipped set moves from 24 modules and 16 252 lines to 25 modules and 16 742 lines. The previous baseline is retained in previous; the only pre-existing span that moved is index.js, whose longest function grew with the new tool definition.",
     "previous": {
-      "round": "on-demand role prompts",
-      "updatedBy": "lead — on-demand role prompts",
+      "round": "isolated eval runner",
+      "updatedBy": "lead — isolated eval runner",
       "updatedAt": "2026-12-18",
       "shippedModules": 23,
       "shippedJavaScriptLines": 15496,
-      "note": "Stage 3 replaced the composed monolithic skill with a shared engineering policy and on-demand role skills. Recorded spans cover role-policy.js at 43 lines (apply: 31) and the new role-registry.js at 34 lines (claimAgentRole: 18); the shipped set now contains 23 modules.",
+      "note": "The isolated evaluator adds tools/eval/runner.mjs. The previous baseline is retained in previous; no pre-existing module span was raised.",
       "previous": {
-        "round": "the switch moved onto its own row under the Components row round",
-        "updatedBy": "lead — the review queue switcher round, the client Remote-namespace wiring, the settings switch and the Code-review style, the review-queue highlight and the Code-review list column, the gear removal from the review-queue list header, the repository facts of the review queue, the module-coverage baseline, the switch moved to the Plugins app component page, the module-coverage baseline, the switch moved into the plugin page head, the module-coverage baseline, the switch moved into the Components row, the module-coverage baseline, the switch moved onto its own row under the Components row, the module-coverage baseline",
-        "updatedAt": "2026-12-14",
-        "shippedModules": 21,
-        "shippedJavaScriptLines": 15280,
-        "note": "This round (lead, 2026-12-14) moved the switch that shows the review queue in the sidebar out of the Components row and onto a row of its own, directly under that row, at the user’s request: the switch now sits on its own line under the row of the plugin, in the band between the Components list and the Source section. The host draws that list itself and offers no slot on the line of a component row nor between the sections, so the plugin draws the row itself (a list item with the data-swarm-review-row-panel attribute, carrying the name of the setting on the left and the control on the right), finds the row of this plugin by the data-plugin-row attribute the host puts on it, inserts the row right behind it, and a MutationObserver puts it back when the host redraws the list. The client half registers no plugins.detail.actions entry any more.  client.js moved from 2294 lines to 2327 lines: the client half draws the host’s own switcher (the primitives package, a platform module of every dynamic client bundle) and falls back to a switch of its own on a host that does not answer that module, and the switch reads and writes the value through the plugin’s own settings store. The sidebar row still follows the switch, live. Nothing else moved: index.js keeps its 2994 lines, the four tools/review modules keep theirs, and the shipped JavaScript set stays at 21 modules and moves from 15247 lines to 15280 lines. The reasons and the evidence are in the requirement of record for this round (.agents/requirements/review-queue-switch-panel.md).",
+        "round": "on-demand role prompts",
+        "updatedBy": "lead — on-demand role prompts",
+        "updatedAt": "2026-12-18",
+        "shippedModules": 23,
+        "shippedJavaScriptLines": 15496,
+        "note": "Stage 3 replaced the composed monolithic skill with a shared engineering policy and on-demand role skills. Recorded spans cover role-policy.js at 43 lines (apply: 31) and the new role-registry.js at 34 lines (claimAgentRole: 18); the shipped set now contains 23 modules.",
         "previous": {
-          "round": "the switch moved into the Components row round",
-          "updatedBy": "lead — the review queue switcher round, the client Remote-namespace wiring, the settings switch and the Code-review style, the review-queue highlight and the Code-review list column, the gear removal from the review-queue list header, the repository facts of the review queue, the module-coverage baseline, the switch moved to the Plugins app component page, the module-coverage baseline, the switch moved into the plugin page head, the module-coverage baseline, the switch moved into the Components row, the module-coverage baseline",
+          "round": "the switch moved onto its own row under the Components row round",
+          "updatedBy": "lead — the review queue switcher round, the client Remote-namespace wiring, the settings switch and the Code-review style, the review-queue highlight and the Code-review list column, the gear removal from the review-queue list header, the repository facts of the review queue, the module-coverage baseline, the switch moved to the Plugins app component page, the module-coverage baseline, the switch moved into the plugin page head, the module-coverage baseline, the switch moved into the Components row, the module-coverage baseline, the switch moved onto its own row under the Components row, the module-coverage baseline",
           "updatedAt": "2026-12-14",
           "shippedModules": 21,
-          "shippedJavaScriptLines": 15247,
-          "note": "This round (lead, 2026-12-14) moved the switch that shows the review queue in the sidebar out of the head band of the plugin's own page and into the Components row the host draws for that page, at the user's request: the switch now sits in the row itself, right behind the switch that enables the plugin. The host draws that list itself and offers no slot on the line of a component row, so the plugin draws the control into the row (a span with the data-swarm-review-row-switch attribute, holding a React root of its own), finds the row of this plugin by the data-plugin-row attribute the host puts on it, and a MutationObserver puts the control back when the host redraws the list. The client half registers no plugins.detail.actions entry any more.  client.js moved from 2159 lines to 2294 lines: the client half draws the host's own switcher (the primitives package, a platform module of every dynamic client bundle) and falls back to a switch of its own on a host that does not answer that module, and the switch reads and writes the value through the plugin's own settings store, because the row hands the control no form of its own. The sidebar row still follows the switch, live. Nothing else moved: index.js keeps its 2994 lines, the four tools/review modules keep theirs, and the shipped JavaScript set stays at 21 modules and moves from 15112 lines to 15247 lines. The reasons and the evidence are in the requirement of record for this round (.agents/requirements/review-queue-switch-row.md).",
+          "shippedJavaScriptLines": 15280,
+          "note": "This round (lead, 2026-12-14) moved the switch that shows the review queue in the sidebar out of the Components row and onto a row of its own, directly under that row, at the user’s request: the switch now sits on its own line under the row of the plugin, in the band between the Components list and the Source section. The host draws that list itself and offers no slot on the line of a component row nor between the sections, so the plugin draws the row itself (a list item with the data-swarm-review-row-panel attribute, carrying the name of the setting on the left and the control on the right), finds the row of this plugin by the data-plugin-row attribute the host puts on it, inserts the row right behind it, and a MutationObserver puts it back when the host redraws the list. The client half registers no plugins.detail.actions entry any more.  client.js moved from 2294 lines to 2327 lines: the client half draws the host’s own switcher (the primitives package, a platform module of every dynamic client bundle) and falls back to a switch of its own on a host that does not answer that module, and the switch reads and writes the value through the plugin’s own settings store. The sidebar row still follows the switch, live. Nothing else moved: index.js keeps its 2994 lines, the four tools/review modules keep theirs, and the shipped JavaScript set stays at 21 modules and moves from 15247 lines to 15280 lines. The reasons and the evidence are in the requirement of record for this round (.agents/requirements/review-queue-switch-panel.md).",
           "previous": {
-            "round": "the switch moved into the plugin page head round",
-            "updatedBy": "lead — the review queue switcher round, the client Remote-namespace wiring, the settings switch and the Code-review style, the review-queue highlight and the Code-review list column, the gear removal from the review-queue list header, the repository facts of the review queue, the module-coverage baseline, the switch moved to the Plugins app component page, the module-coverage baseline, the switch moved into the plugin page head, the module-coverage baseline",
+            "round": "the switch moved into the Components row round",
+            "updatedBy": "lead — the review queue switcher round, the client Remote-namespace wiring, the settings switch and the Code-review style, the review-queue highlight and the Code-review list column, the gear removal from the review-queue list header, the repository facts of the review queue, the module-coverage baseline, the switch moved to the Plugins app component page, the module-coverage baseline, the switch moved into the plugin page head, the module-coverage baseline, the switch moved into the Components row, the module-coverage baseline",
             "updatedAt": "2026-12-14",
             "shippedModules": 21,
-            "shippedJavaScriptLines": 15112,
-            "note": "This round (lead, 2026-12-14) moved the switch that shows the review queue in the sidebar out of the plugin's component page and into the head band of the plugin's own page, at the user's request: the switch now sits on the band that carries the Plugins app's own switch -- the control that enables the plugin -- and the component row keeps no page of its own.  client.js moved from 2148 lines to 2159 lines: the client half registers no plugins.row.config entry any more, it registers one plugins.detail.actions entry that draws only for this package's own page, it draws the host's own switcher (the primitives package, a platform module of every dynamic client bundle) and falls back to a switch of its own on a host that does not answer that module, and the switch reads and writes the value through the plugin's own settings store, because a head contribution is handed the page's subject and no form. The sidebar row still follows the switch, live. Nothing else moved: index.js keeps its 2994 lines, the four tools/review modules keep theirs, and the shipped JavaScript set stays at 21 modules and moves from 15101 lines to 15112 lines. The reasons and the evidence are in the requirement of record for this round (.agents/requirements/review-queue-switch-head.md).",
+            "shippedJavaScriptLines": 15247,
+            "note": "This round (lead, 2026-12-14) moved the switch that shows the review queue in the sidebar out of the head band of the plugin's own page and into the Components row the host draws for that page, at the user's request: the switch now sits in the row itself, right behind the switch that enables the plugin. The host draws that list itself and offers no slot on the line of a component row, so the plugin draws the control into the row (a span with the data-swarm-review-row-switch attribute, holding a React root of its own), finds the row of this plugin by the data-plugin-row attribute the host puts on it, and a MutationObserver puts the control back when the host redraws the list. The client half registers no plugins.detail.actions entry any more.  client.js moved from 2159 lines to 2294 lines: the client half draws the host's own switcher (the primitives package, a platform module of every dynamic client bundle) and falls back to a switch of its own on a host that does not answer that module, and the switch reads and writes the value through the plugin's own settings store, because the row hands the control no form of its own. The sidebar row still follows the switch, live. Nothing else moved: index.js keeps its 2994 lines, the four tools/review modules keep theirs, and the shipped JavaScript set stays at 21 modules and moves from 15112 lines to 15247 lines. The reasons and the evidence are in the requirement of record for this round (.agents/requirements/review-queue-switch-row.md).",
             "previous": {
-              "round": "the switch moved to the Plugins app component page round",
-              "updatedBy": "lead — the review queue switcher round, the client Remote-namespace wiring, the settings switch and the Code-review style, the review-queue highlight and the Code-review list column, the gear removal from the review-queue list header, the repository facts of the review queue, the module-coverage baseline, the switch moved to the Plugins app component page, the module-coverage baseline",
-              "updatedAt": "2026-12-13",
+              "round": "the switch moved into the plugin page head round",
+              "updatedBy": "lead — the review queue switcher round, the client Remote-namespace wiring, the settings switch and the Code-review style, the review-queue highlight and the Code-review list column, the gear removal from the review-queue list header, the repository facts of the review queue, the module-coverage baseline, the switch moved to the Plugins app component page, the module-coverage baseline, the switch moved into the plugin page head, the module-coverage baseline",
+              "updatedAt": "2026-12-14",
               "shippedModules": 21,
-              "shippedJavaScriptLines": 15101,
-              "note": "This round (lead, 2026-12-13) moved the switch that shows the review queue in the sidebar out of the Settings app and onto the plugin's own component page in the Plugins app, at the user's request. client.js moved from 2084 lines to 2148 lines: the client half no longer registers a settings.section, it registers a plugins.row.config component under the key \"dsh-swarm-workflow#swarm-workflow\", renders the switch on the page view (the summary view draws nothing), follows the value of the form the Plugins app hands it, and writes through that form's path-edit op -- so the switch and the sidebar row read one value, and the Settings app no longer carries a \"Swarm workflow\" section. Nothing else moved: index.js keeps its 2994 lines, the four tools/review modules keep theirs, and the shipped JavaScript set moves from 21 modules and 15 037 lines to 21 modules and 15 101 lines. The reasons and the evidence are in the requirement of record for this round (.agents/requirements/review-queue-switch-home.md).",
+              "shippedJavaScriptLines": 15112,
+              "note": "This round (lead, 2026-12-14) moved the switch that shows the review queue in the sidebar out of the plugin's component page and into the head band of the plugin's own page, at the user's request: the switch now sits on the band that carries the Plugins app's own switch -- the control that enables the plugin -- and the component row keeps no page of its own.  client.js moved from 2148 lines to 2159 lines: the client half registers no plugins.row.config entry any more, it registers one plugins.detail.actions entry that draws only for this package's own page, it draws the host's own switcher (the primitives package, a platform module of every dynamic client bundle) and falls back to a switch of its own on a host that does not answer that module, and the switch reads and writes the value through the plugin's own settings store, because a head contribution is handed the page's subject and no form. The sidebar row still follows the switch, live. Nothing else moved: index.js keeps its 2994 lines, the four tools/review modules keep theirs, and the shipped JavaScript set stays at 21 modules and moves from 15101 lines to 15112 lines. The reasons and the evidence are in the requirement of record for this round (.agents/requirements/review-queue-switch-head.md).",
               "previous": {
-                "round": "the repository facts of the review queue round",
-                "updatedBy": "lead — the review queue switcher round, the client Remote-namespace wiring, the settings switch and the Code-review style, the review-queue highlight and the Code-review list column, the gear removal from the review-queue list header, the repository facts of the review queue, the module-coverage baseline",
+                "round": "the switch moved to the Plugins app component page round",
+                "updatedBy": "lead — the review queue switcher round, the client Remote-namespace wiring, the settings switch and the Code-review style, the review-queue highlight and the Code-review list column, the gear removal from the review-queue list header, the repository facts of the review queue, the module-coverage baseline, the switch moved to the Plugins app component page, the module-coverage baseline",
                 "updatedAt": "2026-12-13",
                 "shippedModules": 21,
-                "shippedJavaScriptLines": 15037,
-                "note": "This round (lead, 2026-12-13) gave the review queue the repository facts: the directory the work lives in, the feature branch it is on, and the upstream branch it is based on. A new shipped module, tools/review/repo.mjs (163 lines), is the only module that calls git: every git call is bounded (a four second timeout) and every failure is absorbed, so a directory that is not a repository yields no facts and reading the facts never fails a review. tools/review/store.mjs moved from 233 lines to 294 lines, because the record derives the facts -- the branch that carries the item's revision, else the branch that is checked out; the upstream from the tracked upstream, the remote's default branch, or the remote branch that carries the revision -- while the facts the caller names always win. tools/review/item.mjs moved from 146 lines to 148 lines, because the subject carries the two new fields, and tools/review/index.mjs moved from 50 lines to 57 lines, because the barrel exports the new module. index.js moved from 2977 lines to 2994 lines: the subject schema of the swarm_review tool gained branch and upstream, the output schema gained the repository facts, and the scan reports the facts of the workspace it scanned. client.js moved from 2009 lines to 2084 lines: a queue row now carries the facts under its title (swarm-lab · feature/x → main), the detail carries a Repository card with the directory, the feature branch, the upstream branch, the base revision and the revision, an item that records no repository says so rather than guessing, and the search field matches the facts as well as the title. The shipped JavaScript set moves from 20 modules to 21 modules and from 14 495 lines to 15 037 lines. Nothing else moved: the craft, tools/code-style, tools/lane, tools/lsp and tools/task-graph modules keep their spans. The reasons and the evidence are in the requirement of record for this round (.agents/requirements/review-queue-repository-facts.md).",
+                "shippedJavaScriptLines": 15101,
+                "note": "This round (lead, 2026-12-13) moved the switch that shows the review queue in the sidebar out of the Settings app and onto the plugin's own component page in the Plugins app, at the user's request. client.js moved from 2084 lines to 2148 lines: the client half no longer registers a settings.section, it registers a plugins.row.config component under the key \"dsh-swarm-workflow#swarm-workflow\", renders the switch on the page view (the summary view draws nothing), follows the value of the form the Plugins app hands it, and writes through that form's path-edit op -- so the switch and the sidebar row read one value, and the Settings app no longer carries a \"Swarm workflow\" section. Nothing else moved: index.js keeps its 2994 lines, the four tools/review modules keep theirs, and the shipped JavaScript set moves from 21 modules and 15 037 lines to 21 modules and 15 101 lines. The reasons and the evidence are in the requirement of record for this round (.agents/requirements/review-queue-switch-home.md).",
                 "previous": {
-                  "round": "the review-queue highlight and the Code-review list column round",
-                  "updatedBy": "lead — the review queue switcher round, the client Remote-namespace wiring, the settings switch and the Code-review style, the review-queue highlight and the Code-review list column, the gear removal from the review-queue list header, the module-coverage baseline",
+                  "round": "the repository facts of the review queue round",
+                  "updatedBy": "lead — the review queue switcher round, the client Remote-namespace wiring, the settings switch and the Code-review style, the review-queue highlight and the Code-review list column, the gear removal from the review-queue list header, the repository facts of the review queue, the module-coverage baseline",
                   "updatedAt": "2026-12-13",
-                  "shippedModules": 20,
-                  "shippedJavaScriptLines": 14712,
-                  "note": "This round (lead, 2026-12-13) removed the gear control from the header of the review-queue list column, at the user's request: the header carried a refresh button and a gear that kept only the items with open findings, and the gear read as a settings button. client.js moved from 2030 lines to 2009 lines: the gear button, its label, its toggle state, the filter it drove, its two CSS rules and the empty-state text that named it are gone. The refresh button stays, and its tooltip now says what it reads (\"Read the queue again from .agents/reviews\"), because the page never writes: the queue files are written by the swarm_review tool and by the lanes, so the refresh is how their newest state reaches the list. The queue is no longer filtered by open findings -- an item that still carries open findings is marked in the severity colour instead of being hidden. client.js still has no top-level function. index.js keeps its 2977 lines and the four tools/review modules keep theirs. The shipped JavaScript set moves from 20 modules and 14733 lines to 20 modules and 14712 lines. The reasons and the evidence are in the requirement of record for this round (.agents/requirements/review-queue-gear-removal.md).",
+                  "shippedModules": 21,
+                  "shippedJavaScriptLines": 15037,
+                  "note": "This round (lead, 2026-12-13) gave the review queue the repository facts: the directory the work lives in, the feature branch it is on, and the upstream branch it is based on. A new shipped module, tools/review/repo.mjs (163 lines), is the only module that calls git: every git call is bounded (a four second timeout) and every failure is absorbed, so a directory that is not a repository yields no facts and reading the facts never fails a review. tools/review/store.mjs moved from 233 lines to 294 lines, because the record derives the facts -- the branch that carries the item's revision, else the branch that is checked out; the upstream from the tracked upstream, the remote's default branch, or the remote branch that carries the revision -- while the facts the caller names always win. tools/review/item.mjs moved from 146 lines to 148 lines, because the subject carries the two new fields, and tools/review/index.mjs moved from 50 lines to 57 lines, because the barrel exports the new module. index.js moved from 2977 lines to 2994 lines: the subject schema of the swarm_review tool gained branch and upstream, the output schema gained the repository facts, and the scan reports the facts of the workspace it scanned. client.js moved from 2009 lines to 2084 lines: a queue row now carries the facts under its title (swarm-lab · feature/x → main), the detail carries a Repository card with the directory, the feature branch, the upstream branch, the base revision and the revision, an item that records no repository says so rather than guessing, and the search field matches the facts as well as the title. The shipped JavaScript set moves from 20 modules to 21 modules and from 14 495 lines to 15 037 lines. Nothing else moved: the craft, tools/code-style, tools/lane, tools/lsp and tools/task-graph modules keep their spans. The reasons and the evidence are in the requirement of record for this round (.agents/requirements/review-queue-repository-facts.md).",
                   "previous": {
-                    "round": "the review-queue highlight and Code-review list column round",
-                    "updatedBy": "lead — the review queue switcher round, the client Remote-namespace wiring, the settings switch and the Code-review style, the review-queue highlight and the Code-review list column, the module-coverage baseline",
+                    "round": "the review-queue highlight and the Code-review list column round",
+                    "updatedBy": "lead — the review queue switcher round, the client Remote-namespace wiring, the settings switch and the Code-review style, the review-queue highlight and the Code-review list column, the gear removal from the review-queue list header, the module-coverage baseline",
                     "updatedAt": "2026-12-13",
                     "shippedModules": 20,
-                    "shippedJavaScriptLines": 14733,
-                    "note": "This round (lead, 2026-12-13) added the HIGHLIGHT and the Code-review list column to the review-queue page. client.js moved from 1792 lines to 2030 lines, because the list column now carries the header of the reference Code-review list -- the title, a refresh button, an attention button that keeps only the items with open findings, and a search field -- the segment row became the underline tabs of the reference detail header, each carrying the count of the items it would show, the rows became the reference rows (a mark in the state colour, a two-line title, the facts under it), the first visible item is selected when the page opens and the selected row is marked as the current one, the row that carries open findings is marked in the severity colour with a bar down its left edge, and the count at the end of the sidebar row became a badge in the accent colour. index.js keeps its 2977 lines and the four tools/review modules keep theirs. The shipped JavaScript set moves from 20 modules and 14495 lines to 20 modules and 14733 lines. The reasons and the evidence are in the requirement of record for this round (.agents/requirements/review-queue-highlight-and-list.md).",
+                    "shippedJavaScriptLines": 14712,
+                    "note": "This round (lead, 2026-12-13) removed the gear control from the header of the review-queue list column, at the user's request: the header carried a refresh button and a gear that kept only the items with open findings, and the gear read as a settings button. client.js moved from 2030 lines to 2009 lines: the gear button, its label, its toggle state, the filter it drove, its two CSS rules and the empty-state text that named it are gone. The refresh button stays, and its tooltip now says what it reads (\"Read the queue again from .agents/reviews\"), because the page never writes: the queue files are written by the swarm_review tool and by the lanes, so the refresh is how their newest state reaches the list. The queue is no longer filtered by open findings -- an item that still carries open findings is marked in the severity colour instead of being hidden. client.js still has no top-level function. index.js keeps its 2977 lines and the four tools/review modules keep theirs. The shipped JavaScript set moves from 20 modules and 14733 lines to 20 modules and 14712 lines. The reasons and the evidence are in the requirement of record for this round (.agents/requirements/review-queue-gear-removal.md).",
                     "previous": {
-                      "round": "the settings-switch and Code-review-style round",
-                      "updatedBy": "lead — the review queue switcher round, the client Remote-namespace wiring, the settings switch and the Code-review style, the module-coverage baseline",
+                      "round": "the review-queue highlight and Code-review list column round",
+                      "updatedBy": "lead — the review queue switcher round, the client Remote-namespace wiring, the settings switch and the Code-review style, the review-queue highlight and the Code-review list column, the module-coverage baseline",
                       "updatedAt": "2026-12-13",
                       "shippedModules": 20,
-                      "shippedJavaScriptLines": 14495,
-                      "note": "This round (lead, 2026-12-13) added the HIGHLIGHT and the Code-review list column to the review-queue page. client.js moved from 1792 lines to 2021 lines, because the list column now carries the header of the reference Code-review list -- the title, a refresh button, an attention button that keeps only the items with open findings, and a search field -- the segment row became the underline tabs of the reference detail header, each carrying the count of the items it would show, the rows became the reference rows (a mark in the state colour, a two-line title, the facts under it), the first visible item is selected when the page opens and the selected row is marked as the current one, the row that carries open findings is marked in the severity colour with a bar down its left edge, and the count at the end of the sidebar row became a badge in the accent colour. index.js keeps its 2977 lines and the four tools/review modules keep theirs. The shipped JavaScript set moves from 20 modules and 14495 lines to 20 modules and 14724 lines. The reasons and the evidence are in the requirement of record for this round (.agents/requirements/review-queue-highlight-and-list.md).",
+                      "shippedJavaScriptLines": 14733,
+                      "note": "This round (lead, 2026-12-13) added the HIGHLIGHT and the Code-review list column to the review-queue page. client.js moved from 1792 lines to 2030 lines, because the list column now carries the header of the reference Code-review list -- the title, a refresh button, an attention button that keeps only the items with open findings, and a search field -- the segment row became the underline tabs of the reference detail header, each carrying the count of the items it would show, the rows became the reference rows (a mark in the state colour, a two-line title, the facts under it), the first visible item is selected when the page opens and the selected row is marked as the current one, the row that carries open findings is marked in the severity colour with a bar down its left edge, and the count at the end of the sidebar row became a badge in the accent colour. index.js keeps its 2977 lines and the four tools/review modules keep theirs. The shipped JavaScript set moves from 20 modules and 14495 lines to 20 modules and 14733 lines. The reasons and the evidence are in the requirement of record for this round (.agents/requirements/review-queue-highlight-and-list.md).",
                       "previous": {
-                        "round": "the client Remote-namespace wiring round",
-                        "updatedBy": "lead — the review queue switcher round, the client Remote-namespace wiring, the module-coverage baseline",
+                        "round": "the settings-switch and Code-review-style round",
+                        "updatedBy": "lead — the review queue switcher round, the client Remote-namespace wiring, the settings switch and the Code-review style, the module-coverage baseline",
                         "updatedAt": "2026-12-13",
                         "shippedModules": 20,
-                        "shippedJavaScriptLines": 13610,
-                        "note": "This round (lead, 2026-12-13) wired the review-queue client half to the host Remote face. client.js moved from 829 lines to 978 lines, because the client half now asks the host for the workspace-files namespace (remote.workspaceFiles) beside the Remote carrier and the sessions service, and reads the queue through the namespace; the lookup walks the three shapes the host uses (a service of that name, the property the carrier carries, the registry entry) and tolerates each of them throwing when the namespace was not injected. client.js still has no top-level function. The shipped JavaScript set moves from 20 modules and 13 461 lines to 20 modules and 13 610 lines. Nothing else moved: index.js keeps the span the review queue switcher round recorded it (2 906 lines, buildSwarmToolDefinitions at a 1 156-line span from line 1 377) and the four tools/review modules keep theirs. The reasons and the evidence are in the requirement of record for this round (.agents/requirements/review-queue-switcher.md).",
+                        "shippedJavaScriptLines": 14495,
+                        "note": "This round (lead, 2026-12-13) added the HIGHLIGHT and the Code-review list column to the review-queue page. client.js moved from 1792 lines to 2021 lines, because the list column now carries the header of the reference Code-review list -- the title, a refresh button, an attention button that keeps only the items with open findings, and a search field -- the segment row became the underline tabs of the reference detail header, each carrying the count of the items it would show, the rows became the reference rows (a mark in the state colour, a two-line title, the facts under it), the first visible item is selected when the page opens and the selected row is marked as the current one, the row that carries open findings is marked in the severity colour with a bar down its left edge, and the count at the end of the sidebar row became a badge in the accent colour. index.js keeps its 2977 lines and the four tools/review modules keep theirs. The shipped JavaScript set moves from 20 modules and 14495 lines to 20 modules and 14724 lines. The reasons and the evidence are in the requirement of record for this round (.agents/requirements/review-queue-highlight-and-list.md).",
                         "previous": {
-                          "round": "the review queue switcher round",
-                          "updatedBy": "lead — the review queue switcher round, the module-coverage baseline",
+                          "round": "the client Remote-namespace wiring round",
+                          "updatedBy": "lead — the review queue switcher round, the client Remote-namespace wiring, the module-coverage baseline",
                           "updatedAt": "2026-12-13",
                           "shippedModules": 20,
-                          "shippedJavaScriptLines": 13461,
-                          "note": "This round (lead, 2026-12-13) added the review queue switcher. Four shipped modules are new: tools/review/store.mjs at 233 lines (its longest function, resolveReviewRoot, holds a 33-line span from line 52), tools/review/scan.mjs at 181 lines (scanProposals, 45 lines from line 132), tools/review/item.mjs at 146 lines (normalizeFinding, 24 lines from line 70), and tools/review/index.mjs at 50 lines with no top-level function. index.js moved from 2 658 lines to 2 906 lines, because the swarm_review tool, its operations and its schema were registered there; its longest function, buildSwarmToolDefinitions, grew from a 910-line span at line 1 375 to a 1 156-line span at line 1 377. client.js moved from 148 lines to 829 lines, because the review-queue panel, its store and its page were added there; it still has no top-level function. The shipped JavaScript set moves from 16 modules and 11 922 lines to 20 modules and 13 461 lines. Nothing else moved: craft/inject.mjs, craft/parse-craft.mjs, the three other tools/code-style modules, tools/lane/activity.mjs and the five tools/task-graph modules keep the spans G30 recorded them. The reasons and the evidence are in the requirement of record for this round (.agents/requirements/review-queue-switcher.md).",
+                          "shippedJavaScriptLines": 13610,
+                          "note": "This round (lead, 2026-12-13) wired the review-queue client half to the host Remote face. client.js moved from 829 lines to 978 lines, because the client half now asks the host for the workspace-files namespace (remote.workspaceFiles) beside the Remote carrier and the sessions service, and reads the queue through the namespace; the lookup walks the three shapes the host uses (a service of that name, the property the carrier carries, the registry entry) and tolerates each of them throwing when the namespace was not injected. client.js still has no top-level function. The shipped JavaScript set moves from 20 modules and 13 461 lines to 20 modules and 13 610 lines. Nothing else moved: index.js keeps the span the review queue switcher round recorded it (2 906 lines, buildSwarmToolDefinitions at a 1 156-line span from line 1 377) and the four tools/review modules keep theirs. The reasons and the evidence are in the requirement of record for this round (.agents/requirements/review-queue-switcher.md).",
                           "previous": {
-                            "round": "G30",
-                            "updatedBy": "G30 — round r31 (\"the TypeScript compiler\"), the module-coverage baseline",
+                            "round": "the review queue switcher round",
+                            "updatedBy": "lead — the review queue switcher round, the module-coverage baseline",
                             "updatedAt": "2026-12-13",
-                            "shippedModules": 16,
-                            "shippedJavaScriptLines": 11922,
-                            "note": "This round (G30, 2026-12-13) moved two shipped modules and added a third: tools/lsp/index.mjs from 1 240 lines to 1 474 lines, because the TypeScript arm was wired into it — the language id the host names is normalised to the front end that serves it, the front-end table gained its TypeScript entry, the compiler's discovery chain, its named refusal and the candidate override came with it, and the table of the languages that answer the symbol question was published; its longest function, runJavaAnalysis, keeps its 60-line span and moves from line 867 to line 1 023. tools/code-style/semantic.mjs moved from 769 lines to 778 lines, because the style measurement now asks the compiler for the symbol question only for the languages whose front end answers that question, so TypeScript keeps its text pass and the report says why; its longest function, goPass, keeps its 84-line span and moves from line 429 to line 438. The third module is new: tools/lsp/typescript-semantics/typescript-semantics.mjs at 666 lines, whose longest function, readProject, is 46 lines from line 212. The shipped JavaScript set moves from 15 modules and 11 013 lines to 16 modules and 11 922 lines. Nothing else moved: index.js keeps the span G28 recorded it (2 658 lines, buildSwarmToolDefinitions at 910 lines from line 1 375) — its own text changed only in the provider's description, which names the fourth front end — and client.js, craft/inject.mjs, craft/parse-craft.mjs, the five tools/task-graph modules, the three other tools/code-style modules and tools/lane/activity.mjs are as G26 recorded them. The front ends under tools/lsp/python-semantics/, tools/lsp/java-semantics/ and tools/lsp/go-semantics/ are not shipped JavaScript and are not in this record. The reasons and the evidence are in the requirement of record for this round (.agents/requirements/typescript-compiler-arm.md) and in this file's previous record."
+                            "shippedModules": 20,
+                            "shippedJavaScriptLines": 13461,
+                            "note": "This round (lead, 2026-12-13) added the review queue switcher. Four shipped modules are new: tools/review/store.mjs at 233 lines (its longest function, resolveReviewRoot, holds a 33-line span from line 52), tools/review/scan.mjs at 181 lines (scanProposals, 45 lines from line 132), tools/review/item.mjs at 146 lines (normalizeFinding, 24 lines from line 70), and tools/review/index.mjs at 50 lines with no top-level function. index.js moved from 2 658 lines to 2 906 lines, because the swarm_review tool, its operations and its schema were registered there; its longest function, buildSwarmToolDefinitions, grew from a 910-line span at line 1 375 to a 1 156-line span at line 1 377. client.js moved from 148 lines to 829 lines, because the review-queue panel, its store and its page were added there; it still has no top-level function. The shipped JavaScript set moves from 16 modules and 11 922 lines to 20 modules and 13 461 lines. Nothing else moved: craft/inject.mjs, craft/parse-craft.mjs, the three other tools/code-style modules, tools/lane/activity.mjs and the five tools/task-graph modules keep the spans G30 recorded them. The reasons and the evidence are in the requirement of record for this round (.agents/requirements/review-queue-switcher.md).",
+                            "previous": {
+                              "round": "G30",
+                              "updatedBy": "G30 — round r31 (\"the TypeScript compiler\"), the module-coverage baseline",
+                              "updatedAt": "2026-12-13",
+                              "shippedModules": 16,
+                              "shippedJavaScriptLines": 11922,
+                              "note": "This round (G30, 2026-12-13) moved two shipped modules and added a third: tools/lsp/index.mjs from 1 240 lines to 1 474 lines, because the TypeScript arm was wired into it — the language id the host names is normalised to the front end that serves it, the front-end table gained its TypeScript entry, the compiler's discovery chain, its named refusal and the candidate override came with it, and the table of the languages that answer the symbol question was published; its longest function, runJavaAnalysis, keeps its 60-line span and moves from line 867 to line 1 023. tools/code-style/semantic.mjs moved from 769 lines to 778 lines, because the style measurement now asks the compiler for the symbol question only for the languages whose front end answers that question, so TypeScript keeps its text pass and the report says why; its longest function, goPass, keeps its 84-line span and moves from line 429 to line 438. The third module is new: tools/lsp/typescript-semantics/typescript-semantics.mjs at 666 lines, whose longest function, readProject, is 46 lines from line 212. The shipped JavaScript set moves from 15 modules and 11 013 lines to 16 modules and 11 922 lines. Nothing else moved: index.js keeps the span G28 recorded it (2 658 lines, buildSwarmToolDefinitions at 910 lines from line 1 375) — its own text changed only in the provider's description, which names the fourth front end — and client.js, craft/inject.mjs, craft/parse-craft.mjs, the five tools/task-graph modules, the three other tools/code-style modules and tools/lane/activity.mjs are as G26 recorded them. The front ends under tools/lsp/python-semantics/, tools/lsp/java-semantics/ and tools/lsp/go-semantics/ are not shipped JavaScript and are not in this record. The reasons and the evidence are in the requirement of record for this round (.agents/requirements/typescript-compiler-arm.md) and in this file's previous record."
+                            }
                           }
                         }
                       }
@@ -175,54 +183,76 @@
     },
     {
       "path": "index.js",
-      "lineSpan": 3044,
-      "updatedBy": "developer — the swarm skill lifecycle",
+      "lineSpan": 3118,
+      "updatedBy": "developer — the skill lifecycle fixes",
       "updatedAt": "2026-12-19",
       "previous": {
-        "lineSpan": 3043,
-        "longestFunction": {
-          "name": "buildSwarmToolDefinitions",
-          "span": 1173,
-          "start": 1481
-        },
-        "measuredAtThisCommit": {
-          "lineSpan": 2822,
+        "lineSpan": 3044,
+        "updatedBy": "developer — the swarm skill lifecycle",
+        "updatedAt": "2026-12-19",
+        "previous": {
+          "lineSpan": 3043,
           "longestFunction": {
             "name": "buildSwarmToolDefinitions",
             "span": 1173,
-            "start": 1259
-          }
+            "start": 1481
+          },
+          "measuredAtThisCommit": {
+            "lineSpan": 2822,
+            "longestFunction": {
+              "name": "buildSwarmToolDefinitions",
+              "span": 1173,
+              "start": 1259
+            }
+          },
+          "shippedJavaScriptLines": 16252
         },
-        "shippedJavaScriptLines": 16252
+        "note": "The swarm_skills tool and its wiring were added here: the tool definition, the SWARM_TOOL_SERVICES entry, the plugin skill catalog the tool reads, the loader that keeps that catalog the same one the host registers, and the root resolution the tool and the prompt share. The longest function grew because the new tool definition lives in buildSwarmToolDefinitions.",
+        "longestFunction": {
+          "name": "buildSwarmToolDefinitions",
+          "span": 1340,
+          "start": 1278
+        }
       },
-      "note": "The swarm_skills tool and its wiring were added here: the tool definition, the SWARM_TOOL_SERVICES entry, the plugin skill catalog the tool reads, the loader that keeps that catalog the same one the host registers, and the root resolution the tool and the prompt share. The longest function grew because the new tool definition lives in buildSwarmToolDefinitions.",
+      "note": "The plugin now registers its own skills with the invocation policy their own frontmatter carries: the frontmatter value parser that strips one layer of matching quotes, the registration that passes the policy, the catalog entry that reports it and the refusal of a skill the host would drop all live here, and the shared invocation rule was moved into tools/skills/invocation.mjs. index.js moved from 3044 lines to 3118 lines; buildSwarmToolDefinitions keeps its 1340-line span and moves from line 1278 to line 1336.",
       "longestFunction": {
         "name": "buildSwarmToolDefinitions",
         "span": 1340,
-        "start": 1278
+        "start": 1336
       }
     },
     {
       "path": "role-policy.js",
-      "lineSpan": 124,
-      "updatedBy": "lead — Coordinator auto-enables Teams",
-      "updatedAt": "2026-12-18",
+      "lineSpan": 128,
+      "updatedBy": "developer — the skill lifecycle fixes",
+      "updatedAt": "2026-12-19",
       "previous": {
-        "lineSpan": 43,
-        "updatedBy": "lead — on-demand role prompts",
+        "lineSpan": 124,
+        "updatedBy": "lead — Coordinator auto-enables Teams",
         "updatedAt": "2026-12-18",
-        "note": "The role guard now masks generic inherited spawn tools for nested workers and preserves the Reviewer read-only boundary while the on-demand prompt split lands.",
+        "previous": {
+          "lineSpan": 43,
+          "updatedBy": "lead — on-demand role prompts",
+          "updatedAt": "2026-12-18",
+          "note": "The role guard now masks generic inherited spawn tools for nested workers and preserves the Reviewer read-only boundary while the on-demand prompt split lands.",
+          "longestFunction": {
+            "name": "apply",
+            "span": 31,
+            "start": 13
+          }
+        },
+        "note": "A fresh Swarm Coordinator now enables and persists Agent Teams from agent/created before its first model step. Workers, resumed sessions, and existing or inherited Team choices are excluded; a failed or unapplied selection rejects creation. The policy grew from 43 to 124 lines and apply from 31 to 32 lines; the new enableCoordinatorTeams helper is 28 lines.",
         "longestFunction": {
           "name": "apply",
-          "span": 31,
-          "start": 13
+          "span": 32,
+          "start": 93
         }
       },
-      "note": "A fresh Swarm Coordinator now enables and persists Agent Teams from agent/created before its first model step. Workers, resumed sessions, and existing or inherited Team choices are excluded; a failed or unapplied selection rejects creation. The policy grew from 43 to 124 lines and apply from 31 to 32 lines; the new enableCoordinatorTeams helper is 28 lines.",
+      "note": "The Reviewer preset now allows swarm_skills, the catalog its own prompt tells it to read before it plans, and its refusal names the tool it now allows. role-policy.js moved from 124 lines to 128 lines; apply keeps its 32-line span and moves from line 93 to line 97.",
       "longestFunction": {
         "name": "apply",
         "span": 32,
-        "start": 93
+        "start": 97
       }
     },
     {
@@ -365,20 +395,48 @@
     },
     {
       "path": "tools/skills/index.mjs",
-      "lineSpan": 268,
+      "lineSpan": 211,
       "longestFunction": {
         "name": "scanRoot",
         "span": 77,
-        "start": 117
+        "start": 58
       },
-      "updatedBy": "developer — the swarm skill lifecycle",
+      "updatedBy": "developer — the skill lifecycle fixes",
+      "updatedAt": "2026-12-19",
+      "previous": {
+        "lineSpan": 268,
+        "longestFunction": {
+          "name": "scanRoot",
+          "span": 77,
+          "start": 117
+        },
+        "updatedBy": "developer — the swarm skill lifecycle",
+        "updatedAt": "2026-12-19",
+        "previous": {
+          "lineSpan": 0,
+          "shippedModules": 24,
+          "shippedJavaScriptLines": 16252
+        },
+        "note": "New shipped module: the catalog scanner behind the swarm_skills tool. It resolves the project root by the stated rule, scans the two project roots one level deep for bundle and flat skills, and reads each skill's frontmatter with the parser the plugin already owns."
+      },
+      "note": "The scanner reads the invocation policy through the shared rule in tools/skills/invocation.mjs, so the older spellings the host refuses drop the skill whole, and it reports a plugin skill as modelVisible only when the skill is registered and its own policy keeps it in the model catalog. tools/skills/index.mjs moved from 268 lines to 211 lines; scanRoot keeps its 77-line span and moves from line 117 to line 58."
+    },
+    {
+      "path": "tools/skills/invocation.mjs",
+      "lineSpan": 121,
+      "longestFunction": {
+        "name": "readInvocationPolicy",
+        "span": 37,
+        "start": 85
+      },
+      "updatedBy": "developer — the skill lifecycle fixes",
       "updatedAt": "2026-12-19",
       "previous": {
         "lineSpan": 0,
-        "shippedModules": 24,
-        "shippedJavaScriptLines": 16252
+        "shippedModules": 25,
+        "shippedJavaScriptLines": 16742
       },
-      "note": "New shipped module: the catalog scanner behind the swarm_skills tool. It resolves the project root by the stated rule, scans the two project roots one level deep for bundle and flat skills, and reads each skill's frontmatter with the parser the plugin already owns."
+      "note": "New shipped module: the invocation policy a skill's frontmatter carries, read with the host's own rules. It lives here because the scanner that reports the project skills and the plugin that registers its own skills both need it and must not disagree: the three older spellings the host refuses, the booleans the host accepts and the policy shape the host registers."
     },
     {
       "path": "tools/task-graph/build.mjs",
@@ -426,5 +484,5 @@
       }
     }
   ],
-  "note": "The swarm skill lifecycle round adds one shipped module, tools/skills/index.mjs (268 lines), and grows index.js from 2822 lines to 3044 lines: the swarm_skills tool reads the catalogs a session can load, so the tool definition, the service entry, the plugin skill catalog, the loader that keeps that catalog the host's own, and the shared root resolution were added. The shipped set moves from 24 modules and 16 252 lines to 25 modules and 16 742 lines. The previous baseline is retained in previous; the only pre-existing span that moved is index.js, whose longest function grew with the new tool definition."
+  "note": "The skill lifecycle fixes round adds one shipped module, tools/skills/invocation.mjs (121 lines), and moves the shared invocation rule out of tools/skills/index.mjs into it: the scanner that reports the project skills and the plugin that registers its own skills now read one rule, so a skill the tool calls loadable is a skill the host loads. The rule refuses the three older spellings the host refuses outright (disableModelInvocation, modelInvocable, userInvocable), including modelInvocable, which is the older spelling of disable-model-invocation and not of a third key. The plugin registers its own skills with the invocation policy their own frontmatter carries, so a plugin skill with disable-model-invocation: true is registered and reported modelVisible: false. The frontmatter value parser strips one layer of matching quotes, so a quoted name and a quoted description are reported as the host loads them. The Reviewer preset allows swarm_skills, the catalog its own prompt tells it to read before it plans. index.js moved from 3044 lines to 3118 lines, role-policy.js from 124 to 128, tools/skills/index.mjs from 268 to 211. The shipped set moves from 25 modules and 16 742 lines to 26 modules and 16 884 lines. The previous baseline is retained in previous."
 }

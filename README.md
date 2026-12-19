@@ -104,10 +104,12 @@ directory that holds `.git`, or the session working directory when there is none
 
 The tool reports the host's own precedence: a project skill outranks the plugin's
 skill of the same name, `.dsh/skills` outranks `.agents/skills`, and the loser
-carries `shadowedBy` with the winner's path. A plugin skill the host refused is
-marked `registered: false`; a skill with `disable-model-invocation: true` is marked
-`modelVisible: false`; a skill whose frontmatter the host would reject is reported
-under `dropped` with the reason. The tool writes nothing and returns no skill body:
+carries `shadowedBy` with the winner's path. The plugin registers its own skills
+with the invocation policy their own frontmatter carries, so a plugin skill with
+`disable-model-invocation: true` is registered and marked `modelVisible: false`.
+A plugin skill the host refused is marked `registered: false`; a skill whose
+frontmatter the host would reject is reported under `dropped` with the reason.
+The tool writes nothing and returns no skill body:
 the `skill` tool loads one by its exact name. The filesystem is read at call time,
 so a new, renamed or deleted skill appears in the next call without a restart. The
 view covers the plugin's own skills and the project roots only; the host's user
@@ -134,9 +136,10 @@ and tools.
 | `swarm_delegate_reviewer` | `swarm-reviewer` | Read-only static review with severity, source locations, and unverified criteria |
 
 `role-policy.js` enforces the declared role at tool scope. The Reviewer is
-restricted to read, search, and skill loading; write tools are also disabled in
-its preset. Other roles mask the fixed specialist dispatch tools for nested
-worker Agents. Role ownership is released with the Agent or its scope.
+restricted to read, search, skill loading, and the skill catalog it reads before
+it plans; write tools are also disabled in its preset. Other roles mask the fixed
+specialist dispatch tools for nested worker Agents. Role ownership is released
+with the Agent or its scope.
 
 A fresh Swarm Coordinator session automatically enables and persists Agent
 Teams during `agent/created`, before its first model step; it therefore receives

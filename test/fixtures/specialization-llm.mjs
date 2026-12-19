@@ -92,7 +92,10 @@ function develop(calls, last, result) {
 
 function review(tools, calls, last, result, sha, toolError) {
   assert.ok(tools.includes('read'))
-  assert.ok(tools.every(tool => ['read', 'glob', 'grep', 'skill'].includes(tool)), tools.join(', '))
+  // The Reviewer reads the tree, loads a skill and lists the skills that
+  // apply, which is what its own prompt tells it to do before it plans.
+  assert.ok(tools.includes('swarm_skills'), tools.join(', '))
+  assert.ok(tools.every(tool => ['read', 'glob', 'grep', 'skill', 'swarm_skills'].includes(tool)), tools.join(', '))
   if (!last) return call('read', { file_path: 'review-tree/candidate.txt' })
   if (last === 'read') {
     assert.notEqual(toolError, true)

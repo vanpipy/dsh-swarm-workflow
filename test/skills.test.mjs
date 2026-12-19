@@ -11,12 +11,13 @@
  *   2. The prompts carry the rule and the capture: the discovery rule has one
  *      home, the role skills point at it, the lane report carries the
  *      candidate, and the coordinator's close-out decides it.
- *   3. This suite can fail. Three faults are injected into a copy of the tree,
+ *   3. This suite can fail. Six faults are injected into a copy of the tree,
  *      and the copy's own suite has to go red on every one of them; the
  *      unmodified copy has to stay green.
  *
  * The shipped modules this suite covers:
  *   tools/skills/index.mjs
+ *   tools/skills/invocation.mjs
  *
  * The fault runs are skipped when SWARM_SKILLS_FAULT_RUN=1: that is the mode
  * the copies run in, and a copy that ran the faults itself would copy itself
@@ -39,11 +40,29 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import * as bundle from '../index.js'
+import { readInvocationPolicy } from '../tools/skills/invocation.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const FAULT_RUN = process.env.SWARM_SKILLS_FAULT_RUN === '1'
+
+/**
+ * The paths a fault run copies: everything the suite and the plugin read.
+ */
+const COPY_PATHS = [
+  'index.js',
+  'role-registry.js',
+  'role-policy.js',
+  'craft',
+  'skills',
+  'tools',
+  'worker-prompt.md',
+  'swarm-prompt.md',
+  'package.json',
+  join('test', 'skills.test.mjs'),
+  join('test', 'lib'),
+]
 
 const checks = []
 let failures = 0
@@ -176,6 +195,30 @@ function buildFixture(base) {
     description: 'a skill with a value that is not a boolean',
     extra: ['user-invocable: perhaps'],
   })
+  // The older spelling of the invocation key: the host refuses it outright,
+  // so the skill is dropped whole.
+  writeSkill(join(root, '.agents/skills/legacy-key/SKILL.md'), {
+    name: 'legacy-key',
+    description: 'a skill with the older spelling of the invocation key',
+    extra: ['modelInvocable: true'],
+  })
+  // A quoted name and a quoted description: the host reads the frontmatter as
+  // YAML, so the quotes are syntax and not part of the value.
+  writeSkill(join(root, '.agents/skills/quoted/SKILL.md'), {
+    name: '"quoted-name"',
+    description: '"a quoted description"',
+  })
+  // A comment after the value, and a '#' inside a quoted value: the host
+  // reads YAML, so the comment is not part of the value and the quoted '#'
+  // is.
+  writeSkill(join(root, '.agents/skills/commented/SKILL.md'), {
+    name: 'commented',
+    description: 'a description with a comment # not part of the value',
+  })
+  writeSkill(join(root, '.agents/skills/hash/SKILL.md'), {
+    name: 'hash',
+    description: '"a description with a # inside the quotes"',
+  })
   writeSkill(join(root, '.agents/skills/nested/deep/SKILL.md'), {
     name: 'nested-deep',
     description: 'a skill two levels below the root',
@@ -196,10 +239,11 @@ function buildFixture(base) {
  * @param {object} options - the host's options.
  * @param {string} options.cwd - the session working directory.
  * @param {string[]} [options.refuse] - the skills the host refuses to register.
- * @returns {{ ctx: object, registered: string[] }} the host context and the names it registered.
+ * @returns {{ ctx: object, registered: string[], definitions: object[] }} the host context, the names it registered, and the definitions it took.
  */
 function host({ cwd, refuse = [] }) {
   const registered = []
+  const definitions = []
   const ctx = {
     tools: { register: () => () => {}, getAll: () => [] },
     workingDirectory: { ensure: async () => cwd },
@@ -208,6 +252,7 @@ function host({ cwd, refuse = [] }) {
       register: (definition) => {
         if (refuse.includes(definition.name)) throw new Error('this host refuses the skill')
         registered.push(definition.name)
+        definitions.push(definition)
         return () => {}
       },
     },
@@ -221,7 +266,7 @@ function host({ cwd, refuse = [] }) {
     },
     on: () => () => {},
   }
-  return { ctx, registered }
+  return { ctx, registered, definitions }
 }
 
 /**
@@ -352,6 +397,49 @@ try {
     named(explicit.dropped, 'broken-value') !== undefined && String(named(explicit.dropped, 'broken-value').reason).includes('boolean'),
     JSON.stringify(named(explicit.dropped, 'broken-value')))
 
+  // The older spelling of the invocation key. The host refuses it outright,
+  // so the skill is dropped whole and is never offered as loadable.
+  check('a skill with the legacy modelInvocable spelling is not loadable',
+    named(explicit.project, 'legacy-key') === undefined,
+    JSON.stringify(explicit.project.map((entry) => entry.name)))
+  check('a skill with the legacy modelInvocable spelling is dropped with its reason',
+    named(explicit.dropped, 'legacy-key') !== undefined
+      && String(named(explicit.dropped, 'legacy-key').reason).includes('modelInvocable')
+      && String(named(explicit.dropped, 'legacy-key').reason).includes('disable-model-invocation'),
+    JSON.stringify(named(explicit.dropped, 'legacy-key')))
+
+  // A quoted name and a quoted description: the host reads YAML, so the
+  // quotes are syntax. The reported name is the name the host loads.
+  const quoted = named(explicit.project, 'quoted-name')
+  check('a quoted name is reported without its quotes',
+    quoted !== undefined && quoted.name === 'quoted-name',
+    JSON.stringify(explicit.project.map((entry) => entry.name)))
+  check('a quoted description is reported without its quotes',
+    quoted !== undefined && quoted.description === 'a quoted description',
+    JSON.stringify(quoted?.description))
+  // The comment after an unquoted value, and the '#' inside a quoted value:
+  // the host reads YAML, so the first is not part of the value and the second
+  // is. This is the one step beyond the quotes, and it is not a YAML parser.
+  const commented = named(explicit.project, 'commented')
+  check('a trailing comment is not part of the reported description',
+    commented !== undefined && commented.description === 'a description with a comment',
+    JSON.stringify(commented?.description))
+  const hashed = named(explicit.project, 'hash')
+  check('a quoted value keeps its own hash character',
+    hashed !== undefined && hashed.description === 'a description with a # inside the quotes',
+    JSON.stringify(hashed?.description))
+
+  // The shared rule the scanner and the registration both read.
+  const legacy = readInvocationPolicy([{ key: 'modelInvocable', value: 'true' }])
+  check('the shared rule refuses the legacy modelInvocable spelling',
+    legacy.policy === null && legacy.invalid.includes('modelInvocable')
+      && legacy.invalid.includes('disable-model-invocation'),
+    JSON.stringify(legacy))
+  const canonical = readInvocationPolicy([{ key: 'disable-model-invocation', value: 'true' }])
+  check('the shared rule reads the canonical invocation key',
+    canonical.policy?.modelInvocable === false && canonical.policy?.userInvocable === true,
+    JSON.stringify(canonical))
+
   // The plugin's own catalog, with the flag that says what the host took.
   check('the plugin list carries the host catalog',
     named(explicit.plugin, 'swarm-developer') !== undefined && named(explicit.plugin, 'swarm-craft-python') !== undefined,
@@ -393,6 +481,60 @@ try {
   check('an unknown op is refused with the tool name',
     refused.includes('swarm_skills') && refused.includes('scan'),
     refused)
+
+  // --- the plugin's own skills carry their own invocation policy --------------
+  //
+  // The plugin registers its own skills with the invocation policy their
+  // frontmatter carries. The shipped skills carry no invocation key today, so
+  // the fixture is a copy of the tree whose own role skill asks to stay out of
+  // the model catalog: the copy is the fixture, and the shipped files are
+  // never touched.
+  const policyRoot = mkdtempSync(join(tmpdir(), 'swarm-skills-policy-'))
+  try {
+    const copyRoot = join(policyRoot, 'tree')
+    copyTree(copyRoot)
+    const roleFile = join(copyRoot, 'skills', 'roles', 'tester.md')
+    const roleSource = readFileSync(roleFile, 'utf8').replace(/\r\n/g, '\n')
+    const patchedRole = roleSource.replace(
+      'name: swarm-tester\n',
+      'name: swarm-tester\ndisable-model-invocation: true\n',
+    )
+    check('the fixture role skill carries the invocation key', patchedRole !== roleSource, roleFile)
+    writeFileSync(roleFile, patchedRole, 'utf8')
+    const copy = await import(pathToFileURL(join(copyRoot, 'index.js')).href)
+    const { ctx, definitions } = host({ cwd: fixture.work })
+    const copyWarnings = []
+    const originalWarn = console.warn
+    console.warn = (...args) => { copyWarnings.push(args.map((arg) => String(arg)).join(' ')) }
+    try {
+      copy.apply(ctx)
+    } finally {
+      console.warn = originalWarn
+    }
+    const tester = definitions.find((entry) => entry.name === 'swarm-tester')
+    check('a plugin skill that asks to stay out of the model catalog is registered with modelInvocable:false',
+      tester !== undefined && tester.invocation?.modelInvocable === false,
+      JSON.stringify(tester?.invocation))
+    check('a plugin skill that asks to stay out of the model catalog keeps its slash command',
+      tester !== undefined && tester.invocation?.userInvocable === true,
+      JSON.stringify(tester?.invocation))
+    const copyTools = copy.buildSwarmTools(ctx)
+    const copyTool = copyTools.find((entry) => entry.name === 'swarm_skills')
+    const copyList = await list(copyTool, { root: fixture.root })
+    const testerEntry = named(copyList.plugin, 'swarm-tester')
+    check('a plugin skill that asks to stay out of the model catalog is reported modelVisible:false',
+      testerEntry !== undefined && testerEntry.registered === true && testerEntry.modelVisible === false,
+      JSON.stringify(testerEntry))
+    // The shipped skills carry no invocation key, so their behaviour must not
+    // change: they stay model-visible and they keep their command.
+    const shipped = definitions.find((entry) => entry.name === 'swarm-developer')
+    check('a plugin skill without an invocation key stays model-visible',
+      shipped !== undefined && shipped.invocation?.modelInvocable === true
+        && shipped.invocation?.userInvocable === true,
+      JSON.stringify(shipped?.invocation))
+  } finally {
+    rmSync(policyRoot, { recursive: true, force: true })
+  }
 } finally {
   rmSync(workdir, { recursive: true, force: true })
 }
@@ -439,23 +581,6 @@ check('the coordinator prompt states the final report owes every candidate',
 // --- the proof that this suite can fail --------------------------------------
 
 /**
- * The paths a fault run copies: everything the suite and the plugin read.
- */
-const COPY_PATHS = [
-  'index.js',
-  'role-registry.js',
-  'role-policy.js',
-  'craft',
-  'skills',
-  'tools',
-  'worker-prompt.md',
-  'swarm-prompt.md',
-  'package.json',
-  join('test', 'skills.test.mjs'),
-  join('test', 'lib'),
-]
-
-/**
  * The faults: one wrong line each, and the check that has to notice.
  */
 const FAULTS = [
@@ -479,6 +604,27 @@ const FAULTS = [
     from: '      if (!existsSync(bundle)) continue\n      file = bundle',
     to: '      if (existsSync(bundle)) continue\n      file = bundle',
     fails: 'a bundle skill is discovered',
+  },
+  {
+    name: 'the legacy modelInvocable spelling is accepted',
+    file: 'tools/skills/invocation.mjs',
+    from: "  ['modelinvocable', 'disable-model-invocation'],\n",
+    to: '',
+    fails: 'a skill with the legacy modelInvocable spelling is not loadable',
+  },
+  {
+    name: 'the plugin registers its own skills with no invocation policy',
+    file: 'index.js',
+    from: '        invocation: invocation.policy ?? undefined,\n',
+    to: '',
+    fails: 'a plugin skill that asks to stay out of the model catalog is registered with modelInvocable:false',
+  },
+  {
+    name: 'the reported name keeps the quotes it was written with',
+    file: 'index.js',
+    from: '    const value = frontmatterValue(field[2])',
+    to: '    const value = field[2].trim()',
+    fails: 'a quoted name is reported without its quotes',
   },
 ]
 

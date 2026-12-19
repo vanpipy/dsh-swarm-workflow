@@ -18,14 +18,17 @@
  *   plugin's own skill of the same name.
  * - `name` and `description` are required. `disable-model-invocation: true`
  *   keeps a skill out of the model catalog and out of the loaders;
- *   `user-invocable: false` only removes the `/name` command. A key the host
- *   cannot spell, or a boolean it cannot read, drops the whole skill.
+ *   `user-invocable: false` only removes the `/name` command. The host's
+ *   older spellings (`disableModelInvocation`, `modelInvocable`,
+ *   `userInvocable`) are refused outright, and so is a key the host cannot
+ *   read, or a boolean it cannot read: any of them drops the whole skill.
  *
  * The module never writes. It reads the filesystem and returns what it found.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { parseSkillFile } from '../../index.js'
+import { readInvocationPolicy } from './invocation.mjs'
 
 /**
  * The project roots the host scans, in the order the host scans them.
@@ -42,68 +45,6 @@ export const PROJECT_SKILL_ROOTS = [
 
 /** The bundle file inside a directory skill. */
 const BUNDLE_FILE = 'SKILL.md'
-
-/**
- * The two frontmatter keys the host reads as booleans, and the field each one
- * sets.
- */
-const BOOLEAN_FIELDS = {
-  'disable-model-invocation': 'disableModelInvocation',
-  'user-invocable': 'userInvocable',
-}
-
-/**
- * The values the host accepts for a boolean frontmatter key.
- *
- * The host reads `true` and `false` in the spellings people actually write:
- * `yes`/`no`, `on`/`off` and `1`/`0`, in any case. Anything else is not a
- * boolean, and a skill that carries one is dropped whole.
- */
-const BOOLEAN_VALUES = new Map([
-  ['true', true], ['yes', true], ['on', true], ['1', true],
-  ['false', false], ['no', false], ['off', false], ['0', false],
-])
-
-/**
- * The key the host reads, when the frontmatter spells one of the two boolean
- * keys in a way the host would reject.
- *
- * The spelling is what the host compares, so `disable_model_invocation` and
- * `disableModelInvocation` both name the same key and both miss the spelling
- * the host accepts.
- * @param {string} key - the key as the file wrote it.
- * @returns {string | undefined} the canonical key, when the file named one.
- */
-function booleanFieldFor(key) {
-  const normalized = key.toLowerCase().replace(/[^a-z0-9]/g, '')
-  for (const canonical of Object.keys(BOOLEAN_FIELDS)) {
-    if (canonical.toLowerCase().replace(/[^a-z0-9]/g, '') === normalized) return canonical
-  }
-  return undefined
-}
-
-/**
- * The booleans a skill's frontmatter carries, or the reason the host would
- * drop the skill whole.
- * @param {Array<{ key: string, value: string }>} frontmatter - the frontmatter fields, in file order.
- * @returns {{ values: { disableModelInvocation: boolean, userInvocable: boolean } | null, invalid: string }} the booleans, or the reason there are none.
- */
-function readBooleans(frontmatter) {
-  const values = { disableModelInvocation: false, userInvocable: true }
-  for (const field of frontmatter) {
-    const canonical = booleanFieldFor(field.key)
-    if (canonical === undefined) continue
-    if (field.key !== canonical) {
-      return { values: null, invalid: `the frontmatter key ${JSON.stringify(field.key)} is not spelled ${canonical}` }
-    }
-    const value = BOOLEAN_VALUES.get(field.value.trim().toLowerCase())
-    if (value === undefined) {
-      return { values: null, invalid: `the frontmatter value ${JSON.stringify(field.value)} for ${canonical} is not a boolean` }
-    }
-    values[BOOLEAN_FIELDS[canonical]] = value
-  }
-  return { values, invalid: '' }
-}
 
 /**
  * The skills one scanned root holds.
@@ -163,9 +104,9 @@ function scanRoot(rootDir) {
       dropped.push({ name: discovery, path: file, root: rootDir, reason: 'the frontmatter has no description' })
       continue
     }
-    const booleans = readBooleans(parsed.frontmatter)
-    if (booleans.values === null) {
-      dropped.push({ name: parsed.name, path: file, root: rootDir, reason: booleans.invalid })
+    const invocation = readInvocationPolicy(parsed.frontmatter)
+    if (invocation.policy === null) {
+      dropped.push({ name: parsed.name, path: file, root: rootDir, reason: invocation.invalid })
       continue
     }
     found.push({
@@ -174,8 +115,8 @@ function scanRoot(rootDir) {
       whenToUse: parsed.whenToUse ?? '',
       path: file,
       root: rootDir,
-      modelVisible: booleans.values.disableModelInvocation !== true,
-      userInvocable: booleans.values.userInvocable,
+      modelVisible: invocation.policy.modelInvocable,
+      userInvocable: invocation.policy.userInvocable,
     })
   }
   return { found, dropped }
@@ -247,8 +188,10 @@ export function listSkills({ explicitRoot, cwd, plugin } = {}) {
       path: entry.path,
       registered: entry.registered === true,
       // A skill the host refused is not in the host's catalog at all, so it is
-      // neither registered nor offered to the model.
-      modelVisible: entry.registered === true,
+      // neither registered nor offered to the model. A skill whose own
+      // frontmatter keeps it out of the model catalog is registered and still
+      // not offered to the model.
+      modelVisible: entry.registered === true && entry.modelInvocable !== false,
     }
     // A project entry outranks a runtime entry of the same name.
     const winner = winners.get(entry.name)

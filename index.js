@@ -13,6 +13,7 @@ import { resolve as resolvePath } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { SWARM_ROLES, claimedAgentRole } from './role-registry.js'
 import { craftMessage, createLedger, parseSections, selectCards } from './craft/inject.mjs'
+import { readInvocationPolicy } from './tools/skills/invocation.mjs'
 
 /**
  * Services this plugin needs: prompt assembly, the live agent registry, and the
@@ -497,6 +498,46 @@ function craftPreStepListener(ledger) {
 }
 
 /**
+ * The value of one frontmatter field, as the host reads it.
+ *
+ * The host parses the frontmatter as YAML, so the quotes around a value are
+ * syntax and not part of the value, and a comment that follows the value is
+ * not part of it either. This is not a YAML parser: it strips one layer of
+ * matching quotes and one trailing comment, and it reads nothing else. A
+ * value it cannot read is kept as it was written, so the refusal is visible
+ * instead of silent.
+ * @param {string} raw - the text after the colon.
+ * @returns {string} the value.
+ */
+function frontmatterValue(raw) {
+  const text = String(raw ?? '').trim()
+  let end = text.length
+  let quote = ''
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index]
+    if (quote !== '') {
+      if (character === quote) quote = ''
+      continue
+    }
+    if (character === '"' || character === "'") {
+      quote = character
+      continue
+    }
+    // A comment starts at a '#' that opens the value or follows a space; a
+    // '#' inside a quoted value is part of the value.
+    if (character === '#' && (index === 0 || text[index - 1] === ' ' || text[index - 1] === '\t')) {
+      end = index
+      break
+    }
+  }
+  const value = text.slice(0, end).trim()
+  if (value.length < 2) return value
+  const first = value[0]
+  if ((first === '"' || first === "'") && value[value.length - 1] === first) return value.slice(1, -1)
+  return value
+}
+
+/**
  * Split a skill file into its frontmatter fields and its body.
  *
  * The skill file keeps the standard frontmatter shape, so its name and
@@ -516,10 +557,11 @@ export function parseSkillFile(raw, fallbackName = 'swarm-role', fallbackDescrip
   for (const line of match[1].split(/\r?\n/)) {
     const field = /^([A-Za-z][\w-]*):\s*(.*)$/.exec(line)
     if (field === null) continue
-    fields[field[1].toLowerCase()] = field[2].trim()
+    const value = frontmatterValue(field[2])
+    fields[field[1].toLowerCase()] = value
     // The spelling the file used is kept beside the parsed field: the host
     // reads two boolean keys, and a key it cannot spell drops the whole skill.
-    frontmatter.push({ key: field[1], value: field[2].trim() })
+    frontmatter.push({ key: field[1], value })
   }
   return {
     name: fields.name ?? fallbackName,
@@ -1092,6 +1134,22 @@ function reportRefusedProvider(error) {
 function reportRefusedSkill(name, error) {
   const reason = error instanceof Error ? error.message : String(error)
   console.warn(`swarm: the host refused to register the skill "${name}": ${reason}`)
+}
+
+/**
+ * Report a skill the plugin did not register because its own frontmatter
+ * carries an invocation key the host cannot read.
+ *
+ * The host drops such a skill whole, so registering it would put a skill in
+ * the catalog that the host refuses to load. The skill stays unregistered and
+ * the reason is reported, because a skill that is missing from the catalog
+ * and missing from the report is a skill that is simply gone.
+ * @param {string} name - the name of the skill.
+ * @param {string} reason - why the skill was not registered.
+ * @returns {void}
+ */
+function reportUnreadableSkill(name, reason) {
+  console.warn(`swarm: the skill "${name}" was not registered: ${reason}`)
 }
 
 /**
@@ -2814,6 +2872,11 @@ export function apply(ctx) {
     pluginSkillCatalog.clear()
     for (const [index, file] of files.entries()) {
       const parsed = parseSkillFile(bodies[index], fallbackSkillName(file), DEFAULT_SKILL_DESCRIPTION)
+      // The host reads the invocation policy from the skill's own frontmatter,
+      // so the plugin registers the skill with that policy and not with the
+      // host's default: a skill that asks to stay out of the model catalog
+      // has to stay out of it.
+      const invocation = readInvocationPolicy(parsed.frontmatter)
       const definition = {
         name: parsed.name,
         // The description in the file is the file's own text and stays byte for
@@ -2824,6 +2887,7 @@ export function apply(ctx) {
         content: parsed.content,
         source: SKILL_SOURCE,
         whenToUse: parsed.whenToUse ?? DEFAULT_WHEN_TO_USE,
+        invocation: invocation.policy ?? undefined,
       }
       // The catalog entry is the skill the host was given, kept so the skill
       // catalog tool reports the host's own catalog and cannot drift from it.
@@ -2835,8 +2899,18 @@ export function apply(ctx) {
         file: file.replace(/^\.\//, ''),
         path: fileURLToPath(new URL(file, import.meta.url)),
         registered: false,
+        // What the host was told about this skill's own policy, so the skill
+        // catalog tool can report it without reading the file again.
+        modelInvocable: invocation.policy?.modelInvocable ?? false,
       }
       pluginSkillCatalog.set(definition.name, entry)
+      if (invocation.policy === null) {
+        // The host would drop this skill whole: its frontmatter names an
+        // invocation key the host cannot read. It is not registered, and the
+        // reason is reported, so the missing skill is explained.
+        reportUnreadableSkill(definition.name, invocation.invalid)
+        continue
+      }
       registerSkill(definition, entry)
     }
   }

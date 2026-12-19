@@ -7,7 +7,11 @@ export const Config = Schema.object({
   role: Schema.union(SWARM_ROLES).required(),
 })
 
-const reviewTools = new Set(['read', 'grep', 'glob', 'skill'])
+// The Reviewer reads the tree and loads the guidance it needs. Listing the
+// skills that exist is a read: the discovery rule in the worker prompt tells
+// every lane to call swarm_skills before it plans, and a preset that refuses
+// the tool its own prompt names is a preset that cannot follow the rule.
+const reviewTools = new Set(['read', 'grep', 'glob', 'skill', 'swarm_skills'])
 const specialistTools = ['swarm_delegate_developer', 'swarm_delegate_reviewer', 'swarm_delegate_tester']
 
 /**
@@ -94,7 +98,7 @@ export function apply(ctx, { role }) {
   // The preset's guard also denies tools added directly to the agent scope,
   // which an inherited-tool mask alone cannot remove.
   if (role === 'reviewer') {
-    ctx.tools.guard(({ name }) => reviewTools.has(name) ? undefined : 'The Swarm Reviewer may only read, search, and load skills.')
+    ctx.tools.guard(({ name }) => reviewTools.has(name) ? undefined : 'The Swarm Reviewer may only read, search, load, and list skills.')
   }
 
   const masks = new Set()

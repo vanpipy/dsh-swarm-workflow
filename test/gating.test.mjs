@@ -346,6 +346,7 @@ async function scenarios(makeHost, label) {
       cpSync(join(root, 'role-registry.js'), join(sandbox, 'role-registry.js'))
       cpSync(join(root, 'skills'), join(sandbox, 'skills'), { recursive: true })
       cpSync(join(root, 'craft'), join(sandbox, 'craft'), { recursive: true })
+      cpSync(join(root, 'tools'), join(sandbox, 'tools'), { recursive: true })
       const copy = await import(pathToFileURL(join(sandbox, 'swarm-bundle.mjs')).href)
       const sandboxRegistry = await import(pathToFileURL(join(sandbox, 'role-registry.js')).href)
       sandboxRegistry.claimAgentRole({ id: 'a1' }, 'coordinator')
