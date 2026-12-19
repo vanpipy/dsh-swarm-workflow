@@ -73,7 +73,7 @@
       "longestFunction": {
         "name": "buildSwarmToolDefinitions",
         "span": 1341,
-        "start": 1542
+        "start": 1585
       },
       "updatedBy": "lead — wave-4 host-parity fixes to the frontmatter reader",
       "updatedAt": "2026-12-20",
@@ -98,7 +98,7 @@
         },
         "note": "The frontmatter is read as YAML, the way the host reads it: a quoted value carries no quotes, an escape inside a double-quoted value is decoded, a doubled apostrophe is one apostrophe, a quoted key is the property it spells, and a value the host cannot read drops the whole skill with the reason. The reader covers single-line scalars only; a block scalar, an anchor, an alias and a flow collection are refused rather than misread. The plugin skill catalog carries the reason a skill the host refused, so the tool reports it under dropped."
       },
-      "note": "The YAML reader now refuses the host-invalid plain scalars and keys the reviewer listed (reserved and misplaced leading indicators, a colon followed by whitespace in a plain value, a mapping colon without separation, duplicate keys, and a value continued after blank or comment lines), decodes every YAML escape the host decodes, and the dropped-entry schema declares the source property a refused plugin skill already carries. index.js moved from 3342 to 3386 lines; buildSwarmToolDefinitions grew from 1340 to 1341 lines and keeps its start at line 1542."
+      "note": "The YAML reader now refuses the host-invalid plain scalars and keys the reviewer listed (reserved and misplaced leading indicators, a colon followed by whitespace in a plain value, a mapping colon without separation, duplicate keys, and a value continued after blank or comment lines), decodes every YAML escape the host decodes, and the dropped-entry schema declares the source property a refused plugin skill already carries. index.js moved from 3342 to 3386 lines; buildSwarmToolDefinitions grew from 1340 to 1341 lines and moved its start from line 1542 to line 1585, with the next top-level declaration at line 2926."
     },
     {
       "path": "role-policy.js",

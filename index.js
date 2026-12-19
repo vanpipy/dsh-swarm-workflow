@@ -2770,7 +2770,7 @@ export function buildSwarmToolDefinitions(ctx) {
         'The precedence is the host\'s own: a project skill outranks the plugin\'s own skill of the same name, .dsh/skills outranks .agents/skills, and the first entry of a name wins inside a layer. ' +
         'The loser carries shadowedBy with the winner\'s path; that is the only name the winner and loser relation has. ' +
         'A plugin skill the host refused is marked registered:false, and a skill with disable-model-invocation:true is marked modelVisible:false, because the host keeps it out of the model catalog and the loaders. ' +
-        'A skill whose frontmatter the host would reject is not offered as loadable: it is reported under dropped, with the reason. ' +
+        'A skill whose frontmatter cannot be read, because the host would reject it or because it needs YAML beyond this deliberately small reader, is not offered as loadable: it is reported under dropped, with the reason. ' +
         'The tool writes nothing and never returns a skill body; it says which skills exist, and the skill tool loads one by its exact name. ' +
         'The filesystem is read at call time, so a new, renamed or deleted skill shows up in the next call without a restart. ' +
         'It covers the plugin\'s own skills and the project roots only; the host\'s user skill roots and its bundled skill directory are outside this tool.',
@@ -2847,7 +2847,7 @@ export function buildSwarmToolDefinitions(ctx) {
             },
             dropped: {
               type: 'array',
-              description: 'The skills the host would drop, with the reason.',
+              description: 'The skills this tool refused, with the reason: skills the host would drop, and valid YAML this reader deliberately does not read.',
               items: {
                 type: 'object',
                 properties: {

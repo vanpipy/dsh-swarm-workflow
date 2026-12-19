@@ -125,8 +125,10 @@ Reading a subset means refusing some valid YAML. The host loads block scalars
 (`description: >-` or `|`), multi-line quoted or plain values, anchors, aliases and
 flow collections; this reader reports each of those as `dropped` with the reason
 rather than returning part of the value. A value continued on a later line is
-refused even when blank lines or comments sit between the lines. These refusals are
-deliberately stricter than the host, not host errors.
+refused even when blank lines or comments sit between the lines, as is any other
+line that is not a supported single-line mapping entry, such as a top-level list or
+a nested mapping. These refusals are deliberately stricter than the host, not host
+errors.
 
 The reader is also deliberately stricter than the host on one invocation spelling:
 a near-canonical key such as `modelinvocable` or `disable_model_invocation` is
