@@ -19,11 +19,15 @@
  *   that carries one of them. `modelInvocable` is the older spelling of
  *   `disable-model-invocation`, not of a third key: it asks for the same
  *   thing, so it is refused the same way.
- * - A boolean is `true` or `false`, `yes` or `no`, `on` or `off`, `1` or `0`,
- *   in any case. Anything else is not a boolean, and the host refuses the skill.
- * - The host compares the key exactly, so a key it cannot read is a key it
- *   ignores. This plugin refuses such a skill instead, because a skill the
- *   host reads differently is a skill whose catalog entry cannot be trusted.
+ * - A boolean is a YAML boolean (`true` or `false`), the number `1` or `0`,
+ *   or the string `1`, `0`, `true`, `false`, `yes`, `no`, `on` or `off`, in
+ *   any case. The host compares the value without trimming it, so `" true "`
+ *   is not a boolean: the host refuses the skill, and so does this plugin.
+ * - The host ignores a frontmatter key it does not know. This plugin refuses
+ *   a near-canonical spelling (`disable_model_invocation`, `modelinvocable`,
+ *   `user_invocable`, ...) instead, because a skill that asks for a policy the
+ *   host will not apply is a skill whose policy nobody can read. The refusal
+ *   is deliberate, and it is stricter than the host.
  */
 
 /**
@@ -53,8 +57,10 @@ const REFUSED_SPELLINGS = new Map([
  * The values the host accepts for a boolean frontmatter key.
  *
  * The host reads `true` and `false` in the spellings people actually write:
- * `yes`/`no`, `on`/`off` and `1`/`0`, in any case. Anything else is not a
- * boolean, and a skill that carries one is dropped whole.
+ * `yes`/`no`, `on`/`off` and `1`/`0`, in any case, and the numbers `1` and
+ * `0`. The value is compared without trimming it, so `" true "` is none of
+ * them. Anything else is not a boolean, and a skill that carries one is
+ * dropped whole.
  * @type {Map<string, boolean>}
  */
 const BOOLEAN_VALUES = new Map([
@@ -101,7 +107,10 @@ export function readInvocationPolicy(frontmatter) {
     if (key !== canonical) {
       return { policy: null, invalid: `the frontmatter key ${JSON.stringify(key)} is not spelled ${canonical}` }
     }
-    const value = BOOLEAN_VALUES.get(String(field?.value ?? '').trim().toLowerCase())
+    // The host reads the value as YAML wrote it and compares it without
+    // trimming it: a quoted value keeps the spaces it holds, and a padded
+    // value is not a boolean.
+    const value = BOOLEAN_VALUES.get(String(field?.value ?? '').toLowerCase())
     if (value === undefined) {
       return {
         policy: null,

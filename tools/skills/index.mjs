@@ -20,8 +20,15 @@
  *   keeps a skill out of the model catalog and out of the loaders;
  *   `user-invocable: false` only removes the `/name` command. The host's
  *   older spellings (`disableModelInvocation`, `modelInvocable`,
- *   `userInvocable`) are refused outright, and so is a key the host cannot
- *   read, or a boolean it cannot read: any of them drops the whole skill.
+ *   `userInvocable`) are refused outright, and so is a boolean the host
+ *   cannot read: any of them drops the whole skill.
+ * - The host ignores a frontmatter key it does not know. This plugin refuses
+ *   a near-canonical spelling (`disable_model_invocation`, `modelinvocable`,
+ *   `user_invocable`, ...) instead, because a skill that asks for a policy the
+ *   host will not apply is a skill whose policy nobody can read. The refusal
+ *   is deliberate, and it is stricter than the host.
+ * - A frontmatter the plugin cannot read as YAML drops the whole skill too,
+ *   and the skill is reported under `dropped` with the reason.
  *
  * The module never writes. It reads the filesystem and returns what it found.
  */
@@ -96,6 +103,13 @@ function scanRoot(rootDir) {
     // The same parser the plugin reads its own skills with: the frontmatter is
     // read once, in one place, so the two can never disagree about a shape.
     const parsed = parseSkillFile(raw, '', '')
+    if (parsed.invalid !== undefined) {
+      // The host would fail to read this frontmatter, and the host drops a
+      // skill whose frontmatter it cannot read. The skill is dropped here
+      // too, with the reason, so the missing skill is explained.
+      dropped.push({ name: discovery, path: file, root: rootDir, reason: parsed.invalid.reason })
+      continue
+    }
     if (parsed.name.length === 0) {
       dropped.push({ name: discovery, path: file, root: rootDir, reason: 'the frontmatter has no name' })
       continue
@@ -179,6 +193,18 @@ export function listSkills({ explicitRoot, cwd, plugin } = {}) {
   }
   const pluginEntries = []
   for (const entry of plugin?.values?.() ?? []) {
+    // A skill the host refused, or whose frontmatter the plugin could not
+    // read, is reported under `dropped` with the reason. The entry stays in
+    // the plugin list as not registered and not visible to the model, so the
+    // refusal is visible in both places.
+    if (typeof entry.reason === 'string' && entry.reason.length > 0) {
+      dropped.push({
+        name: entry.name,
+        source: entry.source,
+        path: entry.path,
+        reason: entry.reason,
+      })
+    }
     const item = {
       name: entry.name,
       description: entry.description,

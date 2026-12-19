@@ -498,43 +498,222 @@ function craftPreStepListener(ledger) {
 }
 
 /**
- * The value of one frontmatter field, as the host reads it.
- *
- * The host parses the frontmatter as YAML, so the quotes around a value are
- * syntax and not part of the value, and a comment that follows the value is
- * not part of it either. This is not a YAML parser: it strips one layer of
- * matching quotes and one trailing comment, and it reads nothing else. A
- * value it cannot read is kept as it was written, so the refusal is visible
- * instead of silent.
- * @param {string} raw - the text after the colon.
- * @returns {string} the value.
+ * The characters YAML's own escapes stand for.
+ * @type {Map<string, string>}
  */
-function frontmatterValue(raw) {
-  const text = String(raw ?? '').trim()
-  let end = text.length
-  let quote = ''
+const YAML_ESCAPES = new Map([
+  ['"', '"'], ['\\', '\\'], ['/', '/'], ['n', '\n'], ['t', '\t'],
+  ['r', '\r'], ['0', '\0'], ['b', '\b'], ['f', '\f'],
+])
+
+/**
+ * Read one escape inside a double-quoted value.
+ *
+ * The host reads a double-quoted value with YAML's own escapes. An escape the
+ * host does not know is not a value the host can read, so it is refused here
+ * too.
+ * @param {string} text - the value's text.
+ * @param {number} index - the index of the backslash.
+ * @returns {{ value: string, error: string, next: number }} the character, why there is none, and where the value continues.
+ */
+function readEscape(text, index) {
+  const kind = text[index + 1]
+  if (kind === undefined) return { value: '', error: 'the escape ends the value', next: index + 1 }
+  if (kind === 'u' || kind === 'x' || kind === 'U') {
+    const length = kind === 'u' ? 4 : kind === 'x' ? 2 : 8
+    const digits = text.slice(index + 2, index + 2 + length)
+    if (!/^[0-9a-fA-F]+$/.test(digits) || digits.length !== length) {
+      return { value: '', error: `the escape "\\${kind}${digits}" is not a code point YAML knows`, next: index + 2 }
+    }
+    const code = parseInt(digits, 16)
+    if (!Number.isFinite(code) || code > 0x10ffff) {
+      return { value: '', error: `the escape "\\${kind}${digits}" names a code point that does not exist`, next: index + 2 }
+    }
+    return { value: String.fromCodePoint(code), error: '', next: index + 2 + length }
+  }
+  const value = YAML_ESCAPES.get(kind)
+  if (value === undefined) return { value: '', error: `the escape "\\${kind}" is not one YAML knows`, next: index + 2 }
+  return { value, error: '', next: index + 2 }
+}
+
+/**
+ * Read one plain YAML scalar.
+ *
+ * A plain scalar starts with a character that is not a quote, so the quotes
+ * it may hold are ordinary characters. A `#` that opens the value or follows
+ * a space starts a comment, and the value ends there.
+ * @param {string} text - the text after the key's colon.
+ * @returns {{ value: string, error: string, end: number }} the value, why there is none, and where the scalar ended.
+ */
+function readPlainScalar(text) {
+  let cut = text.length
   for (let index = 0; index < text.length; index += 1) {
     const character = text[index]
-    if (quote !== '') {
-      if (character === quote) quote = ''
-      continue
-    }
-    if (character === '"' || character === "'") {
-      quote = character
-      continue
-    }
-    // A comment starts at a '#' that opens the value or follows a space; a
-    // '#' inside a quoted value is part of the value.
     if (character === '#' && (index === 0 || text[index - 1] === ' ' || text[index - 1] === '\t')) {
-      end = index
+      cut = index
       break
     }
   }
-  const value = text.slice(0, end).trim()
-  if (value.length < 2) return value
+  const raw = text.slice(0, cut)
+  const value = raw.trim()
+  // YAML reserves these characters, so a value that starts with one is not a
+  // plain scalar: it is a construct this reader does not read. The value is
+  // refused rather than reported wrong.
   const first = value[0]
-  if ((first === '"' || first === "'") && value[value.length - 1] === first) return value.slice(1, -1)
-  return value
+  if (first === '|' || first === '>') {
+    return { value: '', error: 'a block scalar is not a single-line value', end: 0 }
+  }
+  if (first === '&' || first === '*') {
+    return { value: '', error: 'an anchor or an alias is not a single-line value', end: 0 }
+  }
+  if (first === '{' || first === '[') {
+    return { value: '', error: 'a flow collection is not a single-line value', end: 0 }
+  }
+  return { value, error: '', end: raw.trimEnd().length }
+}
+
+/**
+ * Read one double-quoted YAML scalar.
+ *
+ * The closing quote is the one that is not escaped, and the escapes inside
+ * the value are decoded. A `#` inside the quotes is part of the value.
+ * @param {string} text - the text after the key's colon.
+ * @returns {{ value: string, error: string, end: number }} the value, why there is none, and where the scalar ended.
+ */
+function readDoubleQuoted(text) {
+  let value = ''
+  let index = 1
+  while (index < text.length) {
+    const character = text[index]
+    if (character === '\\') {
+      const escape = readEscape(text, index)
+      if (escape.error !== '') return { value: '', error: escape.error, end: text.length }
+      value += escape.value
+      index = escape.next
+      continue
+    }
+    if (character === '"') return { value, error: '', end: index + 1 }
+    value += character
+    index += 1
+  }
+  return { value: '', error: 'the quoted value has no closing quote', end: text.length }
+}
+
+/**
+ * Read one single-quoted YAML scalar.
+ *
+ * A doubled quote is one apostrophe, and it does not close the value.
+ * @param {string} text - the text after the key's colon.
+ * @returns {{ value: string, error: string, end: number }} the value, why there is none, and where the scalar ended.
+ */
+function readSingleQuoted(text) {
+  let value = ''
+  let index = 1
+  while (index < text.length) {
+    const character = text[index]
+    if (character === "'") {
+      if (text[index + 1] === "'") {
+        value += "'"
+        index += 2
+        continue
+      }
+      return { value, error: '', end: index + 1 }
+    }
+    value += character
+    index += 1
+  }
+  return { value: '', error: 'the quoted value has no closing quote', end: text.length }
+}
+
+/**
+ * Read one single-line YAML scalar.
+ *
+ * The host parses the frontmatter as YAML, so a value is read by YAML's
+ * rules: a plain scalar carries no quotes at all, a quoted scalar carries
+ * none once the quotes are read as syntax, and an escape inside a
+ * double-quoted value is decoded.
+ *
+ * This reader is not a YAML parser. It reads single-line scalars only: block
+ * scalars (`description: >-`), multi-line values, anchors, aliases, flow
+ * mappings, duplicate keys and the type coercion YAML applies to `name` and
+ * `description` are outside it. A value it cannot read is refused, so the
+ * skill that carries it is refused too instead of silently misread.
+ * @param {string} raw - the text after the key's colon.
+ * @returns {{ value: string, error: string, end: number }} the value, why there is none, and where the scalar ended.
+ */
+function readYamlScalar(raw) {
+  const text = String(raw ?? '')
+  const first = text[0]
+  if (first === '"') return readDoubleQuoted(text)
+  if (first === "'") return readSingleQuoted(text)
+  return readPlainScalar(text)
+}
+
+/**
+ * Read what follows a scalar.
+ *
+ * YAML allows whitespace and a comment after a scalar, and nothing else:
+ * text there is not YAML the host can read.
+ * @param {string} rest - the text after the scalar.
+ * @returns {string} why the text is not YAML, when it is not.
+ */
+function readTrailer(rest) {
+  const text = String(rest ?? '')
+  const trimmed = text.trim()
+  if (trimmed.length === 0) return ''
+  if (trimmed.startsWith('#') && /^\s/.test(text)) return ''
+  return `the text ${JSON.stringify(trimmed)} follows the value`
+}
+
+/**
+ * Read the value of one frontmatter field.
+ * @param {string} text - the text after the key's colon.
+ * @returns {{ value: string, error: string }} the value, or why there is none.
+ */
+function readFieldValue(text) {
+  const raw = String(text ?? '')
+  // The space after the colon belongs to the syntax, not to the value: YAML
+  // reads the value after it.
+  const start = raw.length - raw.trimStart().length
+  const scalar = readYamlScalar(raw.slice(start))
+  if (scalar.error !== '') return { value: '', error: scalar.error }
+  const trailer = readTrailer(raw.slice(start + scalar.end))
+  if (trailer !== '') return { value: '', error: trailer }
+  return { value: scalar.value, error: '' }
+}
+
+/**
+ * Read one frontmatter line: its key and its value.
+ *
+ * A key is written plainly or as a quoted YAML scalar, and the host reads
+ * both as the property name. A quoted key is read by the same rules as a
+ * quoted value, so `"modelInvocable"` is the property `modelInvocable` — the
+ * older spelling the host refuses — and not a key nobody can read.
+ * @param {string} line - the line as the file wrote it.
+ * @returns {{ key: string, value: string, error: string } | null} the field, or null when the line carries no field.
+ */
+function readFrontmatterField(line) {
+  const text = String(line ?? '')
+  const first = text[0]
+  if (first === '"' || first === "'") {
+    const key = readYamlScalar(text)
+    if (key.error !== '') return { key: '', value: '', error: `the key could not be read: ${key.error}` }
+    const rest = text.slice(key.end)
+    const colon = /^\s*:/.exec(rest)
+    if (colon === null) return { key: key.value, value: '', error: `the key ${JSON.stringify(key.value)} is not followed by a colon` }
+    const value = readFieldValue(rest.slice(colon[0].length))
+    if (value.error !== '') {
+      return { key: key.value, value: '', error: `the value of ${JSON.stringify(key.value)} could not be read: ${value.error}` }
+    }
+    return { key: key.value, value: value.value, error: '' }
+  }
+  const field = /^([A-Za-z][\w-]*)\s*:(.*)$/.exec(text)
+  if (field === null) return null
+  const value = readFieldValue(field[2])
+  if (value.error !== '') {
+    return { key: field[1], value: '', error: `the value of ${JSON.stringify(field[1])} could not be read: ${value.error}` }
+  }
+  return { key: field[1], value: value.value, error: '' }
 }
 
 /**
@@ -542,26 +721,52 @@ function frontmatterValue(raw) {
  *
  * The skill file keeps the standard frontmatter shape, so its name and
  * description live in one place instead of being duplicated in this module.
+ *
+ * The frontmatter is read by YAML's rules for single-line scalars: a quoted
+ * value carries no quotes, a plain value carries the quotes it holds as
+ * ordinary characters, a trailing comment is not part of the value, and a
+ * quoted key is the property name it spells. A line whose value is not YAML
+ * the host can read — an unterminated quote, an escape YAML does not know,
+ * text after a closing quote — is reported through `invalid`, and the skill
+ * that carries it is not loadable. Block scalars, multi-line values,
+ * anchors, aliases, flow mappings and duplicate keys are outside this
+ * reader.
  * @param {string} raw - the raw file content.
  * @param {string} [fallbackName] - the name used when the file has no frontmatter.
  * @param {string} [fallbackDescription] - the description used when the file has none.
- * @returns {{ name: string, description: string, whenToUse: string | null, frontmatter: Array<{ key: string, value: string }>, content: string }} the parsed skill.
+ * @returns {{ name: string, description: string, whenToUse: string | null, frontmatter: Array<{ key: string, value: string }>, content: string, invalid: { field: string, reason: string } | undefined }} the parsed skill, and why it cannot be read when it cannot.
  */
 export function parseSkillFile(raw, fallbackName = 'swarm-role', fallbackDescription = DEFAULT_SKILL_DESCRIPTION) {
   const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(raw)
   if (match === null) {
-    return { name: fallbackName, description: fallbackDescription, whenToUse: null, frontmatter: [], content: raw }
+    return { name: fallbackName, description: fallbackDescription, whenToUse: null, frontmatter: [], content: raw, invalid: undefined }
   }
   const fields = {}
   const frontmatter = []
-  for (const line of match[1].split(/\r?\n/)) {
-    const field = /^([A-Za-z][\w-]*):\s*(.*)$/.exec(line)
+  let invalid
+  const lines = match[1].split(/\r?\n/)
+  for (const [index, line] of lines.entries()) {
+    const field = readFrontmatterField(line)
     if (field === null) continue
-    const value = frontmatterValue(field[2])
-    fields[field[1].toLowerCase()] = value
+    if (field.error !== '') {
+      invalid = { field: field.key, reason: `the frontmatter could not be read as YAML: ${field.error}` }
+      break
+    }
+    // A value that continues on the next line is not a single-line value: the
+    // host folds it into one string, and this reader refuses it rather than
+    // report the first line of it.
+    const next = lines[index + 1]
+    if (next !== undefined && next.trim().length > 0 && /^[ \t]/.test(next)) {
+      invalid = {
+        field: field.key,
+        reason: `the frontmatter could not be read as YAML: the value of ${JSON.stringify(field.key)} continues on the next line, which this reader does not read`,
+      }
+      break
+    }
+    fields[field.key.toLowerCase()] = field.value
     // The spelling the file used is kept beside the parsed field: the host
     // reads two boolean keys, and a key it cannot spell drops the whole skill.
-    frontmatter.push({ key: field[1], value })
+    frontmatter.push({ key: field.key, value: field.value })
   }
   return {
     name: fields.name ?? fallbackName,
@@ -575,6 +780,7 @@ export function parseSkillFile(raw, fallbackName = 'swarm-role', fallbackDescrip
       : fields.whentouse,
     frontmatter,
     content: raw.slice(match[0].length),
+    invalid,
   }
 }
 
@@ -2817,12 +3023,22 @@ export function apply(ctx) {
       const disposer = ctx.skills.register(definition)
       if (typeof disposer === 'function') skillDisposers.push(disposer)
       pendingSkills.delete(definition.name)
-      if (entry !== undefined) entry.registered = true
+      if (entry !== undefined) {
+        entry.registered = true
+        // The skill is in the catalog now, so an earlier refusal is no longer
+        // the truth about it.
+        entry.reason = ''
+      }
       // The skill is in the catalog now. A refusal that comes back later is a
       // new failure, not the one already reported.
       reportedFailures.delete(definition.name)
     } catch (error) {
-      if (entry !== undefined) entry.registered = false
+      if (entry !== undefined) {
+        entry.registered = false
+        // The host's refusal is a reason the skill catalog tool reports: the
+        // skill is not in the host's catalog, and the refusal says why.
+        entry.reason = `the host refused to register this skill: ${error instanceof Error ? error.message : String(error)}`
+      }
       pendingSkills.set(definition.name, { definition, entry })
       reportOnce(definition.name, error, (thrown) => reportRefusedSkill(definition.name, thrown))
     }
@@ -2876,7 +3092,12 @@ export function apply(ctx) {
       // so the plugin registers the skill with that policy and not with the
       // host's default: a skill that asks to stay out of the model catalog
       // has to stay out of it.
-      const invocation = readInvocationPolicy(parsed.frontmatter)
+      // A frontmatter the host could not read leaves the skill with no policy
+      // at all: the host would drop it whole, and the reason is the one the
+      // frontmatter carries.
+      const invocation = parsed.invalid === undefined
+        ? readInvocationPolicy(parsed.frontmatter)
+        : { policy: null, invalid: parsed.invalid.reason }
       const definition = {
         name: parsed.name,
         // The description in the file is the file's own text and stays byte for
@@ -2902,6 +3123,9 @@ export function apply(ctx) {
         // What the host was told about this skill's own policy, so the skill
         // catalog tool can report it without reading the file again.
         modelInvocable: invocation.policy?.modelInvocable ?? false,
+        // The reason the host would refuse this skill, when it would: the
+        // skill catalog tool reports it under `dropped` with the reason.
+        reason: invocation.invalid,
       }
       pluginSkillCatalog.set(definition.name, entry)
       if (invocation.policy === null) {

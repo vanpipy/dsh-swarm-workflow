@@ -107,8 +107,21 @@ skill of the same name, `.dsh/skills` outranks `.agents/skills`, and the loser
 carries `shadowedBy` with the winner's path. The plugin registers its own skills
 with the invocation policy their own frontmatter carries, so a plugin skill with
 `disable-model-invocation: true` is registered and marked `modelVisible: false`.
-A plugin skill the host refused is marked `registered: false`; a skill whose
-frontmatter the host would reject is reported under `dropped` with the reason.
+A plugin skill the host refused is marked `registered: false` and is reported
+under `dropped` with the reason the host gave, and so is a skill whose frontmatter
+the host would reject.
+
+Frontmatter is read with YAML's rules for single-line scalars, the way the host
+reads it: a quoted value carries no quotes, an escape inside a double-quoted value
+is decoded, a doubled apostrophe is one apostrophe, a quoted key is the property
+it spells, and a plain value ends at a comment. A frontmatter the host cannot read
+— an unterminated quote, an escape YAML does not know, text after a closing quote,
+a block scalar — drops the whole skill with the reason, instead of reporting a
+value the host would never load. The reader is deliberately stricter than the host
+in two places: a boolean is compared the way the host compares it, so `" true "`
+is not a boolean, and a near-canonical invocation spelling such as `modelinvocable`
+or `disable_model_invocation` is refused although the host would ignore it.
+
 The tool writes nothing and returns no skill body:
 the `skill` tool loads one by its exact name. The filesystem is read at call time,
 so a new, renamed or deleted skill appears in the next call without a restart. The

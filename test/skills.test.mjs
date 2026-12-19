@@ -11,7 +11,7 @@
  *   2. The prompts carry the rule and the capture: the discovery rule has one
  *      home, the role skills point at it, the lane report carries the
  *      candidate, and the coordinator's close-out decides it.
- *   3. This suite can fail. Six faults are injected into a copy of the tree,
+ *   3. This suite can fail. Thirteen faults are injected into a copy of the tree,
  *      and the copy's own suite has to go red on every one of them; the
  *      unmodified copy has to stay green.
  *
@@ -218,6 +218,52 @@ function buildFixture(base) {
   writeSkill(join(root, '.agents/skills/hash/SKILL.md'), {
     name: 'hash',
     description: '"a description with a # inside the quotes"',
+  })
+  // The frontmatter is YAML: an escape is decoded, a doubled apostrophe is
+  // one apostrophe, and a quoted key is the property it spells.
+  writeSkill(join(root, '.agents/skills/escaped-name/SKILL.md'), {
+    name: '"esc\\u002dname"',
+    description: 'a skill whose name carries an escape',
+  })
+  writeSkill(join(root, '.agents/skills/escaped-description/SKILL.md'), {
+    name: 'escaped-description',
+    description: '"first line\\nsecond \\"quoted\\" line\\ttab \\\\ backslash \\u00e9"',
+  })
+  writeSkill(join(root, '.agents/skills/apostrophe/SKILL.md'), {
+    name: 'apostrophe',
+    description: "'the reviewer''s note'",
+  })
+  // A quoted invocation key: the host reads the property the key spells, so a
+  // quoted legacy key is refused like the plain one and a quoted canonical
+  // key is read like the plain one.
+  writeSkill(join(root, '.agents/skills/quoted-legacy/SKILL.md'), {
+    name: 'quoted-legacy',
+    description: 'a skill whose legacy invocation key is quoted',
+    extra: ['"modelInvocable": true'],
+  })
+  writeSkill(join(root, '.agents/skills/quoted-canonical/SKILL.md'), {
+    name: 'quoted-canonical',
+    description: 'a skill whose canonical invocation key is quoted',
+    extra: ['"disable-model-invocation": true'],
+  })
+  // A boolean the host does not trim: the value keeps the spaces it holds, so
+  // it is not a boolean and the skill is dropped whole.
+  writeSkill(join(root, '.agents/skills/padded-boolean/SKILL.md'), {
+    name: 'padded-boolean',
+    description: 'a skill whose boolean carries spaces',
+    extra: ['disable-model-invocation: " true "'],
+  })
+  // A frontmatter the host cannot read: the skill is dropped, with the reason.
+  writeSkill(join(root, '.agents/skills/unreadable/SKILL.md'), {
+    name: 'unreadable',
+    description: '"a description with no closing quote',
+  })
+  // A block scalar: the host reads it, and this reader refuses it rather than
+  // report the indicator as the value.
+  writeSkill(join(root, '.agents/skills/block-scalar/SKILL.md'), {
+    name: 'block-scalar',
+    description: '>-',
+    extra: ['  first line', '  second line'],
   })
   writeSkill(join(root, '.agents/skills/nested/deep/SKILL.md'), {
     name: 'nested-deep',
@@ -429,6 +475,59 @@ try {
     hashed !== undefined && hashed.description === 'a description with a # inside the quotes',
     JSON.stringify(hashed?.description))
 
+  // The frontmatter is YAML, so the value is what YAML says it is: an escape
+  // is decoded, and a doubled apostrophe is one apostrophe.
+  const escaped = named(explicit.project, 'esc-name')
+  check('an escaped name is reported as the host loads it',
+    escaped !== undefined && escaped.name === 'esc-name',
+    JSON.stringify(explicit.project.map((entry) => entry.name)))
+  const escapedDescription = named(explicit.project, 'escaped-description')
+  check('the escapes in a value are decoded',
+    escapedDescription !== undefined
+      && escapedDescription.description === 'first line\nsecond "quoted" line\ttab \\ backslash é',
+    JSON.stringify(escapedDescription?.description))
+  const apostrophe = named(explicit.project, 'apostrophe')
+  check('a doubled apostrophe is one apostrophe',
+    apostrophe !== undefined && apostrophe.description === "the reviewer's note",
+    JSON.stringify(apostrophe?.description))
+
+  // A quoted key is the property it spells: the host reads the frontmatter as
+  // YAML, so a quoted legacy key is refused like the plain one.
+  const quotedLegacy = named(explicit.project, 'quoted-legacy')
+  const quotedLegacyDrop = named(explicit.dropped, 'quoted-legacy')
+  check('a quoted legacy key is refused like the plain one',
+    quotedLegacy === undefined && quotedLegacyDrop !== undefined
+      && String(quotedLegacyDrop.reason).includes('modelInvocable')
+      && String(quotedLegacyDrop.reason).includes('disable-model-invocation'),
+    JSON.stringify(quotedLegacyDrop))
+  const quotedCanonical = named(explicit.project, 'quoted-canonical')
+  check('a quoted canonical key is read as the key it spells',
+    quotedCanonical !== undefined && quotedCanonical.modelVisible === false,
+    JSON.stringify(quotedCanonical))
+
+  // The host compares a boolean without trimming it, so a padded value is not
+  // a boolean and the skill is dropped whole.
+  const padded = named(explicit.project, 'padded-boolean')
+  const paddedDrop = named(explicit.dropped, 'padded-boolean')
+  check('a padded boolean is not a boolean',
+    padded === undefined && paddedDrop !== undefined
+      && String(paddedDrop.reason).includes('boolean'),
+    JSON.stringify(paddedDrop))
+
+  // A frontmatter the host cannot read drops the skill, with the reason.
+  const unreadable = named(explicit.project, 'unreadable')
+  const unreadableDrop = named(explicit.dropped, 'unreadable')
+  check('a frontmatter the host cannot read drops the skill with the reason',
+    unreadable === undefined && unreadableDrop !== undefined
+      && String(unreadableDrop.reason).includes('YAML'),
+    JSON.stringify(unreadableDrop))
+  const blockScalar = named(explicit.project, 'block-scalar')
+  const blockScalarDrop = named(explicit.dropped, 'block-scalar')
+  check('a block scalar is refused rather than misread',
+    blockScalar === undefined && blockScalarDrop !== undefined
+      && String(blockScalarDrop.reason).includes('block scalar'),
+    JSON.stringify(blockScalarDrop))
+
   // The shared rule the scanner and the registration both read.
   const legacy = readInvocationPolicy([{ key: 'modelInvocable', value: 'true' }])
   check('the shared rule refuses the legacy modelInvocable spelling',
@@ -535,6 +634,76 @@ try {
   } finally {
     rmSync(policyRoot, { recursive: true, force: true })
   }
+
+  // --- a plugin skill the host would refuse ---------------------------------
+  //
+  // The refusal has to be visible in the catalog, not only in the warning: a
+  // skill the host would drop is reported under `dropped` with the reason, and
+  // it is offered neither as registered nor to the model. The fixture is a
+  // copy of the tree whose own role skill carries the legacy spelling.
+  const refusedRoot = mkdtempSync(join(tmpdir(), 'swarm-skills-refused-'))
+  try {
+    const copyRoot = join(refusedRoot, 'tree')
+    copyTree(copyRoot)
+    const roleFile = join(copyRoot, 'skills', 'roles', 'tester.md')
+    const roleSource = readFileSync(roleFile, 'utf8').replace(/\r\n/g, '\n')
+    const patchedRole = roleSource.replace(
+      'name: swarm-tester\n',
+      'name: swarm-tester\nmodelInvocable: true\n',
+    )
+    check('the refused fixture role skill carries the legacy spelling', patchedRole !== roleSource, roleFile)
+    writeFileSync(roleFile, patchedRole, 'utf8')
+    const copy = await import(pathToFileURL(join(copyRoot, 'index.js')).href)
+    const { ctx, definitions } = host({ cwd: fixture.work })
+    copy.apply(ctx)
+    check('a plugin skill the host would refuse is not registered',
+      definitions.find((entry) => entry.name === 'swarm-tester') === undefined,
+      JSON.stringify(definitions.map((entry) => entry.name)))
+    const copyTools = copy.buildSwarmTools(ctx)
+    const copyTool = copyTools.find((entry) => entry.name === 'swarm_skills')
+    const copyList = await list(copyTool, { root: fixture.root })
+    const refusedDrop = named(copyList.dropped, 'swarm-tester')
+    check('a plugin skill the host would refuse is reported under dropped',
+      refusedDrop !== undefined && String(refusedDrop.reason).includes('modelInvocable'),
+      JSON.stringify(refusedDrop))
+    const refusedEntry = named(copyList.plugin, 'swarm-tester')
+    check('a plugin skill the host would refuse is not model-visible',
+      refusedEntry !== undefined && refusedEntry.registered === false && refusedEntry.modelVisible === false,
+      JSON.stringify(refusedEntry))
+  } finally {
+    rmSync(refusedRoot, { recursive: true, force: true })
+  }
+
+  // --- a plugin skill whose frontmatter cannot be read ----------------------
+  const unreadableRoot = mkdtempSync(join(tmpdir(), 'swarm-skills-unreadable-'))
+  try {
+    const copyRoot = join(unreadableRoot, 'tree')
+    copyTree(copyRoot)
+    const roleFile = join(copyRoot, 'skills', 'roles', 'tester.md')
+    const roleSource = readFileSync(roleFile, 'utf8').replace(/\r\n/g, '\n')
+    const patchedRole = roleSource.replace(/^description: .*$/m, 'description: "a description with no closing quote')
+    check('the unreadable fixture role skill carries an unterminated quote', patchedRole !== roleSource, roleFile)
+    writeFileSync(roleFile, patchedRole, 'utf8')
+    const copy = await import(pathToFileURL(join(copyRoot, 'index.js')).href)
+    const { ctx, definitions } = host({ cwd: fixture.work })
+    copy.apply(ctx)
+    check('a plugin skill whose frontmatter cannot be read is not registered',
+      definitions.find((entry) => entry.name === 'swarm-tester') === undefined,
+      JSON.stringify(definitions.map((entry) => entry.name)))
+    const copyTools = copy.buildSwarmTools(ctx)
+    const copyTool = copyTools.find((entry) => entry.name === 'swarm_skills')
+    const copyList = await list(copyTool, { root: fixture.root })
+    const unreadableDrop = named(copyList.dropped, 'swarm-tester')
+    check('a plugin skill whose frontmatter cannot be read is reported under dropped',
+      unreadableDrop !== undefined && String(unreadableDrop.reason).includes('YAML'),
+      JSON.stringify(unreadableDrop))
+    const unreadableEntry = named(copyList.plugin, 'swarm-tester')
+    check('a plugin skill whose frontmatter cannot be read is not model-visible',
+      unreadableEntry !== undefined && unreadableEntry.registered === false && unreadableEntry.modelVisible === false,
+      JSON.stringify(unreadableEntry))
+  } finally {
+    rmSync(unreadableRoot, { recursive: true, force: true })
+  }
 } finally {
   rmSync(workdir, { recursive: true, force: true })
 }
@@ -622,9 +791,51 @@ const FAULTS = [
   {
     name: 'the reported name keeps the quotes it was written with',
     file: 'index.js',
-    from: '    const value = frontmatterValue(field[2])',
-    to: '    const value = field[2].trim()',
+    from: `  if (first === '"') return readDoubleQuoted(text)`,
+    to: `  if (first === '"') return readPlainScalar(text)`,
     fails: 'a quoted name is reported without its quotes',
+  },
+  {
+    name: 'the escaped value is reported as it was written',
+    file: 'index.js',
+    from: '      value += escape.value\n',
+    to: '      value += text.slice(index, index + 2)\n',
+    fails: 'the escapes in a value are decoded',
+  },
+  {
+    name: 'the doubled apostrophe is kept',
+    file: 'index.js',
+    from: `        value += "'"\n`,
+    to: `        value += "''"\n`,
+    fails: 'a doubled apostrophe is one apostrophe',
+  },
+  {
+    name: 'the quoted key is not read',
+    file: 'index.js',
+    from: `  if (first === '"' || first === "'") {\n`,
+    to: '  if (false) {\n',
+    fails: 'a quoted legacy key is refused like the plain one',
+  },
+  {
+    name: 'the frontmatter that cannot be read is reported as readable',
+    file: 'index.js',
+    from: "  return { value: '', error: 'the quoted value has no closing quote', end: text.length }",
+    to: "  return { value, error: '', end: text.length }",
+    fails: 'a frontmatter the host cannot read drops the skill with the reason',
+  },
+  {
+    name: 'the padded boolean is trimmed',
+    file: 'tools/skills/invocation.mjs',
+    from: "    const value = BOOLEAN_VALUES.get(String(field?.value ?? '').toLowerCase())",
+    to: "    const value = BOOLEAN_VALUES.get(String(field?.value ?? '').trim().toLowerCase())",
+    fails: 'a padded boolean is not a boolean',
+  },
+  {
+    name: 'the plugin refusal is not reported under dropped',
+    file: 'tools/skills/index.mjs',
+    from: "    if (typeof entry.reason === 'string' && entry.reason.length > 0) {",
+    to: '    if (false) {',
+    fails: 'a plugin skill the host would refuse is reported under dropped',
   },
 ]
 
