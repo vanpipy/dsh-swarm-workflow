@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "round": "round-economics",
-  "updatedBy": "developer lane (round-economics)",
-  "updatedAt": "2026-12-20",
+  "round": "reviewer-queue-cognition-followup",
+  "updatedBy": "developer lane (reviewer-queue-cognition-followup)",
+  "updatedAt": "2026-12-21",
   "method": {
     "source": "test/lib/prompt-budget.mjs",
     "corpus": "the 21 files the corpus patterns name, measured in LF-normalised UTF-8 bytes",
@@ -14,13 +14,13 @@
   },
   "corpus": {
     "files": 21,
-    "totalBytes": 162909,
+    "totalBytes": 162907,
     "perFileBytes": {
       "craft/craft-notice.md": 731,
       "prompt-overlay.md": 4990,
       "skills/roles/coordinator.md": 4754,
       "skills/roles/developer.md": 2749,
-      "skills/roles/reviewer.md": 2910,
+      "skills/roles/reviewer.md": 2908,
       "skills/roles/tester.md": 2701,
       "skills/swarm-engineering/developer.md": 7277,
       "skills/swarm-engineering/languages/go.md": 15414,
@@ -45,18 +45,18 @@
     },
     "duplicatedSentences": {
       "groups": 11,
-      "bytesAllOccurrences": 3622,
-      "bytesAfterFirst": 2569
+      "bytesAllOccurrences": 3556,
+      "bytesAfterFirst": 2503
     }
   },
   "shippedPromptFiles": {
     "files": 7,
-    "totalBytes": 27980,
+    "totalBytes": 27978,
     "perFileBytes": {
       "prompt-overlay.md": 4990,
       "skills/roles/coordinator.md": 4754,
       "skills/roles/developer.md": 2749,
-      "skills/roles/reviewer.md": 2910,
+      "skills/roles/reviewer.md": 2908,
       "skills/roles/tester.md": 2701,
       "swarm-prompt.md": 5958,
       "worker-prompt.md": 3918
@@ -68,8 +68,8 @@
     },
     "duplicatedSentences": {
       "groups": 1,
-      "bytesAllOccurrences": 198,
-      "bytesAfterFirst": 132
+      "bytesAllOccurrences": 132,
+      "bytesAfterFirst": 66
     }
   },
   "duplicateGroups": [
@@ -187,12 +187,11 @@
       "label": "Before you plan, follow the worker handoff's skill discovery rule.",
       "files": [
         "skills/roles/developer.md",
-        "skills/roles/reviewer.md",
         "skills/roles/tester.md"
       ],
-      "occurrences": 3,
-      "bytesAllOccurrences": 198,
-      "bytesAfterFirst": 132
+      "occurrences": 2,
+      "bytesAllOccurrences": 132,
+      "bytesAfterFirst": 66
     },
     {
       "kind": "sentence",

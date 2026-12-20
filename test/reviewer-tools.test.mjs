@@ -20,8 +20,10 @@
  *
  * The shipped modules this suite covers:
  *   role-policy.js
+ *   tools/review/item.mjs
  */
 import * as rolePolicy from '../role-policy.js'
+import { SEVERITIES, VERDICTS, STATES, SUBJECT_KINDS } from '../tools/review/item.mjs'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
@@ -250,8 +252,8 @@ const flat = reviewerRole.replace(/\s+/g, ' ')
 // Each entry is [what the check proves, the clause of the sentence that
 // carries the rule].
 const shippedRules = [
-  ['the reviewer role skill states that the review is static and read-only',
-    'You provide a static, read-only review.'],
+  ['the reviewer role skill states that the review is read-only',
+    'You provide a read-only review.'],
   ['the reviewer role skill keeps the read-only rule',
     'Do not edit files, run candidate code or install dependencies'],
   ['the reviewer role skill follows the skill discovery rule',
@@ -259,19 +261,19 @@ const shippedRules = [
   ['the reviewer role skill reads the brief and the exact candidate',
     'Read the brief, requirements and the exact candidate SHA'],
   ['the reviewer role skill blocks a candidate it cannot confirm',
-    'confirm the source or diff matches it and report blocked when it does not'],
+    'confirm the source or diff matches it, or report blocked'],
   ['the reviewer role skill follows the changed paths and their callers',
-    'Follow every changed path that can affect behavior and its callers'],
+    'Follow every changed path that can affect behavior and callers'],
   ['the reviewer role skill reviews against the requested behavior',
-    'Review against the requested behavior and existing contracts'],
+    'Review against the requested behavior and contracts'],
   ['the reviewer role skill separates a defect from a concern',
-    'Separate an observed defect from a speculative concern'],
+    'Separate a defect from a speculative concern'],
   ['the reviewer role skill classifies a finding with the three queue severities',
     'Classify each finding as **blocking**, **material** or **non-blocking**'],
-  ['the reviewer role skill gives a finding a location, evidence, impact and correction',
-    'with a location, evidence, impact and the smallest correction'],
+  ['the reviewer role skill gives a finding a location, evidence, impact and fix',
+    'with location, evidence, impact and the smallest fix'],
   ["the reviewer role skill states its own verdict",
-    'State pass, fail, or unverified.'],
+    'State pass, fail or unverified.'],
   ['the reviewer role skill orders the findings and names what it did not check',
     'List findings in severity order, then requirement coverage and what you did not check'],
   ['the reviewer role skill closes the report with the skill candidate',
@@ -281,19 +283,19 @@ const shippedRules = [
   ['the reviewer role skill names the queue',
     '`swarm_review` is the review queue'],
   ['the reviewer role skill names the four queue ops',
-    'its `op` argument takes `scan`, `list`, `show`, or `record`'],
+    '`op` takes `scan`, `list`, `show`, `record`'],
   ['the reviewer role skill says what scan does',
-    '`scan` proposes the requirement sets and reports with no item yet and writes nothing'],
+    '`scan` proposes requirement sets and reports, writes nothing'],
   ['the reviewer role skill says what list does',
     '`list` returns every item and counts per state'],
   ['the reviewer role skill says what show does',
     '`show` returns one item with its claims and findings'],
   ['the reviewer role skill says what record does',
-    '`record` writes your claims, your findings and the new state into that item'],
+    '`record` writes claims, findings and state into that item'],
   ['the reviewer role skill takes the id from scan or list first',
     'Take the id from `scan` or `list`'],
   ['the reviewer role skill names the claim fields',
-    'Record one claim per criterion with its requirement id, verdict and evidence'],
+    'Record one claim per criterion with its `id` (the requirement id), `verdict` and `evidence`'],
   ['the reviewer role skill maps a pass to met',
     '`met` for a pass'],
   ['the reviewer role skill maps a fail to not-met',
@@ -301,38 +303,49 @@ const shippedRules = [
   ['the reviewer role skill maps unverified to not-demonstrated',
     '`not-demonstrated` for unverified'],
   ['the reviewer role skill maps an out-of-scope criterion to a not-in-scope claim and no finding',
-    '`not-in-scope` for a criterion outside this candidate, a claim that produces no finding'],
+    '`not-in-scope` for a criterion outside the candidate, a claim that produces no finding'],
   ['the reviewer role skill names the finding fields',
-    'Give each finding an id, a summary, one of the three severities'],
+    'Give each finding an id, a summary, one of three severities'],
   ['the reviewer role skill names the three queue severities',
-    '`blocking`, `material` or `non-blocking`'],
+    '**blocking**, **material** or **non-blocking**'],
   ['the reviewer role skill gives the finding open flag its default',
-    'and `open`, which defaults to true'],
+    'a boolean `open`, default true'],
   ["the reviewer role skill gives the item title its default",
-    "An item's `title` defaults to its id"],
+    "A new item's `title` is the proposal's title, else its id"],
   ['the reviewer role skill gives the item subject its default',
-    'its `subject` to kind `requirement-set`'],
+    'its `subject` is kind `requirement-set` for a requirement-set proposal, else `reviewer-report`'],
   ['the reviewer role skill gives the item provenance its default',
-    'its `provenance` to empty fields'],
+    "its `provenance` is the proposal's requirement set and report, an `updatedAt` stamp, an empty `session`"],
   ['the reviewer role skill passes in-review for a completed review',
-    'Pass `in-review` for a review you completed'],
+    'Pass `in-review` when done'],
   ['the reviewer role skill holds changes-requested for a blocking or material finding',
-    '`changes-requested` when you hold a blocking or material finding'],
+    '`changes-requested` for a blocking or material finding'],
   ["the reviewer role skill leaves accepted to the Coordinator",
     "`accepted` is the Coordinator's"],
   ['the reviewer role skill names the two states it never passes',
-    'you pass neither `needs-review` nor `stale`'],
+    'never `needs-review` or `stale`'],
   ['the reviewer role skill names the one file it may write',
-    'Recording is your one write: one file, `<root>/.agents/reviews/<id>.json`'],
+    'Your one write is a file, `<root>/.agents/reviews/<id>.json`'],
   ['the reviewer role skill reads its board row with list or get',
     'Read your board row with `swarm_task` (`list` or `get`) and report its id'],
   ['the reviewer role skill never writes a board row',
-    'you never claim, complete, release or set_dependencies on one'],
+    'you never claim, complete, release or set_dependencies'],
 ]
 
 for (const [name, fragment] of shippedRules) {
   check(name, flat.includes(fragment), fragment)
 }
+
+// The subject carries its own fields, and the shipped prompt names them.
+check('the reviewer role skill names the subject fields',
+  flat.includes("with `path` from the requirement set or report, `repo`, `branch`, `upstream` the repository's, `base`, `head` null"),
+  "with `path` from the requirement set or report, `repo`, `branch`, `upstream` the repository's, `base`, `head` null")
+
+// The trigger line in the frontmatter says when the skill applies, so a
+// reworded trigger is visible here too.
+check('the reviewer role skill states when it applies',
+  flat.includes('a read-only defect and risk review of a candidate revision or diff'),
+  'a read-only defect and risk review of a candidate revision or diff')
 
 // The queue is named exactly once, in the one sentence that names it.
 check('the reviewer role skill names the queue exactly once',
@@ -341,8 +354,33 @@ check('the reviewer role skill names the queue exactly once',
 // One vocabulary: the queue takes three severities, so the report's own
 // fourth severity has no place in the file.
 check('the reviewer role skill offers no fourth severity',
-  !flat.includes('**out of scope**'),
-  '**out of scope**')
+  !/out[\s-]of[\s-]scope/i.test(flat),
+  String(flat.match(/out[\s-]of[\s-]scope/i)?.[0] ?? 'none'))
+
+// The prompt's vocabulary is the queue's vocabulary. The tool's own arrays
+// decide what a Reviewer may write, so these checks compare the words the
+// shipped prompt uses with the arrays the tool exports: a tool that drops a
+// severity fails here instead of leaving the prompt quietly wrong.
+const queueSeverities = ['blocking', 'material', 'non-blocking']
+const queueVerdicts = ['met', 'not-met', 'not-demonstrated', 'not-in-scope']
+const queueStates = ['needs-review', 'in-review', 'changes-requested', 'accepted', 'stale']
+const queueSubjectKinds = ['requirement-set', 'reviewer-report']
+check('the reviewer role skill names the severities the queue accepts',
+  queueSeverities.join(',') === SEVERITIES.join(',')
+  && queueSeverities.every((severity) => flat.includes(`**${severity}**`)),
+  `${queueSeverities.join(',')} / ${SEVERITIES.join(',')}`)
+check('the reviewer role skill names the verdicts the queue accepts',
+  queueVerdicts.join(',') === VERDICTS.join(',')
+  && queueVerdicts.every((verdict) => flat.includes(`\`${verdict}\``)),
+  `${queueVerdicts.join(',')} / ${VERDICTS.join(',')}`)
+check('the reviewer role skill names every state the queue has',
+  queueStates.join(',') === STATES.join(',')
+  && queueStates.every((state) => flat.includes(`\`${state}\``)),
+  `${queueStates.join(',')} / ${STATES.join(',')}`)
+check('the reviewer role skill names both subject kinds the queue has',
+  queueSubjectKinds.join(',') === SUBJECT_KINDS.join(',')
+  && queueSubjectKinds.every((kind) => flat.includes(`\`${kind}\``)),
+  `${queueSubjectKinds.join(',')} / ${SUBJECT_KINDS.join(',')}`)
 
 console.log(`SUITE CHECKS: ${checks.length}`)
 if (failures > 0) {

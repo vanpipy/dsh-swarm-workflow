@@ -90,3 +90,59 @@ or changed are covered by at least one red proof (`not covered: none`).
   the new suite and the next lane that touches the suites should regenerate it.
 * The plugin was never loaded into a live host; the guard is proved through the suite's fake host
   only.
+
+## C-2.1b follow-up (developer lane, 2026-12-21)
+
+Brief: `D:\project\.swarm-work\lead\briefs\c21b-followup.md`, requirements C21b-1..C21b-7.
+Base `4f9291c` (the C-2.1 candidate, whose parent is `b645842`). One commit on top, nothing
+pushed, `main` untouched.
+
+### The facts that decided the wording
+
+* The item's shape is `tools/review/store.mjs`, not `tools/review/item.mjs`. `recordReview`
+  (:279) takes the title from the caller, else the item already in the queue, else the
+  proposal's title, else the id; the subject (:234-242, :274-277) is kind `requirement-set`
+  only when the requirement set is not empty, else `reviewer-report`, its path is the
+  requirement set's path else the report's, `repo`, `branch` and `upstream` are filled from the
+  repository and `base` and `head` stay null; the provenance (:284-289) carries the requirement
+  set and the report with an `updatedAt` stamp and only `session` is empty. The C-2.1 prompt
+  said "its `title` defaults to its id, its `subject` to kind `requirement-set` and its
+  `provenance` to empty fields" — all three were wrong or partial.
+* The budget: the base file is 2 910 B LF and the ceiling is 2 910 B, so every added sentence
+  needs a named cut of at least the same size in the same file. The rewording cost 178 B; nine
+  cuts in the same file paid 180 B (net -2 B). `node .../deltas.mjs` (exit 0) prints the
+  per-hunk arithmetic.
+* The fixture's duplicate row for the skill-discovery sentence was stale at the base: it
+  recorded three occurrences (198 B), because the sentence once stood alone in reviewer.md.
+  Today the heading "## Bound the review" carries no full stop, so the splitter merges it into
+  one 86-character sentence and reviewer.md is not a duplicate at all. `node .../dup.mjs`
+  (exit 0) measures it: two occurrences, 132 B. The lib compares duplicate bytes as a ceiling,
+  so the stale row never failed a suite.
+
+### What changed
+
+* `skills/roles/reviewer.md`: nine hunks, 2 910 -> 2 908 B.
+* `test/reviewer-tools.test.mjs`: 23 of the 39 clause rows re-pointed at the new wording, the
+  fourth-severity check rewritten as `!/out[\s-]of[\s-]scope/i.test(flat)`, two standalone
+  checks (the subject fields, the trigger line) and four vocabulary checks that compare the
+  prompt with `SEVERITIES`, `VERDICTS`, `STATES` and `SUBJECT_KINDS` from `tools/review/item.mjs`.
+* `test/fixtures/prompt-budget.json`: re-recorded to the measured numbers.
+* `.agents/requirements/reviewer-queue-cognition-followup.md`: the post-round figures, the base
+  citations for the two weak checks (:222-223 and :231-232, with the four-ops word-presence
+  loop at :226-228), five recorded amendments.
+
+### The red proof
+
+`D:\project\.swarm-work\dev\c2-1b\red-proof.mjs` copies the tree outside the repository, runs
+the control (reviewer-tools exit 0 with 87 checks, full suite exit 0 with 38 suites and 2 218
+checks), then breaks one clause at a time: 43 mutations, every one exit 1 with the failing
+check's name. Coverage: 30 expected names, 47 covered, none uncovered. The budget proof: the
+reviewer file one byte larger -> exit 1.
+
+### Open items and limits
+
+* `.agents/pinned-literals.txt` is outside this round's write scope and stays stale.
+* The round-economics decision asks the lane to write its findings to
+  `.agents/scratch/<round>-notes.md`; this round's tracked notes file is
+  `.agents/scratch/reviewer-queue-cognition-followup-notes.md`, so the C-2.1b notes are appended
+  there and the brief's `.agents/scratch/c2-1-notes.md` was not created.
