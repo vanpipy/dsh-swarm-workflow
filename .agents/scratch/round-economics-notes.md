@@ -369,3 +369,131 @@ old catch, and the suite exits 0 with zero checks. `n5-oldkey` is the "before"
 picture of N5: one reworded complaint, four failures. `tripwire` is the
 round's central promise, proved on a copy: fix the schema, forget the
 fixture, the suite goes red.
+
+---
+
+## The third fix round (2026-12-20, after the review of fix round 2)
+
+### N6 — SKIPPED means ONE thing: no host container was found
+
+The requirement allows exactly ONE skip
+(`.agents/requirements/round-economics.md:129-131`): "when no host is found
+it says so and the suite that uses it reports `SUITE ARM: host oracle =
+SKIPPED (no installed host found on this machine)`, so a run that did not
+measure never reads as a run that verified."
+
+The oracle had TWO ways to reach that arm, and only ONE of them is the
+requirement's case:
+
+- no container at all (`test/lib/host-oracle.mjs:208`) — the requirement's
+  skip;
+- a container that carries no `@deepseek-ai/dsh-tools` (`:220`) — a host that
+  WAS found and could NOT be measured.
+
+The second fix round (N3) split the oracle's own failure (`broken`) from the
+host's failure (`unimportable`) and turned `broken` into a failure. The
+reviewer's material finding (F1) is that the split sat in the wrong place: the
+IMPORT branch (`test/lib/host-oracle.mjs:262`) is reached by a corrupt
+payload, a truncated container and an unimportable entry module — all three
+are "the host was found and could not be measured" — and all three were
+reported as SKIPPED, so the run ended exit 0 with "SUITES PASSED (1 suites, 0
+checks)".
+
+The rule is now one line: **SKIPPED means no host container was found; every
+other way of not measuring is a FAILURE.**
+
+Two sentences of control flow carry it:
+
+- `test/lib/host-oracle.mjs:220` — a host that carries no
+  `@deepseek-ai/dsh-tools` is no longer `absent`; it is `unimportable`: the
+  host was found, and there was nothing to import from it.
+- `test/host-oracle.test.mjs:317-333` — the suite skips ONLY on
+  `ORACLE_ABSENT`; every other non-`ok` status prints the oracle's own status
+  name (`BROKEN`, `UNIMPORTABLE`) with the reason, records ONE failed check
+  and exits 1.
+
+The oracle's four statuses keep their meaning and now line up with the
+requirement: `absent` = no container (the ONE skip), `unimportable` = the
+host's problem (a failure), `broken` = the oracle's problem (a failure),
+`ok` = measured.
+
+What did NOT change: the oracle still never throws, the import still happens
+in the same place, the closure walk is untouched, and the recorded baseline
+is untouched.
+
+### N7 — the closure prose, read against the code
+
+The Coordinator's records commit (9e8d16a) reworded the header
+(`test/lib/host-oracle.mjs:22-25`) and the fixture's `method.closureLimits`,
+but the header's wording still said "every specifier that is not scoped to
+the host scope is recorded as `foreign`" — which literally includes the
+relative and the absolute specifiers, and those are NOT recorded: the walk
+skips them at `test/lib/host-oracle.mjs:345-346` before the foreign set is
+touched.
+
+The header now says exactly what the code does and exactly what the fixture
+says:
+
+    it SKIPS every relative and absolute specifier, and `node:`, `data:` and
+    `file:`, without recording any of them; every OTHER specifier that is
+    not scoped to the host scope is recorded as `foreign` and is not
+    followed;
+
+The fixture's `method.closureLimits` was already exact and is NOT changed by
+this round (no test reads that string).
+
+### The red proofs (six runs, none inside the repository)
+
+The installed host `D:\software\dsh\resources\app.asar` was NEVER written to:
+the proofs ran against COPIES outside the repository, and the pristine copy
+they descend from is byte-identical to the installed container (SHA-256
+`A9D03513BCD6028132CB9E8061715A0FFB42267D027AFF42A4A87F4D1B38CED1`,
+243 496 048 B, for both).
+
+Every run: `cmd /c "node test\run.mjs … > <log> 2>&1"` with `$LASTEXITCODE`
+read afterwards, `TEMP` left ambient, node v26.13.1
+(`C:\Program Files\Volta\node.exe`).
+
+| proof | command | exit | what it printed |
+|---|---|---|---|
+| **P1** corrupt payload | `$env:DSH_APP_ASAR=<copy>\host-corrupt.asar`; `node test\run.mjs --only host-oracle` | **1** | `SUITE ARM: host oracle = UNIMPORTABLE (the installed host at D:\project\.swarm-work\econ\fix2\test\red\asar\host-corrupt.asar could not be imported: Invalid or unexpected token)` · `SUITE CHECKS: 1` · `1 CHECK(S) FAILED` · `FAILED: the host oracle could measure the installed host (the installed host at …\host-corrupt.asar could not be imported: Invalid or unexpected token)` · `SUITE FAILED: host-oracle.test.mjs (exit 1)` · `1 of 1 SUITE(S) FAILED (1 checks executed)` |
+| **P2** truncated container | `$env:DSH_APP_ASAR=<copy>\host-trunc.asar`; `node test\run.mjs --only host-oracle` | **1** | `SUITE ARM: host oracle = UNIMPORTABLE (the installed host at …\host-trunc.asar could not be imported: Invalid package config \\?\C:\Users\leroy\AppData\Local\Temp\dsh-host-oracle-0NAcgE\node_modules\@deepseek-ai\dsh-tools\package.json.)` · `SUITE CHECKS: 1` · `1 CHECK(S) FAILED` · `SUITE FAILED: host-oracle.test.mjs (exit 1)` |
+| **P3** unimportable entry module | `$env:DSH_APP_ASAR=<copy>\host-unimportable.asar`; `node test\run.mjs --only host-oracle` | **1** | `SUITE ARM: host oracle = UNIMPORTABLE (the installed host at …\host-unimportable.asar could not be imported: Unexpected token '{')` · `SUITE CHECKS: 1` · `1 CHECK(S) FAILED` · `SUITE FAILED: host-oracle.test.mjs (exit 1)` |
+| **P4** CONTROL, no host found | `NODE_OPTIONS=--require D:\project\.swarm-work\econ\fix3\no-host.cjs`; `node test\run.mjs --only host-oracle` | **0** | `SUITE ARM: host oracle = SKIPPED (no installed host found on this machine)` · `SUITE CHECKS: 0` · `ARM SKIPPED, NOT VERIFIED - host-oracle.test.mjs: host oracle = SKIPPED (no installed host found on this machine) - SUITES PASSED (1 suites, 0 checks)` |
+| **P5** the untouched tree | `node test\run.mjs` (the full suite) | **0** | `38 test suites, 2116 checks executed` · `ALL SUITES PASSED (38 suites, 2116 checks)` (154.1 s) |
+| **P6** (extra) corrupt header | `$env:DSH_APP_ASAR=<copy>\host-header-bad.asar`; `node test\run.mjs --only host-oracle` | **1** | `SUITE ARM: host oracle = BROKEN (the host oracle could not measure the installed host at …\host-header-bad.asar: Unexpected token 'X', "XXXXXXXXXX"... is not valid JSON)` · `SUITE CHECKS: 1` · `1 CHECK(S) FAILED` · `SUITE FAILED: host-oracle.test.mjs (exit 1)` |
+
+P4's control hides the host by patching `fs.existsSync` from a scratch
+preload (`no-host.cjs`: every path that names an `app.asar` container reads
+as absent). It is an injected "this machine has no host", run against the
+repository's OWN unmodified suite. P6 is the shape that was already right
+before this round; it is proved again here so the round cannot have broken
+it.
+
+The base was measured FIRST-HAND, not taken from the previous round: a
+linked worktree at `9e8d16a` (`git worktree add --detach`), `node_modules`
+linked to the repository's, then the full suite — exit 0, 158.9 s, `38 test
+suites, 2116 checks executed`, and the per-suite table is IDENTICAL to the
+candidate's (38 rows, no difference). The worktree was removed afterwards
+(`git worktree remove --force` + `git worktree prune`); the repository's own
+working tree was never used for the base measurement.
+
+The logs live in `D:\project\.swarm-work\econ\fix3\` (the run that failed
+because of the incident below is `p7-full-suite-at-commit.log`).
+
+### An environment incident of this round, and its repair
+
+Measuring the base first-hand needed a linked worktree at `9e8d16a`, and its
+`node_modules` was a JUNCTION to the repository's own, so the base ran
+against exactly the same packages. Removing that worktree with `git worktree
+remove --force` followed the junction and EMPTIED the repository's
+`node_modules`. No tracked file was touched (`git status` stayed clean), but
+six suites that need `typescript` and `@deepseek-ai/schemastery` failed with
+`ERR_MODULE_NOT_FOUND` and the full run ended "6 of 38 SUITE(S) FAILED (1969
+checks executed)".
+
+The repair: the packages were copied back from a sibling worktree's
+`node_modules` (`D:\project\.swarm-work\econ\accept\checkout\node_modules`),
+and the full suite at the delivered commit is green again. The lesson for the
+next lane: copy the packages into a worktree; never link them into one with
+a junction that will later be removed with `--force`.

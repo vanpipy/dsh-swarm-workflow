@@ -4,7 +4,8 @@ The round `round-economics` changed no shipped behaviour. Everything this lane
 added lives under `test/` (three suites, two libraries, two fixtures) and under
 `.agents/` (this report, the lane's notes). The candidate commit sits on top of
 `5b61dc7` on the branch `feature/round-economics`; the candidate the round delivered
-is `fcadf71` (see "The second fix round" below).
+is `fcadf71` (see "The second fix round" below); the third fix round amends it —
+see "The third fix round" below.
 
 The measured facts the work rests on are in
 `.agents/scratch/round-economics-notes.md`; this report cites that file instead
@@ -488,3 +489,131 @@ inject a fault.
    recorded at `.agents/requirements/round-economics.md:256-262` (amended on
    2026-12-20, after the Developer lane delivered its candidate). The
    Coordinator owns `.agents/requirements/**`; this lane did not touch it.
+
+---
+
+## The third fix round (2026-12-20, after the review of fix round 2)
+
+The reviewer read the candidate `fcadf71` and reported one material finding
+(F1): the oracle's skip was wider than the requirement's skip. The
+requirement (`.agents/requirements/round-economics.md:129-131`) allows exactly
+ONE skip — "when no host is found" — but a host that WAS found and could NOT
+be measured (a corrupt payload, a truncated container, an unimportable entry
+module, a host without `@deepseek-ai/dsh-tools`) was reported as `SUITE ARM:
+host oracle = SKIPPED (…)` and the run ended exit 0 with "SUITES PASSED (1
+suites, 0 checks)". This round closes it. The rule that held again:
+**nothing shipped moves** — `index.js` and `test/fixtures/health-baseline.json`
+are byte-identical (`git diff --quiet -- index.js` → exit 0;
+`git diff --quiet -- test/fixtures/health-baseline.json` → exit 0), and the
+write scope is exactly the five files the brief names.
+
+The candidate is the commit that carries this section; its SHA is reported in
+the lane's handoff (the ledger is the Coordinator's file).
+
+The reasoning is in `.agents/scratch/round-economics-notes.md`, in the section
+"The third fix round (2026-12-20, after the review of fix round 2)": N6 (the
+one-skip rule) and N7 (the closure prose read against the code).
+
+### The verdicts
+
+| item | verdict | where it lives | the evidence |
+|---|---|---|---|
+| **F1** — SKIPPED is for exactly one case: no host was found | **met** | `test/lib/host-oracle.mjs:220` (a host that carries no `@deepseek-ai/dsh-tools` is `unimportable`, not `absent`), `:208` (the only `absent`), `:47-56` (the header); `test/host-oracle.test.mjs:317-333` (the skip arm), `:330-331` (the failure arm) | four fault shapes on COPIES of the installed container — corrupt payload, truncated container, unimportable entry module — plus the corrupt header all exit 1 with a failed check that names the reason; the no-host control exits 0 with the SKIPPED arm; the untouched tree exits 0 with "ALL SUITES PASSED (38 suites, 2116 checks)" |
+| **F2** — the oracle's header and the fixture's `method.closureLimits` describe the code exactly | **met (prose)** | `test/lib/host-oracle.mjs:22-25` (reworded to the code's behaviour), `:345-347` (the walk it describes); `test/fixtures/host-oracle.json` (`method.closureLimits` — already exact, NOT changed) | the relative and the absolute specifiers are skipped WITHOUT being recorded (`:345`), `node:`/`data:`/`file:` are skipped without being recorded (`:346`), and every OTHER unscoped specifier is recorded as `foreign` and not followed (`:347`) |
+
+### The evidence — every command, its exit code and what it printed
+
+Node: `C:\Program Files\Volta\node.exe` (v26.13.1). Every run was
+`cmd /c "node test\run.mjs … > <log> 2>&1"` with `$LASTEXITCODE` read
+afterwards; `TEMP` was left ambient. The proofs ran on COPIES of the
+installed container under `D:\project\.swarm-work\econ\fix2\test\red\asar\`;
+the installed container was never written to — the pristine copy and the
+installed file share SHA-256
+`A9D03513BCD6028132CB9E8061715A0FFB42267D027AFF42A4A87F4D1B38CED1`,
+243 496 048 B.
+
+| command | exit | what it printed |
+|---|---|---|
+| `node test\run.mjs --only host-oracle` with `DSH_APP_ASAR=<corrupt payload copy>` | **1** | `SUITE ARM: host oracle = UNIMPORTABLE (… could not be imported: Invalid or unexpected token)` · `1 CHECK(S) FAILED` · `SUITE FAILED: host-oracle.test.mjs (exit 1)` |
+| `node test\run.mjs --only host-oracle` with `DSH_APP_ASAR=<truncated copy>` | **1** | `SUITE ARM: host oracle = UNIMPORTABLE (… could not be imported: Invalid package config …)` · `1 CHECK(S) FAILED` · `SUITE FAILED: host-oracle.test.mjs (exit 1)` |
+| `node test\run.mjs --only host-oracle` with `DSH_APP_ASAR=<unimportable entry copy>` | **1** | `SUITE ARM: host oracle = UNIMPORTABLE (… could not be imported: Unexpected token '{')` · `1 CHECK(S) FAILED` · `SUITE FAILED: host-oracle.test.mjs (exit 1)` |
+| `node test\run.mjs --only host-oracle` with no host container (the control) | **0** | `SUITE ARM: host oracle = SKIPPED (no installed host found on this machine)` · `ARM SKIPPED, NOT VERIFIED - … - SUITES PASSED (1 suites, 0 checks)` |
+| `node test\run.mjs` (the full suite at this candidate) | **0** | `38 test suites, 2116 checks executed` · `ALL SUITES PASSED (38 suites, 2116 checks)` — 154.1 s |
+| `node test\run.mjs` in a linked worktree at `9e8d16a` (the base, measured first-hand) | **0** | `38 test suites, 2116 checks executed` · `ALL SUITES PASSED (38 suites, 2116 checks)` — 158.9 s; the per-suite table is IDENTICAL to the candidate's (38 rows, no difference) |
+| `node test\run.mjs --only host-oracle` with `DSH_APP_ASAR=<corrupt header copy>` (the shape that was already right) | **1** | `SUITE ARM: host oracle = BROKEN (…)` · `1 CHECK(S) FAILED` · `SUITE FAILED: host-oracle.test.mjs (exit 1)` |
+| `git diff --quiet -- index.js` / `git diff --quiet -- test/fixtures/health-baseline.json` | **0** | nothing shipped moved |
+
+The full logs are in `D:\project\.swarm-work\econ\fix3\`
+(`p1-corrupt-payload.log`, `p2-truncated.log`, `p3-unimportable.log`,
+`p4-no-host.log`, `p5-full-suite.log`, `base-9e8d16a-full.log`).
+
+### What this round did NOT check
+
+- The **"a host without `@deepseek-ai/dsh-tools`"** shape is changed in the
+  oracle's STATUS, but it was NOT proved with an injected container: every
+  container copy available here carries the package. The status change is
+  read from the code (`test/lib/host-oracle.mjs:220`); the run that exercises
+  that branch does not exist yet.
+- The **control** proof hides the host by patching `fs.existsSync` from a
+  scratch preload. It is a faithful "this machine has no host container", but
+  it is an injected condition, not a real machine without DSH.
+- The oracle was NOT run against a second host, a different host version, or a
+  host whose `NativeToolRegistry` is missing.
+- The **closure walk** was not changed (the recorded 14-package closure
+  stands); only the header prose was reworded to match it.
+- The other 37 suites were **run**, not reviewed; their check counts are
+  unchanged — the per-suite tables are identical to the base's.
+- `index.js`, `test/run.mjs`, `test/fixtures/health-baseline.json`,
+  `.agents/requirements/**` and the shipped `.md` files were **not touched** —
+  they are outside this lane's write scope.
+
+### An environment incident of this round, and its repair
+
+Measuring the base at `9e8d16a` first-hand needed a linked worktree whose
+`node_modules` was a JUNCTION to the repository's own. `git worktree remove
+--force` followed that junction and EMPTIED the repository's `node_modules`:
+no tracked file was touched (`git status` stayed clean), but six suites that
+need `typescript` and `@deepseek-ai/schemastery` then failed with
+`ERR_MODULE_NOT_FOUND` and the full run ended "6 of 38 SUITE(S) FAILED (1969
+checks executed)".
+
+The packages were copied back from a sibling worktree's `node_modules`
+(`D:\project\.swarm-work\econ\accept\checkout\node_modules`) and the full
+suite at this commit is green again — the same command, exit 0, "38 test
+suites, 2116 checks executed". The lesson for the next lane: copy the
+packages into a worktree, never link them into one with a junction that will
+later be removed with `--force`.
+
+Two commands of this round failed for reasons of my own making, and neither
+touched a tracked file. The first `git commit -m $subject -m $body` was broken
+by PowerShell's argument splitting (redone with `git commit -F`). One full
+suite invocation ran in the wrong working directory, so the runner was not
+found and the command exited 1 after 0.1 s (redone from the repository: exit
+0, "38 test suites, 2116 checks executed").
+
+### The round's own cost
+
+- **Tool calls:** **57** assistant tool invocations, counted by hand across the
+  session (the count includes the three compression calls, the three skill
+  loads, the board calls and the commands that failed). One of the pwsh calls
+  is a commit attempt that PowerShell's argument splitting broke; it was
+  redone with `git commit -F`.
+- **Runs:** the full suite at this candidate — **154.1 s** before the
+  `node_modules` incident, and three more green runs after the repair
+  (**155.7 s**, **154.8 s** and the final one at the delivered commit); the
+  full suite at the base `9e8d16a` — **158.9 s**; the six fault/control runs
+  — about **40 s** in total.
+- **Minutes:** about **36 minutes** of wall-clock time to this handoff (the
+  session opened at 23:21 and the handoff is at about 23:57).
+
+### The next action for the Coordinator
+
+1. **Accept or reject the one-skip rule** as implemented: SKIPPED means no
+   host container was found; every other way of not measuring is a FAILURE.
+   The three fault shapes and the control are proved above.
+2. **The "no `@deepseek-ai/dsh-tools`" branch has no proof.** If the
+   Coordinator wants one, it needs a container copy with the package removed —
+   the copies used here all carry it.
+3. The requirement file (`.agents/requirements/round-economics.md:129-131`)
+   already states the one-skip rule; the Coordinator owns that file and this
+   lane did not touch it.

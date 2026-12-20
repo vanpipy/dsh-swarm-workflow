@@ -19,10 +19,10 @@
  *   - the walk follows only `@deepseek-ai/<name>` specifiers, and only the
  *     ones that are visible in a package's ENTRY FILES (the `.js` values of
  *     its `exports` map and its `main`);
- *   - it SKIPS every relative and absolute specifier, and every specifier
- *     that is not scoped to the host scope is recorded as `foreign` and is not
- *     followed, except `node:`, `data:` and `file:`, which are skipped without
- *     being recorded either;
+ *   - it SKIPS every relative and absolute specifier, and `node:`, `data:` and
+ *     `file:`, without recording any of them; every OTHER specifier that is
+ *     not scoped to the host scope is recorded as `foreign` and is not
+ *     followed;
  *   - the dependency metadata it consults is `dependencies`,
  *     `peerDependencies` and `optionalDependencies` of every visited package
  *     EXCEPT the host package itself, whose own metadata is never consulted
@@ -44,15 +44,16 @@
  *     which node (the host's own message, with the offending node's path);
  *   - which shipped tool definition the host's own registry refuses, and why;
  *   - what the host could not be asked at all. `openHostOracle` REPORTS that
- *     case instead of throwing: it answers `absent` (no installed host, or an
- *     installed host that carries no `@deepseek-ai/dsh-tools`) or
- *     `unimportable` (the host was found, but its tree could not be
- *     imported), and the suite reports a SKIPPED arm rather than measuring
- *     nothing and calling it green. A third status, `broken`, answers the
- *     case where the ORACLE ITSELF could not measure - a container that
- *     could not be read, a tree that could not be extracted, or a bug in the
- *     closure walk. A broken oracle is a FAILURE, never a skip: a suite that
- *     could not measure must never read as a suite that measured.
+ *     case instead of throwing. It answers `absent` when NO host container was
+ *     found on this machine - the ONE case the caller may report as a SKIPPED
+ *     arm, because nothing was measured and the run says so. A host that WAS
+ *     found and could NOT be measured is a FAILURE, never a skip:
+ *     `unimportable` (the host was found, but there was nothing to import from
+ *     it - it carries no `@deepseek-ai/dsh-tools`, or its tree could not be
+ *     imported) and `broken` (the ORACLE ITSELF could not measure - a
+ *     container that could not be read, a tree that could not be extracted, or
+ *     a bug in the closure walk) both mean the suite could not measure, and a
+ *     suite that could not measure must never read as a suite that measured.
  */
 
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -183,20 +184,21 @@ export function violationPath(message) {
  * Open the installed host and import its own modules.
  *
  * A host that cannot be measured is REPORTED, not thrown: the caller gets a
- * status it can turn into a SKIPPED arm. The statuses are kept apart on
- * purpose: `unimportable` is the HOST's problem - its tree could not be
- * imported - and is a skipped arm, while `broken` is the ORACLE's problem -
- * the container could not be read, the tree could not be extracted, or the
- * closure walk failed - and is a FAILURE. A broken oracle must never read as
- * a green skip.
+ * status it can turn into a FAILURE. The statuses are kept apart on purpose:
+ * `absent` means NO host container was found on this machine - the one case
+ * the caller may report as a SKIPPED arm - while `unimportable` is the HOST's
+ * problem (the host was found, but there was nothing to import from it) and
+ * `broken` is the ORACLE's problem (the container could not be read, the tree
+ * could not be extracted, or the closure walk failed). A host that was found
+ * and could not be measured must never read as a green skip.
  *
  * @returns {Promise<object>} one of
  *   - `{ status: ORACLE_OK, container, closure, foreign,
  *      assertSupportedJsonSchema, NativeToolRegistry, close() }`
- *   - `{ status: ORACLE_ABSENT, reason }` - no installed host was found, or
- *     the installed host carries no `@deepseek-ai/dsh-tools`
+ *   - `{ status: ORACLE_ABSENT, reason }` - no host container was found on
+ *     this machine
  *   - `{ status: ORACLE_UNIMPORTABLE, container, reason }` - the host was
- *     found, but its tree could not be imported
+ *     found, but there was nothing to import from it
  *   - `{ status: ORACLE_BROKEN, container, reason }` - the oracle could not
  *     measure the host at all
  */
@@ -215,7 +217,8 @@ export async function openHostOracle() {
     if (!packages.has(HOST_PACKAGE)) {
       rmSync(root, { recursive: true, force: true })
       return {
-        status: ORACLE_ABSENT,
+        status: ORACLE_UNIMPORTABLE,
+        container,
         reason: `the installed host at ${container} carries no ${HOST_SCOPE}/${HOST_PACKAGE}`,
       }
     }

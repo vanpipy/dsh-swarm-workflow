@@ -41,7 +41,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { apply } from '../index.js'
-import { inspectDefinitions, openHostOracle, ORACLE_BROKEN, ORACLE_OK } from './lib/host-oracle.mjs'
+import { inspectDefinitions, openHostOracle, ORACLE_ABSENT, ORACLE_OK } from './lib/host-oracle.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = join(here, '..')
@@ -314,17 +314,22 @@ const definitions = [...captured.registered, ...captured.served]
 const definitionNames = definitions.map((entry) => String(entry?.name ?? '(unnamed)'))
 
 const opened = await openHostOracle()
-if (opened.status === ORACLE_BROKEN) {
-  // A broken oracle is a FAILURE, not a skip: the suite could not measure,
-  // and a suite that could not measure must never read as a green skip.
-  check('the host oracle could measure the installed host', false, opened.reason)
-  console.log(`SUITE ARM: host oracle = BROKEN (${opened.reason})`)
-  report()
-}
-if (opened.status !== ORACLE_OK) {
+if (opened.status === ORACLE_ABSENT) {
+  // The ONE skip the requirement allows: no host container was found on this
+  // machine, so nothing was measured. The run says so and stops green.
   console.log(`SUITE ARM: host oracle = SKIPPED (${opened.reason})`)
   console.log('SUITE CHECKS: 0')
   process.exit(0)
+}
+if (opened.status !== ORACLE_OK) {
+  // A host that WAS found and could NOT be measured is a FAILURE, never a
+  // skip: the suite could not measure, and a suite that could not measure
+  // must never read as a suite that measured. The arm names the status (the
+  // oracle's own two failure statuses) and the reason; it never reads as a
+  // skip.
+  check('the host oracle could measure the installed host', false, opened.reason)
+  console.log(`SUITE ARM: host oracle = ${opened.status.toUpperCase()} (${opened.reason})`)
+  report()
 }
 const oracle = opened
 
