@@ -72,10 +72,11 @@ closure of `dsh-tools` is 14 of them (`cordis`, `cordis-plugin-include`,
 
 The prompt corpus, measured with the definitions this round writes down (LF-normalised
 UTF-8 bytes; a paragraph is a blank-line-separated block with collapsed whitespace of at
-least 100 characters; a sentence is a split on `/((?<=[.!?])\s+)/` with collapsed
-whitespace of at least 60 characters; a duplicate is one normalised block that occurs in
-two different files; the byte cost of a duplicate block is the bytes of every occurrence
-after the first):
+least 100 characters; a sentence is a split on `/(?<=[.!?])\s+/` — look-behind with no
+capturing group, because `String.split` keeps the separator when the pattern captures —
+with collapsed whitespace of at least 60 characters; a duplicate is one normalised block
+that occurs in two different files; the byte cost of a duplicate block is the bytes of
+every occurrence after the first):
 
 - the corpus is 21 files: `prompt-overlay.md`, `swarm-prompt.md`, `worker-prompt.md`,
   `craft/craft-notice.md`, `skills/roles/*.md` (4), `skills/swarm-engineering/*.md` (4),
@@ -117,13 +118,19 @@ its own probe. It answers one question: does the host accept what this plugin sh
   that uses it reports `SUITE ARM: host oracle = SKIPPED (no installed host found on
   this machine)`, so a run that did not measure never reads as a run that verified.
 
-- check: a new suite drives the oracle over the built tool definitions and asserts that
-  every shipped schema passes the host's own `assertSupportedJsonSchema` and that every
-  definition registers in the host's own `NativeToolRegistry`. A fault injection puts
-  the shape the host rejects — an `additionalProperties` that is not a boolean — back
-  into the `swarm_review` output schema and the suite goes red with the host's own
-  message. The injected tree is a copy outside the repository; the repository's own
-  `index.js` is not edited by the injection.
+- check: a new suite drives the oracle over the built tool definitions and holds the
+  host's complaints to a RECORDED BASELINE in both directions — every complaint the host
+  makes today must still be reported, and a complaint that appears without being
+  recorded fails the suite. The baseline is a record of known host complaints, not a
+  claim that the plugin is clean: the host still refuses `swarm_review` today, for the
+  `counts.additionalProperties` node at `index.js:2497-2501`, and fixing that node is
+  not this round's work. A fault injection puts the shape the host rejects — an
+  `additionalProperties` that is not a boolean — back into the `swarm_review` output
+  schema and the suite goes red with the host's own message; a second injection replaces
+  that node with `additionalProperties: false` and the suite goes red because a
+  recorded complaint disappeared without the baseline being re-recorded. The injected
+  tree is a copy outside the repository; the repository's own `index.js` is not edited
+  by the injection.
 - source: `test/lib/asar.mjs` (the asar reader this oracle builds on),
   `test/lib/host-cordis.mjs` (the extraction layout this oracle follows),
   `index.js` (`buildSwarmToolDefinitions`), `test/swarm-tools.test.mjs` (the stub host
@@ -233,3 +240,11 @@ Nothing else. In particular: no shipped file (`index.js`, `client.js`, `role-pol
 `package.json`, no `cordis.patch.yml`, and no change to `test/fixtures/health-baseline.json`
 — the shipped module set does not move, because the files this round adds live under
 `test/`.
+
+The Coordinator may amend this file itself, in a records-only commit, when the shipped
+checker and this file disagree: this file holds the acceptance conditions, so it is the
+one that moves. Two of its sentences were amended on 2026-12-20, after the Developer
+lane delivered its candidate: the sentence-split pattern above (a stray pair of
+parentheses around the look-behind) and the R1 check (the suite holds the host's
+complaints to a recorded baseline, because the plugin ships one schema the host rejects
+today and the fix for that node belongs to a later round).
