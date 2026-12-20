@@ -3,7 +3,8 @@
 The round `round-economics` changed no shipped behaviour. Everything this lane
 added lives under `test/` (three suites, two libraries, two fixtures) and under
 `.agents/` (this report, the lane's notes). The candidate commit sits on top of
-`2af1c56` on the branch `feature/round-economics`.
+`5b61dc7` on the branch `feature/round-economics`; the candidate the round delivered
+is `fcadf71` (see "The second fix round" below).
 
 The measured facts the work rests on are in
 `.agents/scratch/round-economics-notes.md`; this report cites that file instead
@@ -91,13 +92,15 @@ suite keeps its own rule; this checker adds to it and replaces nothing.
    look-behind with NO capturing group (`test/lib/prompt-budget.mjs:75`,
    `SENTENCE_SPLIT`). A capturing group puts the separator back into
    `String.split`'s output and the recorded numbers no longer hold.
-2. **What the oracle suite asserts.** The requirement file's R1 check (lines
-   120-122) says the suite asserts that every shipped schema passes the
-   host's own `assertSupportedJsonSchema` and that every definition registers.
-   That cannot be true of the shipped tree today, and this round may not change
-   `index.js`. The suite instead holds the host's complaints to a recorded
-   baseline, in both directions, and the shipped tree is green because the
-   baseline records the one refusal the host makes.
+2. **What the oracle suite asserts.** The requirement file's R1 check (now at
+   lines 129-141) says the suite holds the host's complaints to a recorded
+   baseline, in both directions, and that the shipped tree is green because
+   the baseline records the one refusal the host makes. Before the correction
+   it said that every shipped schema passes the host's own
+   `assertSupportedJsonSchema` and that every definition registers — that
+   cannot be true of the shipped tree today, and this round may not change
+   `index.js`. Both corrections were applied in the Coordinator's records commit
+   on 2026-12-20.
 
 ## The evidence
 
@@ -288,24 +291,10 @@ not repeat the reasoning.
 The closure of `@deepseek-ai/dsh-tools` measures 14 packages, and the
 measurement has limits that belong next to it. The full statement and the
 reasoning are in `.agents/scratch/round-economics-notes.md` ("The closure of
-`@deepseek-ai/dsh-tools` measures 14 packages"); the rules themselves:
-
-1. the walk follows only `@deepseek-ai/<name>` specifiers, and only the ones
-   visible in a package's ENTRY FILES (the `.js` values of its `exports` map
-   and its `main`);
-2. it SKIPS every relative and absolute specifier — a relative import inside
-   the host's own packages is NOT followed;
-3. every other bare specifier is recorded as `foreign` and is not followed —
-   except `node:`, `data:` and `file:`, which are SKIPPED WITHOUT BEING
-   RECORDED;
-4. the dependency metadata it consults is `dependencies`,
-   `peerDependencies` and `optionalDependencies` — of every visited package
-   EXCEPT the host package itself, whose own metadata is never consulted;
-5. a package reached only through that metadata has its entry files scanned,
-   but its own metadata is not expanded: the metadata is followed one level
-   deep;
-6. a package that was FIRST reached through the metadata is never re-expanded
-   when an import reaches it later.
+`@deepseek-ai/dsh-tools` measures 14 packages"); the rules the walk obeys are
+written down in the fixture's `method.closureLimits`
+(`test/fixtures/host-oracle.json`) — this report names them, it does not repeat
+them.
 
 The walk was NOT re-implemented in this round: a deeper walk would measure a
 different closure and move the recorded baseline, and that belongs to the
@@ -363,10 +352,11 @@ edited to inject a fault.
 - **Tool calls:** ≈ **158** assistant tool invocations.
 - **Minutes:** ≈ **22 minutes** to the handoff (the session opened at 22:08),
   of which ≈ 4 minutes were the full suite run and the five proof runs.
-- Against the previous round's 169 calls / 38.6 minutes this round is roughly
-  a third cheaper in calls and about half the time; against the paused round's
-  1 278 calls / 312 minutes it is about an **eighth** in calls (8.1×) and
-  about fourteen times faster in time (22 minutes against 312 minutes).
+- Against the previous round's 169 calls / 38.6 minutes this round used about
+  7% fewer calls (158 against 169) and about 43% less time (22 minutes against
+  38.6 minutes); against the paused round's 1 278 calls / 312 minutes it is
+  about **8.1× fewer calls** and about **14× less time** (22 minutes against
+  312 minutes).
 
 ### The next action for the Coordinator
 
@@ -379,9 +369,10 @@ edited to inject a fault.
    `schemaViolations` and `refusedRegistrations` (the complaint disappears).
    The `fixed` proof above is the control for that round: two failures, the
    same two the fix will produce.
-2. **The requirement file still needs the reviewer's two corrections** (the
-   non-capturing split and the recorded-baseline rule) — the Coordinator owns
-   `.agents/requirements/**`; this lane did not touch it.
+2. **The requirement file's two corrections are already made** — they are
+   recorded at `.agents/requirements/round-economics.md:256-262` (amended on
+   2026-12-20, after the Developer lane delivered its candidate). The
+   Coordinator owns `.agents/requirements/**`; this lane did not touch it.
 3. **The measured closure is an approximation.** If a later round needs the
    real dependency tree — for example to run the oracle against a host whose
    package layout differs — that round must re-implement the walk, which
@@ -393,7 +384,7 @@ edited to inject a fault.
 
 ---
 
-## The second fix round (2026-12-20, after the second review)
+## The second fix round (2026-12-20, candidate `fcadf71`, after the second review)
 
 The reviewer read the candidate `5b61dc7` and reported ACCEPT WITH
 RESERVATIONS — no blocking defect, one material finding (M1) and five
@@ -418,7 +409,7 @@ measured cost.
 | **N1** — `node:`, `data:` and `file:` are skipped without being recorded | **met (prose)** | `test/lib/host-oracle.mjs:24-25`; `test/fixtures/host-oracle.json` (`method.closureLimits`); `.agents/scratch/round-economics-notes.md` (rule 3) | the clause is in the three places the brief names; the walk itself is unchanged |
 | **N2** — a package first reached through the metadata is never re-expanded | **met (prose)** | `test/lib/host-oracle.mjs:32-34`, `:349`, `:372`; `test/fixtures/host-oracle.json` (`method.closureLimits`); the notes (rule 6) | the limit is stated in the three places; the walk and the recorded 14-package closure are unchanged |
 | **N3** — a broken oracle must never read as a green skip | **met** | `test/lib/host-oracle.mjs:77` (`ORACLE_BROKEN`), `:203` (`openHostOracle`, now two try blocks); `test/host-oracle.test.mjs:316-322` (the BROKEN arm) | the injected fault prints `SUITE ARM: host oracle = BROKEN (…)` and exits 1; the same fault under the old one-try catch exits 0 with zero checks |
-| **N4** — the report must not repeat the notes | **met** | the section above ("The reasoning lives in the notes file"); `.agents/scratch/round-economics-notes.md` | the duplicated narrative is one pointer plus the six closure rules; the verdicts, the file:line map, the command table and the limits stay here |
+| **N4** — the report must not repeat the notes | **met** | the section above ("The reasoning lives in the notes file"); `.agents/scratch/round-economics-notes.md` | the duplicated narrative is one pointer; the closure rules and the six red-proof rows were the last two duplicated blocks and were removed in the Coordinator's records commit on 2026-12-20 — the rules' home is the fixture's `method.closureLimits`, the proofs' home is the notes file |
 | **N5** — the baseline must be keyed on stable identifiers | **met** | `test/host-oracle.test.mjs:163` (`violationKey`), `:177` (`registrationKey`); `test/fixtures/host-oracle.json` (`method.comparisonKey`, version 3) | the reworded recorded message keeps the suite green (19 checks); the same reword under the old keys fails four checks |
 
 ### The evidence — every command, its exit code and what it printed
@@ -434,12 +425,7 @@ inject a fault.
 |---|---|---|---|
 | `node test\run.mjs --only host-oracle` | the repository, after this round's edits | **0** | `SUITE CHECKS: 19` · `ALL CHECKS PASSED` · `ALL SUITES PASSED (1 suites, 19 checks)` |
 | `node test\run.mjs` | the repository, full suite | **0** | `38 test suites, 2116 checks executed` · `ALL SUITES PASSED (38 suites, 2116 checks)` — the baseline candidate `5b61dc7` ran `38 test suites, 2114 checks executed`; the per-suite diff of the two full runs is exactly one line: `host-oracle.test.mjs` 17 → 19 checks, all 37 other suites kept their counts |
-| `node test\run.mjs --only host-oracle` | `…\red\m1-broken` (`compareWithBaseline`'s two "disappeared" branches emptied) | **1** | `SUITE CHECKS: 19` · `2 CHECK(S) FAILED` — `FAILED: the comparison reports exactly one recorded complaint as disappeared`; `FAILED: the comparison reports exactly one recorded refusal as disappeared`; `SUITE FAILED: host-oracle.test.mjs (exit 1)` |
-| `node test\run.mjs --only host-oracle` | `…\red\n3-broken` (the container read throws) | **1** | `SUITE ARM: host oracle = BROKEN (the host oracle could not measure the installed host at D:\software\dsh\resources\app.asar: injected oracle fault: the installed host container could not be read)` · `SUITE CHECKS: 1` · `1 CHECK(S) FAILED` — `FAILED: the host oracle could measure the installed host (…)` |
-| `node test\run.mjs --only host-oracle` | `…\red\n3-oldsweep` (the same fault, the old one-try catch) | **0** | `SUITE ARM: host oracle = SKIPPED (the host oracle could not measure the installed host at …: injected oracle fault: …)` · `SUITE CHECKS: 0` — the false green, before the fix |
-| `node test\run.mjs --only host-oracle` | `…\red\n5-stable` (the recorded baseline's message and reason reworded) | **0** | `SUITE CHECKS: 19` · `ALL CHECKS PASSED` — the reworded complaint is still the same complaint |
-| `node test\run.mjs --only host-oracle` | `…\red\n5-oldkey` (the same reword, the old keys restored) | **1** | `SUITE CHECKS: 19` · `4 CHECK(S) FAILED` — the complaint becomes "unrecorded" and "disappeared" at once, for the violation and for the registration |
-| `node test\run.mjs --only host-oracle` | `…\red\tripwire` (the COPY's `index.js:2500` fixed to `additionalProperties: false`, the fixture forgotten) | **1** | `SUITE CHECKS: 19` · `2 CHECK(S) FAILED` — `FAILED: every recorded schema violation is still reported by the host (…)`; `FAILED: every recorded refused registration is still refused by the host (…)` — the round's central tripwire |
+| `node test\run.mjs --only host-oracle` | the six red proofs, one patched copy each under `D:\project\.swarm-work\econ\fix2\red\` | **0 / 1** | the six proofs with their exits and their printed lines are in `.agents/scratch/round-economics-notes.md` ("The red proofs"); the `tripwire` proof is the round's central one — it is the control for the `swarm_review` fix |
 | `git diff --quiet -- index.js` | the repository | **0** | `index.js` is unchanged — nothing shipped moved (SHA-256 `1D30739D…01E58` before and after) |
 | `git diff --quiet -- test/fixtures/health-baseline.json` | the repository | **0** | the recorded health baseline is unchanged |
 | `git status --porcelain` | the repository, after every run | — | only the in-scope files, and after the commit nothing at all |
@@ -473,7 +459,7 @@ inject a fault.
   third, 43 in the live tail and 5 compress calls that carry no message id)
   — 58 pwsh, 27 read, 20 apply_patch, 14 grep, 8 acp_status, 8 write,
   6 decompress, 6 swarm_task, 5 compress, 1 skill. The amend of this commit,
-  the board update and the handoff message add three more, so the lane's
+  the final full-suite run and the board update add three more, so the lane's
   figure is **156**.
 - **Runs:** the full suite on this tree — **147.5 s**, **155.5 s**, **150.2 s**
   and **173.8 s**, four runs over the same code — and **160.2 s** on the
@@ -498,5 +484,7 @@ inject a fault.
    `test/fixtures/host-oracle.json`: the comparison is keyed on
    `tool|kind|path` and on the tool name, and the couplings that remain are
    written next to it.
-3. The requirement file still needs the reviewer's two corrections — the
+3. **The requirement file's two corrections are already made** — they are
+   recorded at `.agents/requirements/round-economics.md:256-262` (amended on
+   2026-12-20, after the Developer lane delivered its candidate). The
    Coordinator owns `.agents/requirements/**`; this lane did not touch it.

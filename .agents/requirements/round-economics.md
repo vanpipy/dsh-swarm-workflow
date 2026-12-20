@@ -63,7 +63,9 @@ The host's schema rule, which the plugin's own suite cannot reach today:
 
 Where the host's own code lives: `D:\software\dsh\resources\app.asar` (243 496 048 B).
 Its header holds `dsh/node_modules/@deepseek-ai/` with 380 packages; the runtime import
-closure of `dsh-tools` is 14 of them (`cordis`, `cordis-plugin-include`,
+closure of `dsh-tools` is 14 of them (measured by hand from those packages' own
+import statements; the oracle's walk is a scoped approximation of it - see R1)
+(`cordis`, `cordis-plugin-include`,
 `cordis-plugin-loader`, `cosmokit`, `dsh-brand`, `dsh-error`, `dsh-llm`, `dsh-scope`,
 `dsh-timeout`, `dsh-tools`, `dsh-typert-protocol`, `dsh-util-crypto`, `dsh-util-values`,
 `schemastery`). `dsh-tools` ships `lib/index.js` (39 358 B), `lib/shared-DQyaYz78.js`
@@ -109,9 +111,12 @@ is outside the health baseline.
 and drives the host's own code, so a lane measures against the host instead of writing
 its own probe. It answers one question: does the host accept what this plugin ships?
 
-- it reads the asar header, finds `dsh/node_modules/@deepseek-ai/`, computes the runtime
+- it reads the asar header, finds `dsh/node_modules/@deepseek-ai/`, computes a SCOPED
   import closure of `@deepseek-ai/dsh-tools` from the packages' own import statements
-  (14 packages, measured above), extracts exactly that closure into a temporary
+  (the entry files only; the relative and the absolute specifiers skipped; the
+  dependency metadata of every visited package except the host package, one level
+  deep) and extracts exactly that set - a scoped approximation of the runtime import
+  closure measured above, not the runtime import closure itself - into a temporary
   `node_modules/@deepseek-ai/<name>` layout — the layout the host's own packages need,
   because their import statements are scoped — and imports
   `@deepseek-ai/dsh-tools/lib/index.js` and `@deepseek-ai/dsh-tools/lib/pipeline.js`
@@ -155,9 +160,10 @@ Without `--only` the runner runs everything, exactly as it does today.
 - check: a suite that fails is still a failed run when it is selected with `--only`, and
   the runner's exit code is non-zero. A suite that is not selected does not run and does
   not appear in the run's summary. `--only` with a name that no suite answers runs
-  nothing and says so. The full run without `--only` is unchanged: the same 35 suites,
-  plus the suites this round adds, the same per-suite checks for the 35 and the same
-  final line.
+  nothing and says so. The named suites run in the runner's own order, not in the order
+  the names are given. The full run without `--only` is unchanged: the same 35 suites,
+  plus the suites this round adds, the same per-suite checks for the 35, and a final
+  line that names the suites and the checks the tree now holds.
 - source: `test/run.mjs`.
 
 ## R3 — the round's measured facts are written down before the lane starts
@@ -184,9 +190,9 @@ once, in the repository, so no lane writes a seventeenth script for the same que
 - it holds the corpus to a recorded budget: the per-file bytes, the total, the number of
   duplicated sentences and paragraphs and their byte cost. A file that grows, a total
   that grows, or duplication that grows, fails the check. The recorded budget is the
-  measurement above, and the sanctioned mirrors (the craft files that share their
-  preamble on purpose) are named in the record, so a later round can tell a sanctioned
-  mirror from a new copy;
+  measurement above, and the sanctioned mirrors are the duplicate groups the record
+  names with their file lists (the craft files' shared core is one of them), so a later
+  round can tell a sanctioned mirror from a new copy;
 - the checker is a library plus a suite under `test/`, and it reads a corpus root from
   an environment seam, so a fault injection can point it at a corpus with one file grown
   or one sentence copied, and the check must go red.
@@ -260,3 +266,10 @@ lane delivered its candidate: the sentence-split pattern above (a stray pair of
 parentheses around the look-behind) and the R1 check (the suite holds the host's
 complaints to a recorded baseline, because the plugin ships one schema the host rejects
 today and the fix for that node belongs to a later round).
+
+Four more of its sentences were amended in the Coordinator's records commit on
+2026-12-20, after the round's two review rounds: the measured closure is a SCOPED
+approximation of the runtime import closure (the sentence above it and the R1 bullet),
+the runner's named suites run in the runner's own order and the full run's final line
+names the suites and the checks the tree now holds (R2), and the sanctioned mirrors
+are the duplicate groups the record names with their file lists (R4).

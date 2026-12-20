@@ -20,9 +20,9 @@
  *     ones that are visible in a package's ENTRY FILES (the `.js` values of
  *     its `exports` map and its `main`);
  *   - it SKIPS every relative and absolute specifier, and every specifier
- *     that is not scoped to the host scope - those are recorded as `foreign`
- *     and are not followed; `node:`, `data:` and `file:` are skipped without
- *     being recorded;
+ *     that is not scoped to the host scope is recorded as `foreign` and is not
+ *     followed, except `node:`, `data:` and `file:`, which are skipped without
+ *     being recorded either;
  *   - the dependency metadata it consults is `dependencies`,
  *     `peerDependencies` and `optionalDependencies` of every visited package
  *     EXCEPT the host package itself, whose own metadata is never consulted
