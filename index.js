@@ -2473,6 +2473,7 @@ export function buildSwarmToolDefinitions(ctx) {
                 type: 'object',
                 properties: {
                   id: { type: 'string' },
+                  schema: { type: 'string' },
                   title: { type: 'string' },
                   state: { type: 'string' },
                   subject: { type: 'object' },
@@ -2496,9 +2497,11 @@ export function buildSwarmToolDefinitions(ctx) {
               additionalProperties: false,
             },
             counts: {
-              type: 'object', description: 'The count per state, for op=list.',
+              type: 'object',
+              description: 'The count per state, for op=list.',
               properties: Object.fromEntries(STATES.map((state) => [state, { type: 'number' }])),
-              additionalProperties: false },
+              additionalProperties: false,
+            },
             total: { type: 'number', description: 'How many items the queue holds, for op=list.' },
             written: { type: 'string', description: 'The file op=record wrote, relative to the workspace root.' },
             degraded: { type: 'boolean', description: 'Whether the answer is degraded.' },

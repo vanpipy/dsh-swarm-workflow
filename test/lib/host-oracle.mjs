@@ -9,6 +9,8 @@
  *
  *   - `assertSupportedJsonSchema(schema)` from `@deepseek-ai/dsh-tools/lib/index.js`
  *   - `NativeToolRegistry` from `@deepseek-ai/dsh-tools/lib/pipeline.js`
+ *   - `validateJsonSchemaValue(schema, value, path)` from
+ *     `@deepseek-ai/dsh-tools/lib/index.js`
  *
  * The layout matters: the host's packages import each other by SCOPED name, so
  * extracting only `dsh-tools` fails with
@@ -38,11 +40,14 @@
  * dsh-llm, dsh-scope, dsh-timeout, dsh-tools, dsh-typert-protocol,
  * dsh-util-crypto, dsh-util-values, schemastery.
  *
- * The oracle answers three questions:
+ * The oracle answers four questions:
  *
  *   - which schema of the shipped tool definitions the host refuses, and at
  *     which node (the host's own message, with the offending node's path);
  *   - which shipped tool definition the host's own registry refuses, and why;
+ *   - whether the host accepts the VALUE a tool returns: the host validates
+ *     every answer against the output schema the tool was registered with, and
+ *     refuses an answer that carries a property the schema does not declare;
  *   - what the host could not be asked at all. `openHostOracle` REPORTS that
  *     case instead of throwing. It answers `absent` when NO host container was
  *     found on this machine - the ONE case the caller may report as a SKIPPED
@@ -79,7 +84,7 @@ export const ORACLE_BROKEN = 'broken'
 
 /** The host's own schema check, and the host's own registry. */
 const HOST_ENTRY = [
-  "export { assertSupportedJsonSchema } from './node_modules/@deepseek-ai/dsh-tools/lib/index.js'",
+  "export { assertSupportedJsonSchema, validateJsonSchemaValue } from './node_modules/@deepseek-ai/dsh-tools/lib/index.js'",
   "export { NativeToolRegistry } from './node_modules/@deepseek-ai/dsh-tools/lib/pipeline.js'",
 ].join('\n')
 
@@ -181,6 +186,30 @@ export function violationPath(message) {
 }
 
 /**
+ * The host's own answer about one value against one schema.
+ *
+ * The host validates every answer a tool returns against the output schema the
+ * tool was registered with: an answer that carries a property the schema does
+ * not declare is refused, and so is an answer whose shape the schema forbids.
+ * The oracle asks the host's OWN validator, so the answer is the host's and
+ * not this repository's re-statement of the host's rule.
+ *
+ * @param {object} oracle the open host oracle
+ * @param {object} schema the schema the value must satisfy
+ * @param {unknown} value the value
+ * @param {string} [path] the root label the host's diagnostics carry
+ * @returns {string[]} the host's own violations; empty means the host accepts
+ *   the value
+ */
+export function valueViolations(oracle, schema, value, path = 'value') {
+  try {
+    return oracle.validateJsonSchemaValue(schema, value, path)
+  } catch (error) {
+    return [`the host's own value check threw: ${String(error?.message ?? error)}`]
+  }
+}
+
+/**
  * Open the installed host and import its own modules.
  *
  * A host that cannot be measured is REPORTED, not thrown: the caller gets a
@@ -194,7 +223,8 @@ export function violationPath(message) {
  *
  * @returns {Promise<object>} one of
  *   - `{ status: ORACLE_OK, container, closure, foreign,
- *      assertSupportedJsonSchema, NativeToolRegistry, close() }`
+ *      assertSupportedJsonSchema, validateJsonSchemaValue, NativeToolRegistry,
+ *      close() }`
  *   - `{ status: ORACLE_ABSENT, reason }` - no host container was found on
  *     this machine
  *   - `{ status: ORACLE_UNIMPORTABLE, container, reason }` - the host was
@@ -245,12 +275,16 @@ export async function openHostOracle() {
     if (typeof module.NativeToolRegistry !== 'function') {
       throw new Error('the host does not export NativeToolRegistry')
     }
+    if (typeof module.validateJsonSchemaValue !== 'function') {
+      throw new Error('the host does not export validateJsonSchemaValue')
+    }
     return {
       status: ORACLE_OK,
       container,
       closure,
       foreign: closure.foreign,
       assertSupportedJsonSchema: module.assertSupportedJsonSchema,
+      validateJsonSchemaValue: module.validateJsonSchemaValue,
       NativeToolRegistry: module.NativeToolRegistry,
       close() {
         rmSync(root, { recursive: true, force: true })

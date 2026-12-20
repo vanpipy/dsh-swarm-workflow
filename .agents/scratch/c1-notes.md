@@ -146,3 +146,39 @@ property is an unconstrained object (`index.js:2487`).
 - `test/host-oracle.test.mjs` — the checks listed in the report, each with its
   reason; the four injections live in copies, never in the repository's files.
 - The report of record: `.agents/reports/2026-12-21-swarm-review-registration.md`.
+
+## The C-7 follow-up (the second candidate, on top of d315f2e)
+
+- The Coordinator confirmed the finding above and made it a requirement (C7):
+  the host validates the VALUE, not only the schema. With
+  `additionalProperties: false` an undeclared property in the value is a
+  violation (`dsh-tools/src/json-schema.ts:573-576`), and the host exports
+  `validateJsonSchemaValue` (`@deepseek-ai/dsh-tools/lib/index.js`).
+- The fix: `index.js:2476` declares `schema: { type: 'string' }` in the items
+  branch's properties. The style instruction also put the counts node back
+  into the file's one-property-per-line shape (`index.js:2499-2504`).
+- The oracle learned a fourth question: `test/lib/host-oracle.mjs` now
+  exports the host's own `validateJsonSchemaValue` beside
+  `assertSupportedJsonSchema`, and the helper `valueViolations(oracle, schema,
+  value, path)` asks it. The oracle's own header says so.
+- The suite asks the host about the answers the plugin really returns: the
+  empty queue, the queue that holds one item, the scan and the op=record
+  answer (`test/host-oracle.test.mjs:565-612`); the red proof runs on a COPY
+  (`:687-712`).
+- Two red proofs outside the repository (`%TEMP%\c7-red-proof.mjs`): the copy
+  whose branch declares the key twice is NOT refused, so the red-proof check
+  fails; the copy whose branch does not declare the key is refused by the
+  host with `"value.items[0].schema" is not a declared property
+  (additionalProperties: false)`, so the green check fails. Both copies were
+  deleted afterwards.
+- The line budget: the follow-up costs six lines in index.js (3171 -> 3174),
+  and the module-coverage gate's recorded row had no slack, so the row was
+  re-recorded (lineSpan 3174, the longest function's span 1166, its start
+  1587) with the old row kept under `previous` and the reason in
+  `updatedBy` / `updatedAt` / `note`. That is the mechanism the gate's own
+  header describes, and it is the one file the follow-up moved beyond the
+  write scope.
+- The requirement file gained C7 (facts, check, sources), the write-scope
+  extension that names `test/lib/host-oracle.mjs`, and the note that names
+  the baseline row this follow-up re-recorded and why.
+

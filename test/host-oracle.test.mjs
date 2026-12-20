@@ -3,7 +3,10 @@
 // The oracle extracts the installed host's own `@deepseek-ai/dsh-tools` tree
 // out of the host's `app.asar`, imports the host's OWN `assertSupportedJsonSchema`
 // and `NativeToolRegistry` from that tree, and asks the host about every schema
-// and every definition this plugin REGISTERS.
+// and every definition this plugin REGISTERS. It also asks the host's own
+// `validateJsonSchemaValue` about the ANSWERS the plugin's own tool returns:
+// the host validates every answer against the output schema the tool was
+// registered with.
 //
 // The definitions are enumerated through the plugin's own `apply(ctx)`, driven
 // against a capturing stub host: the definitions the plugin passes to
@@ -46,7 +49,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { apply } from '../index.js'
 import { STATES } from '../tools/review/item.mjs'
-import { inspectDefinitions, openHostOracle, ORACLE_ABSENT, ORACLE_OK } from './lib/host-oracle.mjs'
+import { inspectDefinitions, openHostOracle, ORACLE_ABSENT, ORACLE_OK, valueViolations } from './lib/host-oracle.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = join(here, '..')
@@ -67,6 +70,8 @@ const BUNDLE_NESTED_FILES = [['tools', 'skills', 'invocation.mjs'], ['tools', 'r
 const REPOSITORY_MARKER = 'The repository facts of the workspace: the directory, the branch, and the branch it is based on.'
 /** The description that precedes the counts node of the swarm_review output schema. */
 const COUNTS_MARKER = 'The count per state, for op=list.'
+/** The description that precedes the items branch of the swarm_review output schema. */
+const ITEMS_MARKER = 'Every item in the queue, for op=list.'
 
 /**
  * The counts node of the swarm_review output schema, as the base shipped it.
@@ -397,6 +402,34 @@ function replaceCountsNode(text, replacement) {
 }
 
 /**
+ * The items branch of the swarm_review output schema, without the `schema` key.
+ *
+ * The shape the host refuses: the queue item always carries its `schema` key,
+ * and a branch that does not declare it refuses the answer the tool returns.
+ * It is used ONLY in a copy of the bundle, to prove the host's own value
+ * check can refuse the answer; the repository's own bundle never carries it.
+ *
+ * @param {string} text - a bundle's text.
+ * @returns {string | null} the new text, or null when the branch is not there.
+ */
+function removeItemsSchemaDeclaration(text) {
+  const at = text.indexOf(ITEMS_MARKER)
+  if (at === -1) return null
+  if (text.indexOf(ITEMS_MARKER, at + 1) !== -1) return null
+  const end = text.indexOf('required:', at)
+  if (end === -1) return null
+  const declaration = "schema: { type: 'string' },"
+  const found = text.indexOf(declaration, at)
+  if (found === -1 || found > end) return null
+  // The whole LINE goes: the declaration sits on a line of its own, and a
+  // half-removed line would leave the branch with a property nobody declared.
+  const lineStart = text.lastIndexOf('\n', found) + 1
+  const lineEnd = text.indexOf('\n', found)
+  if (lineEnd === -1) return null
+  return text.slice(0, lineStart) + text.slice(lineEnd + 1)
+}
+
+/**
  * The counts node of a tool definition's output schema.
  *
  * @param {object} definition - the tool definition.
@@ -529,6 +562,54 @@ try {
     reviewCounts?.additionalProperties === false,
     String(reviewCounts?.additionalProperties))
   const repositoryCountsSource = countsNodeSource(readFileSync(repositoryBundle, 'utf8'))
+  // C-7: the host validates the ANSWERS as well as the schema. A schema that
+  // passes the host's schema check can still refuse the value the tool
+  // returns, so the plugin's own answers - the ones the tool really returns -
+  // are asked of the host's own value validator, with the schema the plugin
+  // registered.
+  const answerRoot = mkdtempSync(join(tmpdir(), 'dsh-swarm-review-answers-'))
+  let nonEmptyQueueAnswer = null
+  try {
+    mkdirSync(join(answerRoot, '.agents', 'requirements'), { recursive: true })
+    mkdirSync(join(answerRoot, '.agents', 'reports'), { recursive: true })
+    writeFileSync(join(answerRoot, '.agents', 'requirements', 'oracle-review.md'), '# The oracle requirement set\n')
+    writeFileSync(join(answerRoot, '.agents', 'reports', 'oracle-review-reviewer.md'), '# The oracle reviewer report\n')
+    const reviewSchema = reviewDefinition?.output?.schema
+    const answers = []
+    if (typeof reviewDefinition?.execute !== 'function') {
+      check('the swarm_review definition carries the execute the answers come from', false,
+        'the definition the plugin registers carries no execute')
+    } else {
+      const emptyQueue = await reviewDefinition.execute({ op: 'list', root: answerRoot }, {})
+      const scanAnswer = await reviewDefinition.execute({ op: 'scan', root: answerRoot }, {})
+      const recorded = await reviewDefinition.execute({
+        op: 'record',
+        root: answerRoot,
+        id: 'oracle-item',
+        title: 'The oracle item',
+        state: 'needs-review',
+        claims: [{ id: 'oracle-claim', verdict: 'met', evidence: 'the oracle wrote it' }],
+        findings: [],
+      }, {})
+      nonEmptyQueueAnswer = await reviewDefinition.execute({ op: 'list', root: answerRoot }, {})
+      answers.push(['the empty queue', emptyQueue])
+      answers.push(['the queue that holds one item', nonEmptyQueueAnswer])
+      answers.push(['the scan', scanAnswer])
+      answers.push(['the record', recorded])
+    }
+    for (const [name, answer] of answers) {
+      const violations = valueViolations(oracle, reviewSchema, answer)
+      check(`the host's own value check accepts the answer of ${name}`, violations.length === 0, violations.join('; '))
+    }
+    check('the queue that holds one item really holds the recorded item',
+      Array.isArray(nonEmptyQueueAnswer?.items) && nonEmptyQueueAnswer.items.length === 1,
+      JSON.stringify(nonEmptyQueueAnswer?.items?.map((item) => item?.id) ?? []))
+    check('the recorded item carries the schema key the items branch declares',
+      typeof nonEmptyQueueAnswer?.items?.[0]?.schema === 'string',
+      String(nonEmptyQueueAnswer?.items?.[0]?.schema))
+  } finally {
+    rmSync(answerRoot, { recursive: true, force: true })
+  }
   check('the counts node derives its names from STATES instead of spelling them out',
     derivesTheStates(repositoryCountsSource, STATES),
     repositoryCountsSource ?? 'the counts node was not found in the bundle')
@@ -601,6 +682,33 @@ try {
         oldShapeComparison.unrecordedRegistrations.length === 1
         && oldShapeComparison.unrecordedRegistrations[0].tool === 'swarm_review',
         describeRefusals(oldShapeComparison.unrecordedRegistrations))
+    }
+
+    // C-7: the old items branch, restored in a COPY of the bundle, refuses the
+    // answer the tool really returns. The answer is the one the shipped tool
+    // produced - the same value for both schemas - and the only difference is
+    // the branch's missing `schema` declaration.
+    const oldItems = copyBundle(scratch, 'old-items')
+    const oldItemsFile = join(oldItems, 'index.js')
+    const oldItemsPatched = removeItemsSchemaDeclaration(readFileSync(oldItemsFile, 'utf8'))
+    if (oldItemsPatched === null) {
+      check('a copy whose items branch does not declare the schema key is refused the answer the tool returns',
+        false,
+        'the items branch was not found in the copy')
+    } else {
+      writeFileSync(oldItemsFile, oldItemsPatched, 'utf8')
+      const oldItemsModule = await import(pathToFileURL(oldItemsFile).href)
+      const oldItemsCaptured = captureRegistrations(oldItemsModule)
+      const oldItemsDefinitions = [...oldItemsCaptured.registered, ...oldItemsCaptured.served]
+      const oldItemsDefinition = oldItemsDefinitions.find((entry) => entry?.name === 'swarm_review')
+      const refused = valueViolations(oracle, oldItemsDefinition?.output?.schema, nonEmptyQueueAnswer)
+      check('a copy whose items branch does not declare the schema key is refused the answer the tool returns',
+        refused.some((entry) => entry.includes('items[0].schema')),
+        refused.join('; '))
+      const accepted = valueViolations(oracle, reviewDefinition?.output?.schema, nonEmptyQueueAnswer)
+      check('the shipped items branch accepts the same answer the copy refuses',
+        accepted.length === 0,
+        accepted.join('; '))
     }
 
     // C-2: the derivation checks can fail. A copy whose counts node spells
