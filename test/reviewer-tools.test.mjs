@@ -46,7 +46,7 @@ function check(name, ok, detail = '') {
  * installs and the listeners it registers. Nothing else of the host is used by
  * the reviewer path.
  * @param {string} role - the role the preset serves.
- * @returns {{ guard: (name: string) => string | undefined, restricted: object[], listeners: Map<string, Function[]> }} the mounted preset.
+ * @returns {{ guard: (name: string, args?: object) => string | undefined, restricted: object[], listeners: Map<string, Function[]> }} the mounted preset.
  */
 function mountRole(role) {
   const listeners = new Map()
@@ -69,7 +69,7 @@ function mountRole(role) {
   }
   rolePolicy.apply(ctx, { role })
   return {
-    guard: (name) => (guard === null ? 'the preset installed no guard' : guard({ name })),
+    guard: (name, args) => (guard === null ? 'the preset installed no guard' : guard({ name, arguments: args })),
     restricted,
     listeners,
   }
@@ -165,6 +165,35 @@ check('the denied set and the guard message agree',
   rolePolicy.QUEUE_TOOLS.every((tool) => rolePolicy.REVIEW_GUARD_MESSAGE.includes(tool)),
   rolePolicy.QUEUE_TOOLS.join(', '))
 
+// The board: the Reviewer reads its row and never writes one. The refusal is
+// the guard's own, and it reads the action the call names rather than
+// forbidding it in prose alone.
+//
+// The four write actions are named here rather than read from the module, so
+// a module that drops one of them fails the check that names it instead of
+// quietly shrinking the set of checks that run.
+const boardWriteActions = ['claim', 'complete', 'release', 'set_dependencies']
+for (const action of boardWriteActions) {
+  check(`the Reviewer preset refuses the swarm_task ${action} action`,
+    scope.guard('swarm_task', { action }) === rolePolicy.BOARD_WRITE_DENIAL_MESSAGE,
+    String(scope.guard('swarm_task', { action })))
+}
+check('the board write actions are the four the board read names',
+  rolePolicy.BOARD_WRITE_ACTIONS.join(',') === boardWriteActions.join(','),
+  rolePolicy.BOARD_WRITE_ACTIONS.join(','))
+check('the board refusal names the tool and the four actions it refuses',
+  rolePolicy.BOARD_WRITE_DENIAL_MESSAGE.includes('swarm_task')
+  && boardWriteActions.every((action) => rolePolicy.BOARD_WRITE_DENIAL_MESSAGE.includes(action)),
+  rolePolicy.BOARD_WRITE_DENIAL_MESSAGE)
+for (const action of ['list', 'get']) {
+  check(`the Reviewer preset still reads the board with the ${action} action`,
+    scope.guard('swarm_task', { action }) === undefined,
+    String(scope.guard('swarm_task', { action })))
+}
+check('the Reviewer preset leaves a board call that names no action to the tool',
+  scope.guard('swarm_task', {}) === undefined,
+  String(scope.guard('swarm_task', {})))
+
 const allowed = await createAgent(scope)
 const allow = allowed.at(-1)?.allow ?? []
 
@@ -208,91 +237,112 @@ for (const role of ['developer', 'tester']) {
 // The cognition itself: the shipped reviewer role skill tells the Reviewer
 // what the queue is and how it may use it. These checks read the shipped file
 // as text, so a cut that drops a rule is visible here.
+//
+// Every rule is checked against the one sentence that carries it: the
+// fragment is a whole clause of that sentence, so a check cannot pass while
+// the rule it names is absent, and a re-wrap of the file does not break it.
 const root = fileURLToPath(new URL('..', import.meta.url))
 const reviewerRole = readFileSync(`${root}/skills/roles/reviewer.md`, 'utf8')
 // The shipped file is hard-wrapped, so a phrase check runs against the text
 // with its line breaks collapsed: a re-wrap is not a change of the rule.
 const flat = reviewerRole.replace(/\s+/g, ' ')
 
+// Each entry is [what the check proves, the clause of the sentence that
+// carries the rule].
+const shippedRules = [
+  ['the reviewer role skill states that the review is static and read-only',
+    'You provide a static, read-only review.'],
+  ['the reviewer role skill keeps the read-only rule',
+    'Do not edit files, run candidate code or install dependencies'],
+  ['the reviewer role skill follows the skill discovery rule',
+    "Before you plan, follow the worker handoff's skill discovery rule."],
+  ['the reviewer role skill reads the brief and the exact candidate',
+    'Read the brief, requirements and the exact candidate SHA'],
+  ['the reviewer role skill blocks a candidate it cannot confirm',
+    'confirm the source or diff matches it and report blocked when it does not'],
+  ['the reviewer role skill follows the changed paths and their callers',
+    'Follow every changed path that can affect behavior and its callers'],
+  ['the reviewer role skill reviews against the requested behavior',
+    'Review against the requested behavior and existing contracts'],
+  ['the reviewer role skill separates a defect from a concern',
+    'Separate an observed defect from a speculative concern'],
+  ['the reviewer role skill classifies a finding with the three queue severities',
+    'Classify each finding as **blocking**, **material** or **non-blocking**'],
+  ['the reviewer role skill gives a finding a location, evidence, impact and correction',
+    'with a location, evidence, impact and the smallest correction'],
+  ["the reviewer role skill states its own verdict",
+    'State pass, fail, or unverified.'],
+  ['the reviewer role skill orders the findings and names what it did not check',
+    'List findings in severity order, then requirement coverage and what you did not check'],
+  ['the reviewer role skill closes the report with the skill candidate',
+    'The skill candidate (name, practice, home) or `none` closes the report'],
+  ['the reviewer role skill leaves acceptance to the Coordinator',
+    'The Coordinator owns acceptance and routes fixes'],
+  ['the reviewer role skill names the queue',
+    '`swarm_review` is the review queue'],
+  ['the reviewer role skill names the four queue ops',
+    'its `op` argument takes `scan`, `list`, `show`, or `record`'],
+  ['the reviewer role skill says what scan does',
+    '`scan` proposes the requirement sets and reports with no item yet and writes nothing'],
+  ['the reviewer role skill says what list does',
+    '`list` returns every item and counts per state'],
+  ['the reviewer role skill says what show does',
+    '`show` returns one item with its claims and findings'],
+  ['the reviewer role skill says what record does',
+    '`record` writes your claims, your findings and the new state into that item'],
+  ['the reviewer role skill takes the id from scan or list first',
+    'Take the id from `scan` or `list`'],
+  ['the reviewer role skill names the claim fields',
+    'Record one claim per criterion with its requirement id, verdict and evidence'],
+  ['the reviewer role skill maps a pass to met',
+    '`met` for a pass'],
+  ['the reviewer role skill maps a fail to not-met',
+    '`not-met` for a fail'],
+  ['the reviewer role skill maps unverified to not-demonstrated',
+    '`not-demonstrated` for unverified'],
+  ['the reviewer role skill maps an out-of-scope criterion to a not-in-scope claim and no finding',
+    '`not-in-scope` for a criterion outside this candidate, a claim that produces no finding'],
+  ['the reviewer role skill names the finding fields',
+    'Give each finding an id, a summary, one of the three severities'],
+  ['the reviewer role skill names the three queue severities',
+    '`blocking`, `material` or `non-blocking`'],
+  ['the reviewer role skill gives the finding open flag its default',
+    'and `open`, which defaults to true'],
+  ["the reviewer role skill gives the item title its default",
+    "An item's `title` defaults to its id"],
+  ['the reviewer role skill gives the item subject its default',
+    'its `subject` to kind `requirement-set`'],
+  ['the reviewer role skill gives the item provenance its default',
+    'its `provenance` to empty fields'],
+  ['the reviewer role skill passes in-review for a completed review',
+    'Pass `in-review` for a review you completed'],
+  ['the reviewer role skill holds changes-requested for a blocking or material finding',
+    '`changes-requested` when you hold a blocking or material finding'],
+  ["the reviewer role skill leaves accepted to the Coordinator",
+    "`accepted` is the Coordinator's"],
+  ['the reviewer role skill names the two states it never passes',
+    'you pass neither `needs-review` nor `stale`'],
+  ['the reviewer role skill names the one file it may write',
+    'Recording is your one write: one file, `<root>/.agents/reviews/<id>.json`'],
+  ['the reviewer role skill reads its board row with list or get',
+    'Read your board row with `swarm_task` (`list` or `get`) and report its id'],
+  ['the reviewer role skill never writes a board row',
+    'you never claim, complete, release or set_dependencies on one'],
+]
+
+for (const [name, fragment] of shippedRules) {
+  check(name, flat.includes(fragment), fragment)
+}
+
 // The queue is named exactly once, in the one sentence that names it.
 check('the reviewer role skill names the queue exactly once',
   (reviewerRole.match(/swarm_review/g) ?? []).length === 1,
   String((reviewerRole.match(/swarm_review/g) ?? []).length))
-// The shipped prompt names the queue.
-check('the shipped reviewer role skill names the queue',
-  flat.includes('swarm_review'))
-
-// The four ops, and when each is used.
-for (const op of ['scan', 'list', 'show', 'record']) {
-  check(`the reviewer role skill names the ${op} op`, reviewerRole.includes(`\`${op}\``))
-}
-check('the reviewer role skill says what scan does',
-  flat.includes('`scan` proposes') && reviewerRole.includes('writes nothing'))
-check('the reviewer role skill says what list does',
-  flat.includes('`list` returns every item'))
-check('the reviewer role skill says what show does',
-  flat.includes('`show` returns one item'))
-check('the reviewer role skill says what record does',
-  flat.includes('`record` writes your claims'))
-check('the reviewer role skill takes the id from scan or list first',
-  flat.includes('Take the id from `scan` or `list`'))
-
-// The item's shape and the fields the Reviewer supplies.
-check('the reviewer role skill names the claim fields',
-  flat.includes('Record one claim per criterion with its requirement id, verdict, and evidence'))
-check('the reviewer role skill names the finding fields',
-  flat.includes('Give each finding an id, a summary, and one of the three queue severities'))
-
-// The four claim verdicts, and their relation to the report's own verdicts.
-for (const verdict of ['met', 'not-met', 'not-demonstrated', 'not-in-scope']) {
-  check(`the reviewer role skill names the ${verdict} claim verdict`,
-    flat.includes(`\`${verdict}\``))
-}
-check('the reviewer role skill maps pass to met',
-  flat.includes('`met` for a pass'))
-check('the reviewer role skill maps fail to not-met',
-  flat.includes('`not-met` for a fail'))
-check('the reviewer role skill maps unverified to not-demonstrated',
-  flat.includes('`not-demonstrated` for unverified'))
-check('the reviewer role skill maps an out-of-scope criterion to not-in-scope',
-  flat.includes('`not-in-scope` for a criterion outside this candidate'))
-
-// The three queue severities, and the report's own fourth severity.
-check('the reviewer role skill names the three queue severities',
-  flat.includes('`blocking`, `material`, or `non-blocking`'))
-check('the reviewer role skill keeps an out-of-scope criterion out of the severities',
-  flat.includes('is a claim verdict, not a finding severity'))
-check("the reviewer role skill keeps the report's four severities",
-  flat.includes('**blocking**, **material**, **non-blocking**, or **out of scope**'))
-check("the reviewer role skill keeps the report's own verdicts",
-  flat.includes('State pass, fail, or unverified.'))
-
-// The states, and who moves them.
-check('the reviewer role skill names the in-review state',
-  flat.includes('`in-review`'))
-check('the reviewer role skill names the changes-requested state',
-  flat.includes('`changes-requested`'))
-check('the reviewer role skill holds changes-requested for a blocking or material finding',
-  flat.includes('`changes-requested` when you hold a blocking or material finding'))
-check("the reviewer role skill leaves accepted to the Coordinator",
-  flat.includes("`accepted` is the Coordinator's"))
-// The other two states of the queue: the Reviewer reads them and passes neither.
-check('the reviewer role skill names the two states it never passes',
-  flat.includes('you pass neither `needs-review` nor `stale`')
-  && reviewerRole.includes('`needs-review`') && reviewerRole.includes('`stale`'))
-
-// The one write.
-check('the reviewer role skill keeps the read-only rule',
-  flat.includes('Do not edit files, run candidate code, or install dependencies'))
-check('the reviewer role skill names the one file it may write',
-  flat.includes('the one file you may write is the queue item')
-  && reviewerRole.includes('`<root>/.agents/reviews/<id>.json`'))
-
-// The board row.
-check('the reviewer role skill names the board read',
-  flat.includes('`swarm_task`') && reviewerRole.includes('(`list` or `get`)'))
-check('the reviewer role skill never claims, completes or releases a row',
-  flat.includes('you never claim, complete, or release one'))
+// One vocabulary: the queue takes three severities, so the report's own
+// fourth severity has no place in the file.
+check('the reviewer role skill offers no fourth severity',
+  !flat.includes('**out of scope**'),
+  '**out of scope**')
 
 console.log(`SUITE CHECKS: ${checks.length}`)
 if (failures > 0) {

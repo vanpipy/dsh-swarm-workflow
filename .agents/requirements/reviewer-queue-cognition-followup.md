@@ -144,3 +144,16 @@ Not writable: `index.js`, the other three role skills, `swarm-prompt.md`,
 `cordis.patch.yml`, everything under `tools/`, `skills/swarm-engineering/`,
 `skills/workflow/`, `craft/`, `locale/`, `.agents/ledger.md`,
 `.agents/pinned-literals.txt`, and every path outside this repository.
+
+## Amendments
+
+- **Fact:** "the queue has three severities (`tools/review/item.mjs:22`)" (the facts section) and
+  C21-4's source line "`tools/review/item.mjs:22`".
+  **Correction:** the array is at `tools/review/item.mjs:23`; line 22 holds the doc comment
+  `/** the severities a finding may carry */`.
+  **Evidence:** `git show b645842:tools/review/item.mjs` (the base commit) — line 22 is the
+  comment, line 23 is `export const SEVERITIES = ['blocking', 'material', 'non-blocking']`.
+  Measured by `node D:\project\.swarm-work\dev\c2-1\citations.mjs` (exit 0).
+  **Effect on the requirement:** none. The queue still takes exactly three severities and refuses a
+  fourth, so C21-4 stands as written; only the citation moved by one line.
+

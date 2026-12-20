@@ -37,6 +37,17 @@ export const QUEUE_TOOLS = ['swarm_review', 'swarm_graph', 'swarm_task']
 // still reads as the Reviewer's read-only boundary.
 export const REVIEW_GUARD_MESSAGE = 'The Swarm Reviewer may only read, search, load and list skills, read the graph (swarm_graph), read the board (swarm_task), and record its review in the queue (swarm_review), which writes one item file under .agents/reviews/.'
 
+// The board actions that write. The Reviewer reads the board and reports the
+// id of its own row; the Coordinator closes every row it opened. The prose in
+// the Reviewer's prompt says so, but prose is not a refusal: the guard reads
+// the action the call names and denies the four writes there.
+export const BOARD_WRITE_ACTIONS = ['claim', 'complete', 'release', 'set_dependencies']
+
+// What the Reviewer's guard says when a board call names a write action. It
+// names the tool and the four actions it refuses, so the denial tells the
+// Reviewer what it may do instead.
+export const BOARD_WRITE_DENIAL_MESSAGE = 'The Swarm Reviewer may not write the board (swarm_task): it refuses the claim, complete, release and set_dependencies actions, and the Coordinator closes every row it opened.'
+
 /**
  * The message a preset that is not the Reviewer shows when it refuses one of
  * the three queue tools.
@@ -45,6 +56,30 @@ export const REVIEW_GUARD_MESSAGE = 'The Swarm Reviewer may only read, search, l
  */
 export function queueDenialMessage(role) {
   return `The Swarm ${role} may not use the review queue (swarm_review), the graph (swarm_graph) or the board (swarm_task); the Coordinator owns them.`
+}
+
+/**
+ * Read the action a board call names.
+ *
+ * The host hands the guard the parsed arguments of the call
+ * (`ToolExecution.arguments`), so the action is a field of an object. A call
+ * whose arguments name no action names none, and the guard leaves the call to
+ * the tool's own validation.
+ * @param {unknown} args - the arguments of the call.
+ * @returns {string | undefined} the action, when the call names one.
+ */
+function boardAction(args) {
+  let parsed = args
+  if (typeof parsed === 'string') {
+    try {
+      parsed = JSON.parse(parsed)
+    } catch {
+      return undefined
+    }
+  }
+  if (parsed === null || typeof parsed !== 'object') return undefined
+  const action = parsed.action
+  return typeof action === 'string' ? action : undefined
 }
 
 /**
@@ -131,7 +166,15 @@ export function apply(ctx, { role }) {
   // The preset's guard also denies tools added directly to the agent scope,
   // which an inherited-tool mask alone cannot remove.
   if (role === 'reviewer') {
-    ctx.tools.guard(({ name }) => reviewTools.has(name) ? undefined : REVIEW_GUARD_MESSAGE)
+    ctx.tools.guard((execution) => {
+      const name = execution?.name
+      if (!reviewTools.has(name)) return REVIEW_GUARD_MESSAGE
+      if (name !== 'swarm_task') return undefined
+      const action = boardAction(execution?.arguments)
+      return action !== undefined && BOARD_WRITE_ACTIONS.includes(action)
+        ? BOARD_WRITE_DENIAL_MESSAGE
+        : undefined
+    })
   } else if (role === 'developer' || role === 'tester') {
     // The queue is the Reviewer's, and the board is the Coordinator's: a lane
     // that is not the Reviewer gets neither.
