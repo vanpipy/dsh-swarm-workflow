@@ -54,7 +54,7 @@ prompt files, `skills/**`, `craft/**` and `locale/**` are untouched.
 | ID | Verdict | Evidence |
 |---|---|---|
 | **C1** | **MET** | The host's own `assertSupportedJsonSchema` accepts the `swarm_review` output schema and the host's own `NativeToolRegistry` registers AND returns the tool at the candidate; at the base it refuses it. The probe output is quoted in full below (`=== BASE ===` / `=== CANDIDATE ===`). The suite's own checks at `test/host-oracle.test.mjs:506,517,519` assert the same three facts against the installed host. |
-| **C2** | **MET** | The five names are derived from `STATES` (`tools/review/item.mjs:17`): the node is built with `Object.fromEntries(STATES.map(...))`, no state name is written out, and `index.js` imports the list statically (`index.js:17`). Two checks hold it: `test/host-oracle.test.mjs:525` (the schema's five property names equal `STATES`) and `:532` (the node's SOURCE names `STATES` and spells out no state name). Red proofs: RED PROOF 2 below (the names spelled out → the source check fails) and RED PROOF 3 (a state added to `STATES` → the schema follows the list automatically). |
+| **C2** | **MET** | The five names are derived from `STATES` (`tools/review/item.mjs:17`): the node is built with `Object.fromEntries(STATES.map(...))`, no state name is written out, and `index.js` imports the list statically (`index.js:16`). Two checks hold it: `test/host-oracle.test.mjs:525` (the schema's five property names equal `STATES`) and `:532` (the node's SOURCE names `STATES` and spells out no state name). Red proofs: RED PROOF 2 below (the names spelled out → the source check fails) and RED PROOF 3 (a state added to `STATES` → the schema follows the list automatically). |
 | **C3** | **MET** | The fixture records NO schema violation and NO refused registration (`test/fixtures/host-oracle.json:62-63`) and its note (`:64`) says so. Both directions are proven: a complaint that appears and is not recorded → the suite goes red (the `new-complaint` injection, `test/host-oracle.test.mjs:540-561`; the host's own complaint reappears in a copy); a recorded complaint that disappears without the fixture being updated → the suite goes red (the stale-baseline injection, `:729/:733`, and the copy run in "C3's second direction" below → `EXITCODE=1`, four named checks failed). |
 | **C4** | **MET** | RED PROOF 1: the old shape restored in a copy OUTSIDE the repository (`%TEMP%\c1-probe\bundle-old-shape`) → the host's complaint reappears verbatim and the registration is refused; the control (the shipped tree) registers the tool. The same proof also runs inside the shipped suite (`test/host-oracle.test.mjs:567-604`). No repository file was used for the proof; every copy was deleted afterwards. |
 | **C5** | **MET** | The queue's behaviour is untouched (`tools/review/**` is byte-identical to the base; the queue's own suite `test/review-queue.test.mjs` is unchanged and green — it did not need to learn the new schema, because the queue's behaviour did not change). The full suite is green at the candidate with 38 suites; the per-suite delta against the base is confined to `host-oracle.test.mjs` (19 → 32 checks); the other six definitions are still accepted by the host (the probe's `registry returns:` line lists all seven). The other six tools' definitions are untouched in `index.js`. |
@@ -252,7 +252,7 @@ because the new shape needs checks that can fail. Every change:
 7. `:532` "the counts node derives its names from STATES instead of spelling
    them out" — C2's SOURCE check: the node's own source text must name `STATES`
    and must not contain a state name. It is scoped to the node's source (the
-   node's braces are matched from `counts:`) because `index.js:2375` keeps a
+   node's braces are matched from `counts:`) because `index.js:2372` keeps a
    PRE-EXISTING literal enum of the five states for the `state` parameter, which
    this round was not asked to touch.
 8. The four injections (`:540-561` new-complaint, `:567-604` old-shape,
@@ -422,15 +422,15 @@ is one row of one file, and the row names the round that moved it.
 ### The loader decision, unchanged
 
 The follow-up does not touch the loader: `STATES` is still imported statically
-from `./tools/review/item.mjs` (`index.js:17`), so the price described below —
+from `./tools/review/item.mjs` (`index.js:16`), so the price described below —
 a missing or broken `item.mjs` now fails the WHOLE plugin load, not only the
 review tool — is unchanged by this commit.
 
 ## The loader decision, and what it costs
 
 **Decision: a static import of `STATES` from `./tools/review/item.mjs`**
-(`index.js:17`), placed beside the plugin's existing static import of
-`readInvocationPolicy` from `./tools/skills/invocation.mjs` (`index.js:16`).
+(`index.js:16`), placed beside the plugin's existing static import of
+`readInvocationPolicy` from `./tools/skills/invocation.mjs` (`index.js:17`).
 
 **What it costs.** The review module used to be reachable only through the lazy
 loader (`index.js:1714-1723`, `await import('./tools/review/index.mjs')`), whose
@@ -521,7 +521,7 @@ an unconstrained object (`index.js:2487`).
   `D:\software\dsh\resources\app.asar` was measured; the rule
   (`additionalProperties` must be a boolean) is read from that host's
   `dsh-tools/src/json-schema.ts:221-222`.
-- **The `state` node's literal enum** (`index.js:2375`) — left as it is; the
+- **The `state` node's literal enum** (`index.js:2372`) — left as it is; the
   derivation check is deliberately scoped to the counts node because of it.
 - **The plugin's own load-time behaviour with a missing `tools/review/item.mjs`**
   — the cost of the static import is reasoned from the module's contents (no

@@ -173,19 +173,21 @@ survives a schema that passes the host's schema check.
   report.
 - `.agents/scratch/` — the lane's notes.
 
-**Out of scope** (a change to any of these is a defect of this round): the
+**Out of scope** (a change to any of these is a defect of this round, except
+the one file the section below declares): the
 three shipped prompt files, `skills/**`, `craft/**`, `locale/**`,
 `tools/review/**`, `tools/**` other than nothing, `client.js`,
 `role-policy.js`, `role-registry.js`, `package.json`, `cordis.patch.yml`,
-`test/fixtures/health-baseline.json`, `test/lib/**` other than
+`test/lib/**` other than
 `test/lib/host-oracle.mjs`, `test/run.mjs`,
 `C:\Users\leroy\**`, `D:\project\swarm-lab`.
 
 ### The one file this round moved beyond the write scope
 
-`test/fixtures/health-baseline.json` is named above as out of scope, and the
-C-7 follow-up changed it. The change is recorded here because it is visible
-in the diff:
+`test/fixtures/health-baseline.json` was not in the write scope above, and the
+C-7 follow-up changed it. This section declares that change as the round's one
+exception — the out-of-scope list above names it no more — and records it
+because it is visible in the diff:
 
 - The module-coverage gate fails when a shipped module has more lines than
   the baseline records, or when its longest function has a larger span than
@@ -210,3 +212,21 @@ in the diff:
 
 The next sub-round owns the prompt and the presets; this one owns the schema
 and its proof.
+
+### Amendment 1 — the candidate's own SHA cannot live inside the commit that carries it (Coordinator, after the Reviewer's Q9)
+
+C6's check reads *"the report's header names the candidate SHA and its
+parent"*. A commit cannot contain its own hash: the hash covers the bytes of
+the files it carries, so the number cannot be in the bytes it covers. The
+Reviewer read that check against the report and could not mark it met, and the
+report says the same thing itself (`:19-27`) — the SHA travels in the handoff
+message and in the ledger row, both of which are written after the commit.
+
+So C6's check reads from now on: **the report's header names the parent, the
+base and the chain; the candidate's own SHA travels in the handoff and in the
+ledger row.** The requirement is amended, not the report: the report is honest
+as it stands, and the check that could not pass was the wrong check. The
+Coordinator's own commit of the record corrections (the report's six stale
+citations, the baseline row's note, the fixture's method block) and the ledger
+row follow the same rule — they name the candidate by SHA because they are
+written after it.
