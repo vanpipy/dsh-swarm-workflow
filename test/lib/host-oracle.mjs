@@ -21,14 +21,17 @@
  *     its `exports` map and its `main`);
  *   - it SKIPS every relative and absolute specifier, and every specifier
  *     that is not scoped to the host scope - those are recorded as `foreign`
- *     and are not followed;
+ *     and are not followed; `node:`, `data:` and `file:` are skipped without
+ *     being recorded;
  *   - the dependency metadata it consults is `dependencies`,
  *     `peerDependencies` and `optionalDependencies` of every visited package
  *     EXCEPT the host package itself, whose own metadata is never consulted
  *     at all;
  *   - a package that is reached only through that metadata has its entry
  *     files scanned, but its own metadata is not expanded: the metadata is
- *     followed one level deep.
+ *     followed one level deep. A package that was FIRST reached through the
+ *     metadata is never re-expanded when an import reaches it later: its
+ *     own metadata stays unexpanded.
  *
  * On the installed host this measures 14 packages: cordis,
  * cordis-plugin-include, cordis-plugin-loader, cosmokit, dsh-brand, dsh-error,
@@ -45,7 +48,11 @@
  *     installed host that carries no `@deepseek-ai/dsh-tools`) or
  *     `unimportable` (the host was found, but its tree could not be
  *     imported), and the suite reports a SKIPPED arm rather than measuring
- *     nothing and calling it green.
+ *     nothing and calling it green. A third status, `broken`, answers the
+ *     case where the ORACLE ITSELF could not measure - a container that
+ *     could not be read, a tree that could not be extracted, or a bug in the
+ *     closure walk. A broken oracle is a FAILURE, never a skip: a suite that
+ *     could not measure must never read as a suite that measured.
  */
 
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -66,6 +73,8 @@ export const ORACLE_OK = 'ok'
 export const ORACLE_ABSENT = 'absent'
 /** The host was found, but its tree could not be imported. */
 export const ORACLE_UNIMPORTABLE = 'unimportable'
+/** The oracle itself could not measure the installed host. */
+export const ORACLE_BROKEN = 'broken'
 
 /** The host's own schema check, and the host's own registry. */
 const HOST_ENTRY = [
@@ -174,7 +183,12 @@ export function violationPath(message) {
  * Open the installed host and import its own modules.
  *
  * A host that cannot be measured is REPORTED, not thrown: the caller gets a
- * status it can turn into a SKIPPED arm.
+ * status it can turn into a SKIPPED arm. The statuses are kept apart on
+ * purpose: `unimportable` is the HOST's problem - its tree could not be
+ * imported - and is a skipped arm, while `broken` is the ORACLE's problem -
+ * the container could not be read, the tree could not be extracted, or the
+ * closure walk failed - and is a FAILURE. A broken oracle must never read as
+ * a green skip.
  *
  * @returns {Promise<object>} one of
  *   - `{ status: ORACLE_OK, container, closure, foreign,
@@ -183,6 +197,8 @@ export function violationPath(message) {
  *     the installed host carries no `@deepseek-ai/dsh-tools`
  *   - `{ status: ORACLE_UNIMPORTABLE, container, reason }` - the host was
  *     found, but its tree could not be imported
+ *   - `{ status: ORACLE_BROKEN, container, reason }` - the oracle could not
+ *     measure the host at all
  */
 export async function openHostOracle() {
   const container = findHostContainer()
@@ -191,6 +207,8 @@ export async function openHostOracle() {
   }
 
   const root = mkdtempSync(join(tmpdir(), 'dsh-host-oracle-'))
+  const entry = join(root, 'host-entry.mjs')
+  let closure = null
   try {
     const { header, base } = await readAsarHeader(container)
     const packages = scopePackages(header)
@@ -201,13 +219,22 @@ export async function openHostOracle() {
         reason: `the installed host at ${container} carries no ${HOST_SCOPE}/${HOST_PACKAGE}`,
       }
     }
-    const closure = computeClosure({ container, header, packages })
+    closure = computeClosure({ container, header, packages })
     for (const name of closure.names) {
       const destination = join(root, 'node_modules', HOST_SCOPE, name)
       extractAsarTree(container, header, base, packages.get(name), destination)
     }
-    const entry = join(root, 'host-entry.mjs')
     writeFileSync(entry, HOST_ENTRY, 'utf8')
+  } catch (error) {
+    rmSync(root, { recursive: true, force: true })
+    return {
+      status: ORACLE_BROKEN,
+      container,
+      reason: `the host oracle could not measure the installed host at ${container}: ${String(error?.message ?? error)}`,
+    }
+  }
+
+  try {
     const module = await import(pathToFileURL(entry).href)
     if (typeof module.assertSupportedJsonSchema !== 'function') {
       throw new Error('the host does not export assertSupportedJsonSchema')
@@ -286,7 +313,8 @@ function scopePackages(header) {
  * The measurement follows only `@deepseek-ai/<name>` specifiers that are
  * visible in a package's entry files; it skips every relative and absolute
  * specifier, records every other bare specifier as `foreign` without
- * following it, and consults the dependency metadata of every visited package
+ * following it (`node:`, `data:` and `file:` are skipped without being
+ * recorded), and consults the dependency metadata of every visited package
  * except the host package itself.
  *
  * @param {object} input the container, its header and its scoped packages

@@ -223,18 +223,18 @@ tree.
 
 ## The round's own cost
 
-- **Tool calls:** the lane's transcript is ≈ 450 messages, of which ≈ 200 are
-  tool calls — 18 throwaway probe scripts under
-  `D:\project\.swarm-work\dev\round-economics\` (the asar header, the closure,
-  the registry, the duplicate measurement), 3 injection scripts, 6 reads of the
-  repository's own files, 8 context-compression calls, and the rest writes,
-  greps and runs. My own count of assistant tool invocations is ≈ 95; the
-  difference is the ACP message accounting, which counts each call twice.
-- **Minutes:** ≈ 35 minutes of wall-clock time (the session opened at 21:24,
-  this report is written at 21:57), of which ≈ 6 minutes were the two full
-  suite runs and ≈ 1 minute the four red proofs.
-- Against the paused round's 1 278 calls and 312 minutes, this round is about
-  six times cheaper in calls and a third of the time.
+- **Tool calls:** **169** assistant tool invocations — 60 pwsh, 31 write,
+  31 read, 13 grep, 6 apply_patch, 6 glob, 5 edit, 5 compress,
+  3 team_task_get, 3 team_task_update, 2 skill, 2 decompress, 1 search_context,
+  1 acp_status.
+- **Runs:** three full-suite runs — 167.1 s + 157.5 s + 161.6 s.
+- **Minutes:** about **31 minutes** of tool work, **38.6 minutes** to the
+  handoff.
+- Against the paused round's 1 278 calls and 312 minutes this round is about
+  an **eighth** on both axes — 169 calls against 1 278 calls is 7.6×, and
+  38.6 minutes against 312 minutes is 8.1×. The earlier estimate in this file
+  ("about six times cheaper in calls and a third of the time") was wrong and
+  is replaced here by the measured numbers.
 
 ## The next action for the Coordinator
 
@@ -266,139 +266,50 @@ exit 0), and the write scope is exactly the five files the brief names.
 
 | item | verdict | where it lives | the evidence |
 |---|---|---|---|
-| **F1** — the oracle must cover every definition the plugin registers | **met (primary route)** | `test/host-oracle.test.mjs:85-130` (`captureRegistrations`), `:392`, `:395`, `:398`; `test/fixtures/host-oracle.json` (`coverage`) | the coverage names `enable_agent_teams`; the recorded baseline names the seven checked definitions; the recorded COMPLAINT set is unchanged |
-| **F2** — the written method must match the code, and an unimportable host must be reported | **met** | `test/lib/host-oracle.mjs:17-31` (header), `:38-48` (the three questions), `:187-237` (`openHostOracle`); `test/host-oracle.test.mjs:287-292` (the skip arm); `test/fixtures/host-oracle.json` (`method.closure`, `method.closureLimits`); `.agents/scratch/round-economics-notes.md` | the three descriptions agree with the code line by line; an unimportable host prints the skip arm and exits 0 |
-| **F3** — the central proof must be reproducible from the repository | **met** | `test/host-oracle.test.mjs:216` (`copyBundle`), `:247` (`patchCopy`), `:330-375` (the two injections), `:380` (the byte-identity check) | the in-repo injection turns the suite red with the host's own message; `git status --porcelain` is empty after the run |
-| **F4** — the records must say precisely what the oracle does | **met** | `test/fixtures/host-oracle.json` (`method.nodePath`, `method.closureLimits`); `test/lib/host-oracle.mjs:156-171` (`violationPath`) | the path is recorded as parsed from the host's message; the closure's limits sit next to the closure list |
+| **F1** — the oracle must cover every definition the plugin registers | **met (primary route)** | `test/host-oracle.test.mjs:104-149` (`captureRegistrations`), `:441`, `:444`, `:447`; `test/fixtures/host-oracle.json` (`coverage`) | the coverage names `enable_agent_teams`; the recorded baseline names the seven checked definitions; the recorded COMPLAINT set is unchanged |
+| **F2** — the written method must match the code, and an unimportable host must be reported | **met** | `test/lib/host-oracle.mjs:17-39` (header), `:41` (the three questions), `:203` (`openHostOracle`); `test/host-oracle.test.mjs:323-327` (the skip arm); `test/fixtures/host-oracle.json` (`method.closure`, `method.closureLimits`); `.agents/scratch/round-economics-notes.md` | the three descriptions agree with the code line by line; an unimportable host prints the skip arm and exits 0 |
+| **F3** — the central proof must be reproducible from the repository | **met** | `test/host-oracle.test.mjs:245` (`copyBundle`), `:276` (`patchCopy`), `:366-421` (the two injections), `:429` (the byte-identity check) | the in-repo injection turns the suite red with the host's own message; `git status --porcelain` is empty after the run |
+| **F4** — the records must say precisely what the oracle does | **met** | `test/fixtures/host-oracle.json` (`method.nodePath`, `method.closureLimits`); `test/lib/host-oracle.mjs:177` (`violationPath`) | the path is recorded as parsed from the host's message; the closure's limits sit next to the closure list |
 
-### F1 — the oracle now covers every definition the plugin registers
+### The reasoning lives in the notes file
 
-**Route taken: the primary one.** The enumeration is no longer
-`buildSwarmToolDefinitions(ctx)`. `captureRegistrations`
-(`test/host-oracle.test.mjs:85-130`) drives the plugin's own `apply(ctx)`
-against a capturing stub context and collects **both** kinds of registration:
+The four findings are worked out in
+`.agents/scratch/round-economics-notes.md`, in the section "The fix round
+(2026-12-20, after the reviewer's verdict)": F1 in "F1 — the coverage reaches
+every definition the plugin registers", F2 in "F2 — the written method matches
+the implemented method", F3 in "F3 — the central proof is reproducible FROM
+the repository", F4 in "F4 — what the oracle does is said precisely". The
+closure limits are written once, there; the file:line map is in the table
+above. This report keeps the verdicts, the evidence and the limits — it does
+not repeat the reasoning.
 
-- every definition passed to `ctx.tools.register(definition)` — the six swarm
-  tools;
-- every definition the plugin's include source **serves** — the source is
-  asked for the definition itself (`source.getAll(scope)`), not for its name.
-  That is how `enable_agent_teams` reaches the host (`index.js:1483-1488`,
-  registered at `index.js:3017` through `ctx.tools.include`), so the oracle now
-  answers "does the host accept what this plugin ships?" for **seven of seven**
-  shipped definitions.
+### The limits of the closure — the rules the walk obeys
 
-The fixture records the split, so a later lane can see it without reading the
-test: `coverage.definitions` (the seven checked), `coverage.registeredWithToolsRegister`
-(the six swarm tools) and `coverage.servedByTheIncludeSource`
-(`["enable_agent_teams"]`). Three checks hold it down: the coverage reaches
-every definition the plugin registers (`:392`), the teams switch is among them
-(`:395`), and the definitions come from the plugin's own registrations rather
-than from one exported builder (`:398`).
+The closure of `@deepseek-ai/dsh-tools` measures 14 packages, and the
+measurement has limits that belong next to it. The full statement and the
+reasoning are in `.agents/scratch/round-economics-notes.md` ("The closure of
+`@deepseek-ai/dsh-tools` measures 14 packages"); the rules themselves:
 
-**The recorded COMPLAINT set did not change.** The teams switch's schemas are
-valid today (`parameters: { type: 'object', properties: {}, additionalProperties: false }`,
-`output.schema: { type: 'string' }`), so `schemaViolations` and
-`refusedRegistrations` in `test/fixtures/host-oracle.json` are byte-for-byte
-the same single entries as before: the one known host complaint, the
-non-boolean `additionalProperties` in the `swarm_review` output schema
-(`index.js:2500`). The one extra definition the oracle now measures adds no
-complaint — which is the point of measuring it.
+1. the walk follows only `@deepseek-ai/<name>` specifiers, and only the ones
+   visible in a package's ENTRY FILES (the `.js` values of its `exports` map
+   and its `main`);
+2. it SKIPS every relative and absolute specifier — a relative import inside
+   the host's own packages is NOT followed;
+3. every other bare specifier is recorded as `foreign` and is not followed —
+   except `node:`, `data:` and `file:`, which are SKIPPED WITHOUT BEING
+   RECORDED;
+4. the dependency metadata it consults is `dependencies`,
+   `peerDependencies` and `optionalDependencies` — of every visited package
+   EXCEPT the host package itself, whose own metadata is never consulted;
+5. a package reached only through that metadata has its entry files scanned,
+   but its own metadata is not expanded: the metadata is followed one level
+   deep;
+6. a package that was FIRST reached through the metadata is never re-expanded
+   when an import reaches it later.
 
-### F2 — the written method matches the code, and an unimportable host is reported
-
-The old header claimed the walk "follows relative imports and excludes only
-the host package's own `peerDependencies`". That was false: the walk skips
-every relative specifier (`test/lib/host-oracle.mjs:270`) and consults the
-dependency metadata of every package **except** the host package (`:283`). All
-three copies of the claim — the header (`test/lib/host-oracle.mjs:17-31`), the
-fixture's `method.closure` and the notes file — now say what the code does:
-
-- only `@deepseek-ai/<name>` specifiers **in the entry files** are followed;
-- relative and absolute specifiers are **skipped**;
-- other bare specifiers are recorded as `foreign` (the fixture keeps
-  `node-addon-require-builtin`, `yaml`, `yaml/util`, `zod`);
-- the dependency metadata of every **visited** package is consulted — **the
-  host package's own metadata never is**;
-- the metadata is followed **one level deep**.
-
-**The walk was deliberately not re-implemented.** A deeper walk would change
-the measured closure and the recorded baseline; that belongs to the round that
-touches `index.js`. The fixture keeps `method.closureLimits` next to the
-closure list so a later lane is not left to infer the limits from the code.
-
-**An unimportable host is now reported, not thrown.** `openHostOracle`
-(`test/lib/host-oracle.mjs:187-237`) returns one of three outcomes — measured,
-absent, unimportable — instead of letting the import error escape. The suite
-prints the arm line and exits 0:
-
-```
-SUITE ARM: host oracle = SKIPPED (the installed host at D:\software\dsh\resources\app.asar could not be imported: Cannot find module '...\@deepseek-ai\dsh-tools\lib\missing-index.js' imported from ...)
-SUITE CHECKS: 0
-```
-
-and the runner's final line is the runner's own skipped-arm line, which by its
-own design does not read as a full pass:
-
-```
-ARM SKIPPED, NOT VERIFIED - host-oracle.test.mjs: host oracle = SKIPPED (...) - SUITES PASSED (1 suites, 0 checks)
-```
-
-(`test/run.mjs:208-210`; the runner is outside this lane's write scope, so its
-text is unchanged — but its skipped-arm branch is exactly what the brief asks
-for: the run does not read as "all suites passed" for a suite that never
-measured.)
-
-### F3 — the central proof is reproducible from the repository
-
-The red proofs used to live only in scripts outside the candidate. They are now
-in `test/host-oracle.test.mjs`, in the style `test/prompt-budget.test.mjs`
-already uses:
-
-- `copyBundle` (`:216`) copies the plugin's bundle — `index.js`,
-  `role-registry.js`, `craft/`, `tools/skills/invocation.mjs` — into a
-  temporary directory;
-- `patchCopy` (`:247`) rewrites **one** node in the copy: it finds the
-  `additionalProperties` node that follows a unique description marker and
-  replaces that node's value, brace-aware;
-- the patched copy is imported and the host's **own** message is asserted.
-
-**Copy A (a new complaint appears).** The `proposals` node in the copy gets
-`additionalProperties: { type: 'number' }`. The host then reports a new
-violation, and the suite goes red with the host's own words.
-
-**Copy B (a recorded complaint disappears).** The `counts` node in the copy
-becomes `additionalProperties: false` — the shape the `swarm_review` schema
-fix will produce. The recorded complaint then disappears, and the suite goes
-red because a recorded complaint is gone. **This is the exact injection the
-next round needs.**
-
-**The repository's own tree is never touched.** The copy is patched, never the
-tree; `test/host-oracle.test.mjs:380` checks that the repository's `index.js`
-is byte-identical after the injections, and after every run in this round
-`git status --porcelain` names only the five in-scope files (and, after the
-commit, nothing at all).
-
-**One real defect was found and fixed during this round.** The first version of
-the injection anchored on the literal text `additionalProperties: { type: 'number' },`
-— the shape the `swarm_review` fix **removes**. In a copy that already had the
-fix, the in-suite check therefore failed with "the injected shape is not in the
-bundle after the marker" instead of the intended signal. `patchCopy` was
-rewritten to anchor on the node's **key after a unique description marker**
-(`The count per state, for op=list.` at `index.js:2499`,
-`The repository facts of the workspace: …` at `index.js:2489`) and to replace
-that node's value, so the injection survives the fix. Copy B's check now
-asserts "the copy has **no** violation at `schema.properties.counts.additionalProperties`",
-which holds both before and after the fix.
-
-### F4 — the records say precisely what the oracle does
-
-- **The node path is a heuristic, and the records say so.** The host returns no
-  path of its own; the offending node's path is **parsed out of the host's
-  message text** (`test/lib/host-oracle.mjs:156-171`). The fixture records
-  that in `method.nodePath`, next to the closure list, so a later lane does
-  not mistake the path for a host-supplied fact.
-- **The closure list carries its own limits.** `method.closureLimits` sits
-  beside `runtimeClosure` in the fixture and spells out the five rules above.
+The walk was NOT re-implemented in this round: a deeper walk would measure a
+different closure and move the recorded baseline, and that belongs to the
+round that touches `index.js`.
 
 ### The evidence — every command, its exit code and what it printed
 
@@ -449,18 +360,13 @@ edited to inject a fault.
 
 ### The round's own cost
 
-- **Tool calls:** the lane's transcript is ≈ 292 ACP messages across four
-  compressed blocks and the live tail, which at the ACP's two-messages-per-call
-  accounting is ≈ **145 tool calls**. The live tail alone is 15 of them: 4
-  compress, 7 pwsh (5 of which are the suite and proof runs), 2 grep, 1 read,
-  1 context status. The rest of the lane's calls were the board reads, the
-  writes and the file reads the implementation needed.
-- **Minutes:** ≈ **18 minutes** of wall-clock time (the session opened at
-  22:08; this section was written at 22:26), of which ≈ 4 minutes were the
-  full suite run and the five proof runs, and ≈ 1 minute the two tree checks.
-- Against the previous round's ≈ 200 calls / ≈ 35 minutes this round is
-  roughly a third cheaper in calls and half the time; against the paused
-  round's 1 278 calls / 312 minutes it is an order of magnitude cheaper.
+- **Tool calls:** ≈ **158** assistant tool invocations.
+- **Minutes:** ≈ **22 minutes** to the handoff (the session opened at 22:08),
+  of which ≈ 4 minutes were the full suite run and the five proof runs.
+- Against the previous round's 169 calls / 38.6 minutes this round is roughly
+  a third cheaper in calls and about half the time; against the paused round's
+  1 278 calls / 312 minutes it is about an **eighth** in calls (8.1×) and
+  about fourteen times faster in time (22 minutes against 312 minutes).
 
 ### The next action for the Coordinator
 
@@ -484,3 +390,113 @@ edited to inject a fault.
    `test/fixtures/host-oracle.json` as the round's record of what the oracle
    measured: seven definitions, six registered through `ctx.tools.register`,
    one (`enable_agent_teams`) served by the include source.
+
+---
+
+## The second fix round (2026-12-20, after the second review)
+
+The reviewer read the candidate `5b61dc7` and reported ACCEPT WITH
+RESERVATIONS — no blocking defect, one material finding (M1) and five
+non-blocking ones (N1–N5). This round closes all six. The rule that held
+again: **nothing shipped moves.** `index.js` is byte-identical
+(`git diff --quiet -- index.js` → exit 0; SHA-256 `1D30739D…01E58` before and
+after), `test/fixtures/health-baseline.json` is byte-identical
+(`git diff --quiet -- test/fixtures/health-baseline.json` → exit 0), and the
+write scope is exactly the five files the brief names.
+
+The reasoning is in `.agents/scratch/round-economics-notes.md`, in the section
+"The second fix round (2026-12-20, after the second review)": M1, N1/N2, N3, N4
+and N5 each have their own subsection there, with the reasoning and the
+couplings that remain. This report carries the verdicts, the evidence and the
+measured cost.
+
+### The verdicts
+
+| item | verdict | where it lives | the evidence |
+|---|---|---|---|
+| **M1** — the "a recorded complaint disappeared" direction must be proved from the repository | **met** | `test/host-oracle.test.mjs:412` (the comparison of the patched copy), `:413-420` (the two new checks), `:405-407` (the raw-array assertion that stays) | the comparison reports exactly one disappeared violation (`schema.properties.counts.additionalProperties`) and one disappeared registration (`swarm_review`); the red proof `m1-broken` makes exactly those two checks fail |
+| **N1** — `node:`, `data:` and `file:` are skipped without being recorded | **met (prose)** | `test/lib/host-oracle.mjs:24-25`; `test/fixtures/host-oracle.json` (`method.closureLimits`); `.agents/scratch/round-economics-notes.md` (rule 3) | the clause is in the three places the brief names; the walk itself is unchanged |
+| **N2** — a package first reached through the metadata is never re-expanded | **met (prose)** | `test/lib/host-oracle.mjs:32-34`, `:349`, `:372`; `test/fixtures/host-oracle.json` (`method.closureLimits`); the notes (rule 6) | the limit is stated in the three places; the walk and the recorded 14-package closure are unchanged |
+| **N3** — a broken oracle must never read as a green skip | **met** | `test/lib/host-oracle.mjs:77` (`ORACLE_BROKEN`), `:203` (`openHostOracle`, now two try blocks); `test/host-oracle.test.mjs:316-322` (the BROKEN arm) | the injected fault prints `SUITE ARM: host oracle = BROKEN (…)` and exits 1; the same fault under the old one-try catch exits 0 with zero checks |
+| **N4** — the report must not repeat the notes | **met** | the section above ("The reasoning lives in the notes file"); `.agents/scratch/round-economics-notes.md` | the duplicated narrative is one pointer plus the six closure rules; the verdicts, the file:line map, the command table and the limits stay here |
+| **N5** — the baseline must be keyed on stable identifiers | **met** | `test/host-oracle.test.mjs:163` (`violationKey`), `:177` (`registrationKey`); `test/fixtures/host-oracle.json` (`method.comparisonKey`, version 3) | the reworded recorded message keeps the suite green (19 checks); the same reword under the old keys fails four checks |
+
+### The evidence — every command, its exit code and what it printed
+
+Node: `C:\Program Files\Volta\node.exe` (v26.13.1). Every run was
+`cmd /c "node test\run.mjs … > <log> 2>&1"` with `$LASTEXITCODE` read
+afterwards; `TEMP` was left at its ambient value. The red proofs ran on six
+COPIES of the working tree under `D:\project\.swarm-work\econ\fix2\red\`,
+each patched in ONE place; the repository's own files were never edited to
+inject a fault.
+
+| command | where | exit | what it printed |
+|---|---|---|---|
+| `node test\run.mjs --only host-oracle` | the repository, after this round's edits | **0** | `SUITE CHECKS: 19` · `ALL CHECKS PASSED` · `ALL SUITES PASSED (1 suites, 19 checks)` |
+| `node test\run.mjs` | the repository, full suite | **0** | `38 test suites, 2116 checks executed` · `ALL SUITES PASSED (38 suites, 2116 checks)` — the baseline candidate `5b61dc7` ran `38 test suites, 2114 checks executed`; the per-suite diff of the two full runs is exactly one line: `host-oracle.test.mjs` 17 → 19 checks, all 37 other suites kept their counts |
+| `node test\run.mjs --only host-oracle` | `…\red\m1-broken` (`compareWithBaseline`'s two "disappeared" branches emptied) | **1** | `SUITE CHECKS: 19` · `2 CHECK(S) FAILED` — `FAILED: the comparison reports exactly one recorded complaint as disappeared`; `FAILED: the comparison reports exactly one recorded refusal as disappeared`; `SUITE FAILED: host-oracle.test.mjs (exit 1)` |
+| `node test\run.mjs --only host-oracle` | `…\red\n3-broken` (the container read throws) | **1** | `SUITE ARM: host oracle = BROKEN (the host oracle could not measure the installed host at D:\software\dsh\resources\app.asar: injected oracle fault: the installed host container could not be read)` · `SUITE CHECKS: 1` · `1 CHECK(S) FAILED` — `FAILED: the host oracle could measure the installed host (…)` |
+| `node test\run.mjs --only host-oracle` | `…\red\n3-oldsweep` (the same fault, the old one-try catch) | **0** | `SUITE ARM: host oracle = SKIPPED (the host oracle could not measure the installed host at …: injected oracle fault: …)` · `SUITE CHECKS: 0` — the false green, before the fix |
+| `node test\run.mjs --only host-oracle` | `…\red\n5-stable` (the recorded baseline's message and reason reworded) | **0** | `SUITE CHECKS: 19` · `ALL CHECKS PASSED` — the reworded complaint is still the same complaint |
+| `node test\run.mjs --only host-oracle` | `…\red\n5-oldkey` (the same reword, the old keys restored) | **1** | `SUITE CHECKS: 19` · `4 CHECK(S) FAILED` — the complaint becomes "unrecorded" and "disappeared" at once, for the violation and for the registration |
+| `node test\run.mjs --only host-oracle` | `…\red\tripwire` (the COPY's `index.js:2500` fixed to `additionalProperties: false`, the fixture forgotten) | **1** | `SUITE CHECKS: 19` · `2 CHECK(S) FAILED` — `FAILED: every recorded schema violation is still reported by the host (…)`; `FAILED: every recorded refused registration is still refused by the host (…)` — the round's central tripwire |
+| `git diff --quiet -- index.js` | the repository | **0** | `index.js` is unchanged — nothing shipped moved (SHA-256 `1D30739D…01E58` before and after) |
+| `git diff --quiet -- test/fixtures/health-baseline.json` | the repository | **0** | the recorded health baseline is unchanged |
+| `git status --porcelain` | the repository, after every run | — | only the in-scope files, and after the commit nothing at all |
+
+### What this round did NOT check
+
+- **The walk was not changed.** The closure is still the measured 14-package
+  approximation; N1 and N2 state the limits instead of removing them. A
+  deeper walk would move the recorded baseline and belongs to the round that
+  touches `index.js`.
+- The **path** is still parsed out of the host's message text
+  (`test/lib/host-oracle.mjs:177`, `violationPath`), so a host that changes
+  the node path in its message still turns the suite red. N5 removed the
+  coupling to the message's WORDING, not to the path.
+- A host that refuses the **same tool for a different reason** is not
+  distinguished by the registration comparison: the key is the tool name.
+- The **unimportable** arm was not re-proved in this round (the previous
+  round's proof still holds); only the new `broken` arm was proved here.
+- The oracle was not run against a **second host**, a different host version,
+  or a host without `NativeToolRegistry`.
+- The other 37 suites were **run**, not reviewed; their check counts are
+  unchanged from the baseline candidate.
+- `index.js`, `test/run.mjs`, `test/fixtures/health-baseline.json` and the
+  shipped `.md` files were **not touched** — they are outside this lane's
+  write scope.
+
+### The round's own cost
+
+- **Tool calls:** **153** assistant tool invocations, counted from the ACP
+  transcript (15 in the first archived block, 29 in the second, 61 in the
+  third, 43 in the live tail and 5 compress calls that carry no message id)
+  — 58 pwsh, 27 read, 20 apply_patch, 14 grep, 8 acp_status, 8 write,
+  6 decompress, 6 swarm_task, 5 compress, 1 skill. The amend of this commit,
+  the board update and the handoff message add three more, so the lane's
+  figure is **156**.
+- **Runs:** the full suite on this tree — **147.5 s**, **155.5 s**, **150.2 s**
+  and **173.8 s**, four runs over the same code — and **160.2 s** on the
+  baseline copy of `5b61dc7`; the six red proofs and the copies that were
+  patched took about **2 minutes**.
+- **Minutes:** about **15 minutes** inside tool calls; about **35 minutes** of
+  wall-clock time to this handoff (the session opened at 22:29, the handoff
+  is at about 23:04).
+- Against the paused round's 1 278 calls / 312 minutes this lane is about an
+  eighth in calls; against the previous lanes' 169 calls / ≈ 158 calls it is
+  the same order.
+
+### The next action for the Coordinator
+
+1. **The `swarm_review` schema fix (C-1) is now proved from the repository.**
+   Replace the `additionalProperties: { type: 'number' }` in the `counts` node
+   (`index.js:2500`) with `additionalProperties: false`; the same commit must
+   update `test/fixtures/host-oracle.json`'s `schemaViolations` and
+   `refusedRegistrations`. The `tripwire` proof above is the control: two
+   failures, the same two the fix will produce.
+2. **Accept or reject the `method.comparisonKey` block** in
+   `test/fixtures/host-oracle.json`: the comparison is keyed on
+   `tool|kind|path` and on the tool name, and the couplings that remain are
+   written next to it.
+3. The requirement file still needs the reviewer's two corrections — the
+   Coordinator owns `.agents/requirements/**`; this lane did not touch it.

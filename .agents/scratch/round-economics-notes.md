@@ -32,16 +32,21 @@ That list is the MEASURED closure (`test/lib/host-oracle.mjs:296`
 2. it SKIPS every relative and absolute specifier — a relative import inside
    the host's own packages is NOT followed, so the walk sees a package as its
    entry files present it;
-3. every other bare specifier is recorded as `foreign` and is not followed.
-   On this machine that is `node-addon-require-builtin`, `yaml`, `yaml/util`
-   and `zod`, recorded as `foreignSpecifiers` in the fixture;
+3. every other bare specifier is recorded as `foreign` and is not followed —
+   except `node:`, `data:` and `file:`, which are SKIPPED WITHOUT BEING
+   RECORDED. On this machine the recorded ones are
+   `node-addon-require-builtin`, `yaml`, `yaml/util` and `zod`, held in the
+   fixture as `foreignSpecifiers`;
 4. the dependency metadata it consults is `dependencies`,
    `peerDependencies` and `optionalDependencies` — of every visited package
    EXCEPT the host package itself, whose own metadata is never consulted at
    all;
 5. a package reached only through that metadata has its entry files scanned,
    but its own metadata is not expanded: the metadata is followed one level
-   deep.
+   deep;
+6. a package that was FIRST reached through the metadata is never re-expanded
+   when an import reaches it later: `scanPackage` returns early on a package
+   it has already scanned, so that package's own metadata stays unexpanded.
 
 What that means for the number 14: the host package's own `peerDependencies`
 name the host APPLICATION's packages (`dsh-agent`, `dsh-session`,
@@ -243,3 +248,124 @@ bytes before and after the injections (`test/host-oracle.test.mjs:361`).
   prompt or skill file in a later round makes `test/prompt-budget.test.mjs`
   red until the fixture is updated — that is the rule working, not a defect,
   but it is a tripwire for the next lane that touches a `.md` file.
+
+## The second fix round (2026-12-20, after the second review)
+
+The reviewer read the candidate `5b61dc7` and reported ACCEPT WITH
+RESERVATIONS: no blocking defect, one material finding (M1) and five
+non-blocking ones (N1–N5). This section carries the lane's working
+conclusions. The report keeps the verdicts, the file:line map, the command
+table and the limits; this file keeps the reasoning.
+
+### M1 — the comparison's "disappeared" branch is proved from the repository
+
+The finding was exact: the "Copy B" block asserted on the RAW measured array
+only, so `compareWithBaseline`'s `disappearedViolations` and
+`disappearedRegistrations` branches never ran with a non-empty result anywhere
+in the repository. The tripwire the next round needs — fix `index.js:2500`,
+forget the fixture, the suite must go RED — was proved only out of repo.
+
+The fix is two checks inside the Copy B block, next to the existing raw-array
+assertion (`test/host-oracle.test.mjs:408-420`): the comparison of the
+patched copy against the baseline must report EXACTLY ONE disappeared
+violation, with the path `schema.properties.counts.additionalProperties`, and
+EXACTLY ONE disappeared registration, the `swarm_review` one. The raw-array
+assertion stays, so both levels are held: the complaint is gone from the
+host's answer AND from the comparison against the record.
+
+Why the comparison and not only the array: the four outer checks at
+`test/host-oracle.test.mjs:457-470` are made against the REPOSITORY's own
+measurement, and the injected copy is a different bundle, so the injection
+could not reach them. The new checks are the one place inside the repository
+where the comparison sees a complaint that disappeared.
+
+### N1, N2 — the prose now says what the walk does
+
+Two claims were wrong in the same way: the prose said more than the code did.
+
+- `node:`, `data:` and `file:` are SKIPPED WITHOUT BEING RECORDED
+  (`test/lib/host-oracle.mjs:331`, `scanFile`), while the prose said that
+  every non-scoped specifier is recorded. The clause is now in the library
+  header (`:24-25`), in the fixture's `method.closureLimits` and in rule 3
+  above.
+- `scanPackage` returns early on a package it has already scanned
+  (`test/lib/host-oracle.mjs:349`), and the metadata branch marks a
+  metadata-reached package as scanned (`:372`) without expanding its own
+  metadata. So a package FIRST reached through the metadata is never
+  re-expanded when an import reaches it later. The prose said "the dependency
+  metadata of every visited package". The limit is now stated: rule 6 above,
+  the library header (`:32-34`) and the fixture's `method.closureLimits`.
+
+The walk was NOT changed. A deeper walk would measure a different closure and
+move the recorded baseline, and that belongs to the round that touches
+`index.js`. The recorded closure stays at 14 packages.
+
+### N3 — a broken oracle is a failure, not a green skip
+
+`openHostOracle` caught everything in ONE try, so a corrupt asar, an
+extraction error or a bug in `computeClosure` was reported as "the host could
+not be imported" — a SKIPPED arm, exit 0. The suite read green while it
+measured nothing.
+
+The function now has three outcomes and the suite tells them apart
+(`test/lib/host-oracle.mjs:203`):
+
+- `ok` — measured;
+- `absent` — no host on this machine: a skipped arm, exit 0 (unchanged);
+- `unimportable` — the host was found and its tree extracted, but the import
+  failed: a skipped arm, exit 0 (unchanged);
+- `broken` — the ORACLE failed (the container could not be read, the tree
+  could not be extracted, the closure walk failed): the suite FAILS.
+
+The split is the whole point: the import failure is the HOST's problem and
+stays a skip; everything before the import is the ORACLE's problem. The suite
+prints `SUITE ARM: host oracle = BROKEN (<reason>)`, records one failed check
+and exits 1 (`test/host-oracle.test.mjs:316-322`).
+
+### N4 — the report points here instead of repeating itself
+
+The report's fix-round section duplicated this file item for item, and the
+closure rules appeared twice. The report now keeps the verdicts, the
+file:line map, the command table and the limits, and points here for the
+reasoning.
+
+### N5 — the comparison is keyed on stable identifiers
+
+`violationKey` included the host's message text and `registrationKey`
+included the host's reason text. A host that rewords its message therefore
+turned ONE recorded complaint into "unrecorded" + "disappeared" at once, and
+the suite went red for a rewording — a change in the host's wording, not a
+defect in the plugin.
+
+The keys are now `tool|kind|path` for a schema violation
+(`test/host-oracle.test.mjs:163`) and `tool` for a refused registration
+(`:177`). The host's message and reason stay DISPLAY data: they are printed
+in the failure detail, so the reader still reads the host's own words.
+
+What the change does NOT remove — the fixture says so in `method.comparisonKey`:
+
+- the PATH is still parsed out of the host's message text
+  (`method.nodePath`), so a host that changes the node path in its message
+  still turns the suite red. That coupling is a heuristic and stays one.
+- a host that keeps refusing the SAME tool for a DIFFERENT reason is not
+  distinguished by the registration comparison: the key is the tool name.
+
+### The red proofs (six copies, none inside the repository)
+
+Six copies of the working tree under
+`D:\project\.swarm-work\econ\fix2\red\`, each patched in ONE place:
+
+| copy | the patch | what the suite printed | exit |
+|---|---|---|---|
+| `m1-broken` | `compareWithBaseline`'s two "disappeared" branches emptied | `2 CHECK(S) FAILED` — exactly the two new checks | 1 |
+| `n3-broken` | the container read throws | `SUITE ARM: host oracle = BROKEN (…)` · `1 CHECK(S) FAILED` | 1 |
+| `n3-oldsweep` | the same fault with the old one-try catch (the status is `unimportable` again) | `SUITE ARM: host oracle = SKIPPED (…)` · `SUITE CHECKS: 0` | 0 |
+| `n5-stable` | the recorded baseline's message and reason reworded | `ALL CHECKS PASSED` · 19 checks | 0 |
+| `n5-oldkey` | the same reword, with the old keys restored | `4 CHECK(S) FAILED` — unrecorded + disappeared, for both the violation and the registration | 1 |
+| `tripwire` | the COPY's `index.js:2500` fixed (`additionalProperties: false`), the fixture forgotten | `2 CHECK(S) FAILED` — "every recorded schema violation is still reported by the host" and "every recorded refused registration is still refused by the host" | 1 |
+
+`n3-oldsweep` is the "before" picture of N3: the same injected fault under the
+old catch, and the suite exits 0 with zero checks. `n5-oldkey` is the "before"
+picture of N5: one reworded complaint, four failures. `tripwire` is the
+round's central promise, proved on a copy: fix the schema, forget the
+fixture, the suite goes red.

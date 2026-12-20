@@ -27,6 +27,11 @@
 // record, and when a recorded complaint disappears without the baseline being
 // updated.
 //
+// The comparison is keyed on the STABLE identifiers of a complaint - the tool,
+// the schema and the offending node - and not on the host's message text: a
+// host that rewords its message keeps the same complaint, and the suite must
+// not go red for a rewording. The host's message stays display data.
+//
 // The suite also proves that it CAN go red: the injections below patch a COPY
 // of the plugin's bundle in a temporary directory and ask the host about the
 // copy. The repository's own files are never written to.
@@ -36,7 +41,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { apply } from '../index.js'
-import { inspectDefinitions, openHostOracle, ORACLE_OK } from './lib/host-oracle.mjs'
+import { inspectDefinitions, openHostOracle, ORACLE_BROKEN, ORACLE_OK } from './lib/host-oracle.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = join(here, '..')
@@ -67,6 +72,20 @@ let failures = 0
 function check(name, ok, detail = '') {
   checks.push({ name, ok, detail })
   if (!ok) failures += 1
+}
+
+/**
+ * Print the suite's verdict and exit with it.
+ *
+ * @returns {void}
+ */
+function report() {
+  console.log(`SUITE CHECKS: ${checks.length}`)
+  console.log(failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECK(S) FAILED`)
+  for (const entry of checks.filter((entry) => !entry.ok)) {
+    console.log(`FAILED: ${entry.name}${entry.detail === '' ? '' : ` (${entry.detail})`}`)
+  }
+  process.exit(failures === 0 ? 0 : 1)
 }
 
 /**
@@ -132,21 +151,31 @@ function captureRegistrations(plugin) {
 /**
  * The key a schema violation is compared by.
  *
+ * The key holds the STABLE identifiers of the complaint - the tool, the
+ * schema and the offending node - and NOT the host's message text: a host
+ * that rewords its message keeps the same complaint, and a baseline keyed on
+ * the wording would turn one complaint into "unrecorded" and "disappeared" at
+ * once. The message stays display data.
+ *
  * @param {object} entry - the violation.
  * @returns {string} the key.
  */
 function violationKey(entry) {
-  return `${entry.tool}|${entry.kind}|${entry.path}|${entry.message}`
+  return `${entry.tool}|${entry.kind}|${entry.path}`
 }
 
 /**
  * The key a refused registration is compared by.
  *
+ * The key holds the tool name - the one stable identifier the refusal
+ * carries - and not the host's reason text, for the same reason the
+ * violation's key does not hold the host's message.
+ *
  * @param {object} entry - the refusal.
  * @returns {string} the key.
  */
 function registrationKey(entry) {
-  return `${entry.tool}|${entry.reason}`
+  return `${entry.tool}`
 }
 
 /**
@@ -285,6 +314,13 @@ const definitions = [...captured.registered, ...captured.served]
 const definitionNames = definitions.map((entry) => String(entry?.name ?? '(unnamed)'))
 
 const opened = await openHostOracle()
+if (opened.status === ORACLE_BROKEN) {
+  // A broken oracle is a FAILURE, not a skip: the suite could not measure,
+  // and a suite that could not measure must never read as a green skip.
+  check('the host oracle could measure the installed host', false, opened.reason)
+  console.log(`SUITE ARM: host oracle = BROKEN (${opened.reason})`)
+  report()
+}
 if (opened.status !== ORACLE_OK) {
   console.log(`SUITE ARM: host oracle = SKIPPED (${opened.reason})`)
   console.log('SUITE CHECKS: 0')
@@ -369,6 +405,19 @@ try {
       check('a copy whose counts node carries a boolean additionalProperties makes the recorded complaint disappear',
         !disappearedMeasured.schemaViolations.some((entry) => entry.path === 'schema.properties.counts.additionalProperties'),
         describeViolations(disappearedMeasured.schemaViolations))
+      // The complaint has to disappear from the COMPARISON too, not only from
+      // the raw array: the tripwire the next round depends on is the
+      // comparison's "disappeared" branch, so the branch is exercised here
+      // with a non-empty result.
+      const disappearedComparison = compareWithBaseline(disappearedMeasured, baseline)
+      check('the comparison reports exactly one recorded complaint as disappeared',
+        disappearedComparison.disappearedViolations.length === 1
+        && disappearedComparison.disappearedViolations[0].path === 'schema.properties.counts.additionalProperties',
+        describeViolations(disappearedComparison.disappearedViolations))
+      check('the comparison reports exactly one recorded refusal as disappeared',
+        disappearedComparison.disappearedRegistrations.length === 1
+        && disappearedComparison.disappearedRegistrations[0].tool === 'swarm_review',
+        describeRefusals(disappearedComparison.disappearedRegistrations))
     }
   } finally {
     rmSync(scratch, { recursive: true, force: true })
@@ -420,9 +469,4 @@ check('every recorded refused registration is still refused by the host',
   comparison.disappearedRegistrations.length === 0,
   describeRefusals(comparison.disappearedRegistrations))
 
-console.log(`SUITE CHECKS: ${checks.length}`)
-console.log(failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECK(S) FAILED`)
-for (const entry of checks.filter((entry) => !entry.ok)) {
-  console.log(`FAILED: ${entry.name}${entry.detail === '' ? '' : ` (${entry.detail})`}`)
-}
-process.exit(failures === 0 ? 0 : 1)
+report()
