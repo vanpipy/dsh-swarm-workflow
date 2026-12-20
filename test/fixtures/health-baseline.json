@@ -171,7 +171,7 @@
           "start": 97
         }
       },
-      "note": "The Reviewer preset now holds the review queue, the board read and the graph read, so a Reviewer can record its claims and findings in the queue it was told to use; the developer and tester presets are denied the same three tools, and the Reviewer guard names what the preset may do, including the one write the queue makes. role-policy.js moved from 128 lines to 168 lines, and apply moved from a 32-line span at line 97 to a 39-line span at line 130. The three queue tools are declared once, as the QUEUE_TOOLS export, and the Reviewer allow-list holds them, so the denied set and the guard message cannot drift apart.",
+      "note": "The Reviewer preset now holds the review queue, the board read and the graph read, so a Reviewer can record its claims and findings in the queue it was told to use; the developer and tester presets are denied the same three tools, and the Reviewer guard names what the preset may do, including the one write the queue makes. role-policy.js moved from 128 lines to 168 lines, and apply moved from a 32-line span at line 97 to a 39-line span at line 130. The three queue tools are declared once, as the QUEUE_TOOLS export, and the Reviewer allow-list holds them; the guard message is a hand-written literal, and the check that pins it catches any drift from the denied set.",
       "longestFunction": {
         "name": "apply",
         "span": 39,

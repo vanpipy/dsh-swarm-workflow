@@ -27,7 +27,7 @@ queue itself (C-1) is as the previous round left it.
 | --- | --- | --- |
 | C2 | met | `skills/roles/reviewer.md:36-54` carries the queue cognition; the read-only rule at `:9-11` now names the one-file exception ("the one file you may write is the queue item") and keeps "Do not edit files, run candidate code, or install dependencies". `cmd /c "node test\run.mjs --only reviewer-tools"` → exit 0, "SUITE CHECKS: 65", "ALL CHECKS PASSED (65)". The failure mode is proved below (red proof 2). |
 | C3a | met | `swarm_review` occurs exactly once in `skills/roles/reviewer.md` (line 38). The suite check "the reviewer role skill names the queue exactly once" reports 1. Red proof 1 shows the check fails at 0. |
-| C6b | met | `role-policy.js:16-25` (allow-list), `:32` (`QUEUE_TOOLS`, declared once), `:38` (`REVIEW_GUARD_MESSAGE`, the guard text pinned verbatim by the test), `:46-48` (`queueDenialMessage`), `:133-139` (the reviewer guard and the developer/tester denial), `:151-159` (the agent-scope mask and the inherited-tool deny). The fake registry in `test/reviewer-tools.test.mjs:73-83` holds the three tools, so the grant is visible to the test. Red proofs 3 and 4. |
+| C6b | met | `role-policy.js:16-25` (allow-list), `:32` (`QUEUE_TOOLS`, declared once), `:38` (`REVIEW_GUARD_MESSAGE`, the guard text pinned verbatim by the test), `:46-48` (`queueDenialMessage`), `:133-139` (the reviewer guard and the developer/tester denial), `:151-159` (the agent-scope mask and the inherited-tool deny). The fake registry in `test/reviewer-tools.test.mjs:82-95` holds the three tools, so the grant is visible to the test. Red proofs 3 and 4. |
 | C6c | met | follows from C3a: the shipped prompt names `swarm_review` in the reviewer role skill (`skills/roles/reviewer.md:38`). Red proof 1. |
 | C7 | met | the seven shipped prompt files total 27 980 bytes before and after, and `skills/roles/reviewer.md` is exactly 2 910 bytes — the value the equality check in `test/prompt-budget.test.mjs:83-85` records. `cmd /c "node test\run.mjs --only prompt-budget"` → exit 0, 7 checks. Red proof 5. |
 | C8 | met | `cmd /c "node test\run.mjs"` → exit 0, "38 test suites, 2196 checks executed", "ALL SUITES PASSED (38 suites, 2196 checks)", and 0 lines matching "skip" — no skipped arm. `test/fixtures/health-baseline.json` is re-recorded: the `role-policy.js` row carries `lineSpan` 168, `updatedBy`, `updatedAt` "2026-12-21" and the `previous` record, and the top level carries `updatedBy`, `updatedAt`, `previous` and a note. Red proof 6. |
@@ -169,12 +169,13 @@ collapsed, which is why they pass.
   under-reports every file that carries non-ASCII characters; a PowerShell `>` redirect writes
   UTF-16. Both cost time in this round.
 * `core.autocrlf=true` and `.gitattributes` marks only the user-owned files and the craft files
-  as `-text`. The role files are LF today; a fresh Windows clone with `autocrlf=true` would
-  rewrite them as CRLF and the budget would read 2 964 bytes instead of 2 910. That is a
-  pre-existing repository condition, outside this round's write scope, and it will bite the
-  next round that touches a shipped prompt file on a fresh clone.
-* `role-policy.js` now declares the three queue tools once, as `QUEUE_TOOLS`; the denied set and
-  the guard message cannot drift apart because both read that one list.
+  as `-text`. The role files are LF today, and the budget checker normalises CRLF to LF before
+  counting (`test/lib/prompt-budget.mjs:214`), so a fresh Windows clone with `autocrlf=true`
+  still measures `skills/roles/reviewer.md` at 2 910 bytes. An earlier draft of this paragraph
+  claimed the clone would read 2 964 bytes; that claim was wrong, and it is corrected here.
+* `role-policy.js` now declares the three queue tools once, as `QUEUE_TOOLS`; the denied set reads
+  that one list, while the guard message is a hand-written literal, and the check that pins it
+  catches any drift between the two.
 
 ## The cost of the round
 

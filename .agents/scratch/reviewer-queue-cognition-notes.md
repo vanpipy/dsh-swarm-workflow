@@ -54,9 +54,10 @@ base `a54d932`, requirement commit `49c6959`. Round row: task-77 (the Coordinato
 8. **Line endings.** `core.autocrlf=true`, and `.gitattributes` marks only the three
    user-owned files and the craft files as `-text`. Every shipped prompt file is LF in the
    working tree today (0 CRLF), and the new reviewer.md is LF too, so the blob is the working
-   bytes (2 910). A fresh clone on a Windows host with `autocrlf=true` would rewrite the role
-   files as CRLF and the budget would read 2 964 — a pre-existing condition of the repository,
-   not of this round, and out of this round's write scope.
+   bytes (2 910). The budget checker normalises CRLF to LF before counting
+   (`test/lib/prompt-budget.mjs:214`), so a fresh clone on a Windows host with
+   `autocrlf=true` still measures the same 2 910 bytes; an earlier draft of this note claimed
+   it would read 2 964, and that claim was wrong.
 
 ## The byte plan (section bytes, base 49c6959 → candidate)
 

@@ -168,10 +168,11 @@ re-recorded with `updatedBy`, `updatedAt` and `previous` for the moved module.
 The round writes `skills/roles/reviewer.md`, `role-policy.js`,
 `test/reviewer-tools.test.mjs`, any new suite under `test/`, the round's report under
 `.agents/reports/`, the lane's scratch notes under `.agents/scratch/`, and the
-pinned-literal corpus under `.agents/` when the shipped prompt files change. The one
-file outside that scope is `test/fixtures/health-baseline.json`, which the
-module-coverage gate forces the round to re-record; the reason is recorded here and in
-the report.
+pinned-literal corpus under `.agents/` when the shipped prompt files change. Two files
+outside that scope had to move: `test/fixtures/health-baseline.json`, which the
+module-coverage gate forces the round to re-record, and
+`test/fixtures/specialization-llm.mjs`, whose recorded Reviewer tool list the grant
+necessarily changes; the reason for each is recorded here and in the report.
 
 Out of scope: `index.js`, `client.js`, `package.json`, `cordis.patch.yml`,
 `prompt-overlay.md`, `swarm-prompt.md`, `worker-prompt.md`,
