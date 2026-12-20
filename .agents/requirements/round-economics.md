@@ -90,6 +90,14 @@ every occurrence after the first):
   worker handoff's skill discovery rule." in `skills/roles/developer.md`,
   `skills/roles/reviewer.md` and `skills/roles/tester.md`.
 
+Two accountings of the same corpus, both recorded in the budget fixture: the corpus-wide
+figures above count EVERY occurrence of a duplicated block, the first one included, while
+the definition above counts the occurrences after the first — under that definition the
+corpus-wide figures are 681 wasted bytes over 2 paragraphs and 2 569 wasted bytes over
+11 sentences. The seven-file figure (132 wasted bytes over one duplicated sentence) counts
+the occurrences after the first and is the same under both accountings, because the
+duplicated sentence occurs once in each of the three files.
+
 The shipped-module rule this round must not disturb: `test/module-coverage.test.mjs`
 measures the JavaScript files under `package.json`'s `files` list and excludes the
 `test/` subtree ("a test is not a module"), so every file this round adds under `test/`
@@ -133,8 +141,11 @@ its own probe. It answers one question: does the host accept what this plugin sh
   by the injection.
 - source: `test/lib/asar.mjs` (the asar reader this oracle builds on),
   `test/lib/host-cordis.mjs` (the extraction layout this oracle follows),
-  `index.js` (`buildSwarmToolDefinitions`), `test/swarm-tools.test.mjs` (the stub host
-  that builds the definitions).
+  `index.js` (`buildSwarmToolDefinitions` and the registration path in `apply`), the
+  definitions the plugin registers with the host — the swarm tools through
+  `ctx.tools.register` and the teams switch through `ctx.tools.include`
+  (`index.js:3017`), which `buildSwarmToolDefinitions` does not return — and the stub
+  host the suite drives them with.
 
 ## R2 — the runner takes a subset
 
@@ -145,7 +156,8 @@ Without `--only` the runner runs everything, exactly as it does today.
   the runner's exit code is non-zero. A suite that is not selected does not run and does
   not appear in the run's summary. `--only` with a name that no suite answers runs
   nothing and says so. The full run without `--only` is unchanged: the same 35 suites,
-  the same per-suite checks and the same final line.
+  plus the suites this round adds, the same per-suite checks for the 35 and the same
+  final line.
 - source: `test/run.mjs`.
 
 ## R3 — the round's measured facts are written down before the lane starts

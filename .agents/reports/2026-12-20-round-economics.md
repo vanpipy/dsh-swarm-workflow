@@ -33,7 +33,7 @@ accept what this plugin ships? It
 
 `test/host-oracle.test.mjs` drives the oracle over the definitions the tests
 build (`buildSwarmToolDefinitions(hostCtx({...}))`, with the stub host of
-`test/swarm-tools.test.mjs:84-95`) and holds the host's complaints to the
+`test/host-oracle.test.mjs:52-67`) and holds the host's complaints to the
 RECORDED BASELINE in `test/fixtures/host-oracle.json`.
 
 **The baseline is a recorded set of known host complaints, not a claim that
