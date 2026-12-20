@@ -56,7 +56,7 @@ import path from 'node:path'
 import zlib from 'node:zlib'
 
 /** the tools whose call names a file the lane read */
-const READ_TOOLS = new Set(['read', 'read_image', 'swarm_lsp'])
+const READ_TOOLS = new Set(['read', 'read_image', 'lsp'])
 /** the tools whose call names a file the lane changed */
 const EDIT_TOOLS = new Set(['write', 'edit'])
 /** the tools that search without naming a single file */

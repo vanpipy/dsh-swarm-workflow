@@ -11,9 +11,11 @@
  * or with any Node: npm test
  */
 import {
+  buildSwarmToolDefinitions,
   buildSwarmTools,
   SWARM_TOOL_NAMES,
 } from '../index.js'
+import { readFileSync, readdirSync } from 'node:fs'
 
 const checks = []
 let failures = 0
@@ -104,8 +106,9 @@ const subagentsService = {
   sendMessage: async () => 'message-1',
   interrupt: () => {},
 }
-// The host's LSP seam. The LSP tool is built only on a host that has it, so
-// the counts below are counts of a host that has one.
+// The host's LSP seam. The plugin registers its compiler provider on it, and
+// the host's own `lsp` tool asks it. No tool of this plugin depends on the
+// seam, so the counts below do not move when the seam is there or not.
 const lspService = {
   registerProvider: () => () => {},
   query: async () => ({ kind: 'locations', locations: [], resolvedWorkspaceUri: '' }),
@@ -117,7 +120,7 @@ const fullTools = buildSwarmTools(hostCtx({
   subagents: subagentsService,
   lsp: lspService,
 }))
-check('seven tools are built', fullTools.length === 7, `got ${fullTools.length}`)
+check('six tools are built', fullTools.length === 6, `got ${fullTools.length}`)
 check('the tool names are the declared ones',
   JSON.stringify(fullTools.map((entry) => entry.name)) === JSON.stringify(SWARM_TOOL_NAMES),
   JSON.stringify(fullTools.map((entry) => entry.name)))
@@ -136,22 +139,25 @@ for (const definition of fullTools) {
 // without the teams service still gets it. The review queue is the second
 // exception: it reads the workspace's own artefacts too, so it waits for the
 // tool registry alone as well. The skill catalog reads the workspace's own
-// files for the same reason. The LSP tool waits for the seam, so a host
-// without it gets six tools and not seven.
-check('a host without the worktrees service builds six tools',
-  buildSwarmTools(hostCtx({ agentTeams: teamsService, subagents: subagentsService, lsp: lspService })).length === 6)
+// files for the same reason.
+check('a host without the worktrees service builds five tools',
+  buildSwarmTools(hostCtx({ agentTeams: teamsService, subagents: subagentsService, lsp: lspService })).length === 5)
 check('a host without the teams service still builds the graph tool',
-  buildSwarmTools(hostCtx({ worktrees: worktreesService, subagents: subagentsService, lsp: lspService })).length === 6)
-check('a host without the subagents service builds six tools',
-  buildSwarmTools(hostCtx({ worktrees: worktreesService, agentTeams: teamsService, lsp: lspService })).length === 6)
+  buildSwarmTools(hostCtx({ worktrees: worktreesService, subagents: subagentsService, lsp: lspService })).length === 5)
+check('a host without the subagents service builds five tools',
+  buildSwarmTools(hostCtx({ worktrees: worktreesService, agentTeams: teamsService, lsp: lspService })).length === 5)
 check('a host without any of the three services still builds the graph tool',
   buildSwarmTools(hostCtx()).length === 3)
 check('the graph tool, the review queue and the skill catalog are the ones that survive a host with no service at all',
   buildSwarmTools(hostCtx()).map((entry) => entry.name).join(',') === 'swarm_graph,swarm_review,swarm_skills',
   buildSwarmTools(hostCtx()).map((entry) => entry.name).join(','))
-check('a host without the lsp service builds no LSP tool',
-  buildSwarmTools(hostCtx({ worktrees: worktreesService, agentTeams: teamsService, subagents: subagentsService }))
-    .some((entry) => entry.name === 'swarm_lsp') === false)
+check('the plugin builds no LSP tool of its own, on a host that has the seam or not',
+  buildSwarmTools(hostCtx({ worktrees: worktreesService, agentTeams: teamsService, subagents: subagentsService, lsp: lspService }))
+    .every((entry) => !entry.name.toLowerCase().includes('lsp'))
+  && buildSwarmTools(hostCtx({ worktrees: worktreesService, agentTeams: teamsService, subagents: subagentsService }))
+    .every((entry) => !entry.name.toLowerCase().includes('lsp')),
+  buildSwarmTools(hostCtx({ worktrees: worktreesService, agentTeams: teamsService, subagents: subagentsService, lsp: lspService }))
+    .map((entry) => entry.name).join(','))
 
 // --- swarm_worktree ---------------------------------------------------------
 
@@ -622,6 +628,40 @@ function undefinedPaths(value, path = 'result') {
   check('the root of the tree leads the team',
     leadBoard.authorityRole === 'lead', JSON.stringify(leadBoard.authorityRole))
 }
+
+// --- the removal stays removed ------------------------------------------------
+
+// The host ships its own `lsp` tool over the very seam this plugin's compiler
+// provider answers on, so this plugin ships no LSP tool of its own. This check
+// is the one that goes red when such a tool comes back: it reads the tool
+// definitions, the built tools and the shipped sources, because a tool can be
+// defined and gated away, and a name can sit in a file that never reaches the
+// registry.
+const repoRoot = new URL('../', import.meta.url)
+const shippedFiles = []
+const collectShipped = (dir) => {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    // The records of this round carry the name on purpose, and the tests carry
+    // it on purpose; neither is shipped.
+    if (entry.name === '.git' || entry.name === 'node_modules' || entry.name === '.agents' || entry.name === 'test') continue
+    const child = new URL(`${entry.name}${entry.isDirectory() ? '/' : ''}`, dir)
+    if (entry.isDirectory()) collectShipped(child)
+    else shippedFiles.push(child)
+  }
+}
+collectShipped(repoRoot)
+const namedShippedFiles = shippedFiles.filter((file) => readFileSync(file, 'utf8').includes('swarm_lsp'))
+const allDefinitions = buildSwarmToolDefinitions(hostCtx({
+  worktrees: worktreesService,
+  agentTeams: teamsService,
+  subagents: subagentsService,
+  lsp: lspService,
+}))
+check('the plugin ships no LSP tool of its own: none defined, none built, and no shipped file names one',
+  allDefinitions.every((entry) => !/lsp/i.test(entry.name))
+  && fullTools.every((entry) => !/lsp/i.test(entry.name))
+  && namedShippedFiles.length === 0,
+  `defined: ${allDefinitions.map((entry) => entry.name).join(',')}; built: ${fullTools.map((entry) => entry.name).join(',')}; named in: ${namedShippedFiles.map((file) => file.pathname).join(',')}`)
 
 // --- the report -------------------------------------------------------------
 

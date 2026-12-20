@@ -9,7 +9,7 @@
  * file that holds many — a false answer, where a refusal is the truth (D8, in
  * `.agents/reports/lsp-and-style-java-and-go-on-swarm-lab.md`).
  *
- * This suite proves four things, and each of them can fail:
+ * This suite proves five things, and each of them can fail:
  *
  *   1. asked through the host's own seam for `documentSymbols`, the provider
  *      REFUSES: the failure carries its own code, names the operation it does
@@ -20,6 +20,8 @@
  *      the list, and the seam still answers them in its two kinds;
  *   4. the in-process path the style measurement uses still serves
  *      `documentSymbols`: `askCompiler` answers with the symbols.
+ *   5. the seam holds the provider and the host holds the tool: the plugin
+ *      registers no language-server tool of its own.
  *
  * The first three need no compiler. The fourth needs a Python interpreter; a
  * machine without one runs the other checks and reports the arm as SKIPPED.
@@ -240,8 +242,8 @@ check(
   `providers: ${seam.providers.length}`
 )
 check(
-  'the plugin registers the swarm_lsp tool',
-  registered.includes('swarm_lsp'),
+  'the plugin registers no language-server tool of its own: the seam holds the provider, the host holds the tool',
+  registered.filter((name) => /lsp/i.test(name)).length === 0,
   `tools: ${registered.join(', ')}`
 )
 

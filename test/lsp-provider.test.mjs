@@ -1,31 +1,35 @@
 /**
- * The compiler-backed LSP provider, and the tool that asks it.
+ * The compiler-backed LSP provider, and the seam the host's own tool asks.
  *
  * The provider answers navigation questions from the interpreter's own front
  * end — `ast` for the tree and its positions, `symtable` for the scopes the
  * compiler resolved — so a name is bound the way the compiler binds it and not
  * the way the next piece of text that happens to spell it happens to sit.
  *
- * This suite proves seven things, and each of them can fail:
+ * The plugin ships no language-server tool of its own: the host ships one,
+ * and the host's tool is the model-facing surface. What the plugin owns is
+ * the provider that tool answers from. The seam's wire is zero-based in every
+ * language, and the provider answers in the file's own zero-based lines — the
+ * model's one-based coordinates are the host tool's business, and it converts
+ * them before the query leaves the host.
+ *
+ * This suite proves six things, and each of them can fail:
  *
  *   1. the plugin registers exactly ONE provider on the host's seam, that one
  *      registration is a registry — it claims `.py` as `python`, `.java` as
  *      `java` and `.go` as `go` — and the seam's own routing reaches the
  *      provider's `query` with the language id it derived (a fake seam, modelled
  *      on the host's `@deepseek-ai/dsh-lsp`, does the routing);
- *   2. a host WITHOUT the seam loses nothing: the other four primitives still
- *      register, and no LSP tool is registered at all;
- *   3. the tool speaks the model's coordinates — one-based in, the seam's
- *      zero-based out — and surfaces the seam's own failure codes instead of
- *      inventing a message;
- *   4. the answers come from the compiler: the fixture's shadowed name
+ *   2. a host WITHOUT the seam loses nothing: the other primitives still
+ *      register, and the plugin registers no language-server tool of its own;
+ *   3. the answers come from the compiler: the fixture's shadowed name
  *      resolves to the local binding, a builtin resolves to no place in the
  *      file, and an annotation carries the call to the method it names.
  *
- *   5. the provider dispatches on the language id the seam handed it: a Java
+ *   4. the provider dispatches on the language id the seam handed it: a Java
  *      question reaches the Java front end, and a Python question still
  *      reaches the Python one — through that one registration;
- *   6. the Java front end answers from javac's own model: the shadowed name
+ *   5. the Java front end answers from javac's own model: the shadowed name
  *      resolves to the local that shadows the field, the argument type names
  *      the overload, the inherited member is answered in the file that
  *      declares it, an interface method is answered with the implementation
@@ -34,7 +38,7 @@
  *      element the compiler resolved, a position that holds no name is
  *      answered empty, and a file the front end cannot read is a NAMED
  *      failure — never an empty answer, and never a bare exception;
- *   7. the Go front end answers from the Go compiler's own model: the field a
+ *   6. the Go front end answers from the Go compiler's own model: the field a
  *      local shadows and the local that shadows it are told apart, each keeps
  *      its own set of references, a member promoted out of an embedded struct
  *      is answered where it is declared, an interface method is answered with
@@ -42,10 +46,10 @@
  *      name and the type the compiler gives the object — a struct field is a
  *      field, not a variable.
  *
- * The fourth group needs a Python interpreter, the sixth a JDK and the
- * seventh a Go toolchain. A machine without one runs every other check and
- * reports the arm as SKIPPED — a run that skipped an arm never reads as a run
- * that verified it.
+ * The third group needs a Python interpreter, the fifth a JDK and the sixth a
+ * Go toolchain. A machine without one runs every other check and reports the
+ * arm as SKIPPED — a run that skipped an arm never reads as a run that
+ * verified it.
  *
  * Run it with the host's own binary as Node:
  *   $env:ELECTRON_RUN_AS_NODE="1"
@@ -102,23 +106,6 @@ let failures = 0
 function check(name, ok, detail = '') {
   checks.push({ name, ok, detail })
   if (!ok) failures += 1
-}
-
-/**
- * Assert that a call throws, and that the message says what it must say.
- * @param {string} name - what the check proves.
- * @param {() => Promise<unknown>} run - the call.
- * @param {string} needle - the text the error must carry.
- * @returns {Promise<void>}
- */
-async function checkThrows(name, run, needle) {
-  try {
-    await run()
-    check(name, false, 'the call resolved instead of throwing')
-  } catch (error) {
-    const message = String(error?.message ?? error)
-    check(name, message.includes(needle), `message was: ${message}`)
-  }
 }
 
 /**
@@ -288,7 +275,7 @@ function mountHost(options = {}) {
 
 {
   const seam = fakeSeam()
-  const { registered } = mountHost({ seam })
+  mountHost({ seam })
   const arrived = await waitFor(() => seam.providers.length > 0)
 
   check('the provider is registered on the seam', arrived, 'no provider was registered')
@@ -308,7 +295,6 @@ function mountHost(options = {}) {
     Object.keys(provider?.extensionToLanguage ?? {}).every((extension) => claimed.includes(extension)),
     JSON.stringify(Object.keys(provider?.extensionToLanguage ?? {})))
   check('the provider reserves an id of its own', provider?.id === SWARM_LSP_PROVIDER_ID, String(provider?.id))
-  check('the LSP tool is registered alongside the provider', registered.includes('swarm_lsp'), registered.join(','))
 
   // The seam's own routing: a question about a Python file reaches the
   // provider, with the language id the registration named.
@@ -346,100 +332,14 @@ function mountHost(options = {}) {
 
 {
   const { registered } = mountHost()
-  await waitFor(() => registered.length > 0)
-  check('a host without the seam still registers the other four primitives',
-    ['swarm_child', 'swarm_graph', 'swarm_task', 'swarm_worktree'].every((name) => registered.includes(name)),
+  await waitFor(() => registered.length >= 6)
+  check('a host without the seam still registers the other primitives',
+    ['swarm_child', 'swarm_graph', 'swarm_review', 'swarm_skills', 'swarm_task', 'swarm_worktree']
+      .every((name) => registered.includes(name)),
     registered.join(','))
-  check('a host without the seam registers no LSP tool', registered.includes('swarm_lsp') === false, registered.join(','))
 }
 
-// --- 3. the tool speaks the model's coordinates and the seam's failures --------
-
-const agent = { id: 'session-lead' }
-const signal = new AbortController().signal
-
-/**
- * A tool by name.
- * @param {object[]} tools - the built tools.
- * @param {string} name - the tool name.
- * @returns {object} the tool definition.
- */
-function tool(tools, name) {
-  const found = tools.find((entry) => entry.name === name)
-  if (found === undefined) throw new Error(`no tool named ${name}`)
-  return found
-}
-
-{
-  const calls = []
-  const seam = {
-    async query(request, querySignal) {
-      calls.push({ request, signal: querySignal })
-      return { kind: 'locations', locations: [], resolvedWorkspaceUri: '' }
-    },
-  }
-  const tools = bundle.buildSwarmTools({
-    agents: { list: () => [], get: () => undefined },
-    tools: { register: () => () => {} },
-    lsp: seam,
-  })
-  check('a host with the seam builds the LSP tool', tools.some((entry) => entry.name === 'swarm_lsp'), tools.map((entry) => entry.name).join(','))
-  const lsp = tool(tools, 'swarm_lsp')
-
-  const answer = await lsp.execute({
-    operation: 'goToDefinition',
-    file_path: 'test/fixtures/lsp/shadowing.py',
-    line: 18,
-    character: 12,
-    workspace_root: root,
-  }, { agent, signal })
-  check('the tool asks the seam with the model\'s own operation', calls[0]?.request?.operation === 'goToDefinition', JSON.stringify(calls[0]?.request))
-  check('the tool converts the one-based line into the seam\'s zero-based line',
-    calls[0]?.request?.position?.line === 17, JSON.stringify(calls[0]?.request?.position))
-  check('the tool converts the one-based character into the seam\'s zero-based character',
-    calls[0]?.request?.position?.character === 11, JSON.stringify(calls[0]?.request?.position))
-  check('the tool passes the workspace root the seam resolves against',
-    calls[0]?.request?.workspaceRoot === root, String(calls[0]?.request?.workspaceRoot))
-  check('the tool forwards the cancellation signal', calls[0]?.signal === signal)
-  check('the tool returns the seam\'s answer shape', answer?.kind === 'locations' && Array.isArray(answer?.locations), JSON.stringify(answer))
-
-  await checkThrows('the tool refuses an operation it does not know',
-    () => lsp.execute({ operation: 'rename', file_path: 'a.py', line: 1, character: 1 }, { agent, signal }), 'does not know the operation')
-  await checkThrows('the tool refuses a call without a file',
-    () => lsp.execute({ operation: 'hover', file_path: '  ', line: 1, character: 1 }, { agent, signal }), 'needs the file')
-  await checkThrows('the tool refuses a zero line',
-    () => lsp.execute({ operation: 'hover', file_path: 'a.py', line: 0, character: 1 }, { agent, signal }), 'one-based')
-  await checkThrows('the tool refuses a zero character',
-    () => lsp.execute({ operation: 'hover', file_path: 'a.py', line: 1, character: 0 }, { agent, signal }), 'one-based')
-
-  // The seam's own failure carries a code, and the tool surfaces that code
-  // instead of inventing a message of its own.
-  const refusing = {
-    async query() {
-      const error = new Error('no LSP provider handles "src/app.ts"')
-      error.code = 'LSP_UNAVAILABLE'
-      throw error
-    },
-  }
-  const refusingTools = bundle.buildSwarmTools({
-    agents: { list: () => [], get: () => undefined },
-    tools: { register: () => () => {} },
-    lsp: refusing,
-  })
-  await checkThrows('the tool surfaces the seam\'s own failure code',
-    () => tool(refusingTools, 'swarm_lsp').execute({
-      operation: 'hover', file_path: 'src/app.ts', line: 1, character: 1, workspace_root: root,
-    }, { agent, signal }), 'LSP_UNAVAILABLE')
-
-  const withoutSeam = bundle.buildSwarmTools({
-    agents: { list: () => [], get: () => undefined },
-    tools: { register: () => {} },
-  })
-  check('a host without the seam builds no LSP tool', withoutSeam.some((entry) => entry.name === 'swarm_lsp') === false,
-    withoutSeam.map((entry) => entry.name).join(','))
-}
-
-// --- 4. the provider never guesses ---------------------------------------------
+// --- 3. the provider never guesses ---------------------------------------------
 
 {
   // A machine with no interpreter is a NAMED failure, never an empty answer
@@ -464,7 +364,7 @@ function tool(tools, name) {
     { needle: 'DSH_PYTHON' })
 }
 
-// --- 4b. the interpreter the host itself named --------------------------------------
+// --- 3b. the interpreter the host itself named --------------------------------------
 
 {
   // The packaged host tells the processes it runs where its own runtime
@@ -500,7 +400,7 @@ function tool(tools, name) {
     explicit[0] === undefined ? 'no candidate' : `${explicit[0].source}:${explicit[0].command}`)
 }
 
-// --- 5. the answers come from the compiler --------------------------------------
+// --- 4. the answers come from the compiler --------------------------------------
 
 const shadowedUse = locate('    return value', 'value', 1)
 const moduleUse = locate('    return value', 'value', 2)
@@ -602,7 +502,7 @@ if (interpreter === null) {
   }
 }
 
-// --- 6. the provider is a per-language registry (R-JAVA-1) ----------------------
+// --- 5. the provider is a per-language registry (R-JAVA-1) ----------------------
 
 {
   const seam = fakeSeam()
@@ -747,7 +647,7 @@ if (interpreter === null) {
     { code: 'LSP_COMPILER_UNAVAILABLE', needle: 'no TypeScript compiler was found' })
 }
 
-// --- 7. the Java front end answers from the compiler (R-JAVA-2, R-JAVA-3) ---------
+// --- 6. the Java front end answers from the compiler (R-JAVA-2, R-JAVA-3) ---------
 
 const javaFixture = join(here, 'fixtures', 'lsp', 'Shadowing.java')
 const helperFixture = join(here, 'fixtures', 'lsp', 'Helper.java')
@@ -904,28 +804,22 @@ if (javaLauncher === null) {
     }
   }
 
-  // The compiler's answer, asked the way a caller asks: through the tool, in
-  // the model's own one-based coordinates. The shadowed name resolves to the
-  // local that shadows the field — the answer a text search cannot give.
+  // The compiler's answer, asked the way the host's tool asks: through the
+  // seam, in the seam's own zero-based coordinates. The shadowed name resolves
+  // to the local that shadows the field — the answer a text search cannot
+  // give.
   const javaSeam = fakeSeam()
   mountHost({ seam: javaSeam })
   await waitFor(() => javaSeam.providers.length > 0)
-  const javaTools = bundle.buildSwarmTools({
-    agents: { list: () => [], get: () => undefined },
-    tools: { register: () => () => {} },
-    lsp: javaSeam,
-  })
-  const javaTool = tool(javaTools, 'swarm_lsp')
   let shadowedAnswer = null
   let shadowedFailure = ''
   try {
-    shadowedAnswer = await javaTool.execute({
+    shadowedAnswer = await javaSeam.query({
       operation: 'goToDefinition',
-      file_path: 'test/fixtures/lsp/Shadowing.java',
-      line: javaLocalUse.line + 1,
-      character: javaLocalUse.character + 1,
-      workspace_root: root,
-    }, { agent, signal })
+      filePath: 'test/fixtures/lsp/Shadowing.java',
+      position: { line: javaLocalUse.line, character: javaLocalUse.character },
+      workspaceRoot: root,
+    })
   } catch (error) {
     shadowedFailure = String(error?.message ?? error)
   }
@@ -937,6 +831,12 @@ if (javaLauncher === null) {
       && sameRange(shadowedLocations[0].range, nameRange('counter', javaLocal))
       && claimedLines(shadowedAnswer).includes(javaField.line) === false,
     shadowedFailure || answerEvidence(shadowedAnswer))
+  // The host's seam is what carries the question to the plugin's provider,
+  // and it carries it in the seam's own zero-based coordinates.
+  check('the host\'s seam routes the Java question to the plugin\'s provider',
+    javaSeam.routed.some((entry) => entry.extension === '.java'
+      && entry.provider?.id === SWARM_LSP_PROVIDER_ID),
+    JSON.stringify(javaSeam.routed.map((entry) => entry.extension)))
 
   // The argument type names the overload: the compiler binds the call to the
   // one that takes an int, and a text search cannot tell the two apart.
@@ -1021,38 +921,7 @@ if (javaLauncher === null) {
     answerEvidence(implementation))
 }
 
-// --- 8. the tool's coordinates are the Java file's own (R-JAVA-3) -----------------
-
-{
-  // The conversion has one home, and it is the tool's: the seam's wire is
-  // zero-based, whatever language the file is written in.
-  const calls = []
-  const seam = {
-    async query(request, querySignal) {
-      calls.push({ request, signal: querySignal })
-      return { kind: 'locations', locations: [], resolvedWorkspaceUri: '' }
-    },
-  }
-  const tools = bundle.buildSwarmTools({
-    agents: { list: () => [], get: () => undefined },
-    tools: { register: () => () => {} },
-    lsp: seam,
-  })
-  const lsp = tool(tools, 'swarm_lsp')
-  await lsp.execute({
-    operation: 'goToDefinition',
-    file_path: 'test/fixtures/lsp/Shadowing.java',
-    line: javaLocalUse.line + 1,
-    character: javaLocalUse.character + 1,
-    workspace_root: root,
-  }, { agent, signal })
-  check('the tool hands the seam a zero-based position for a Java file',
-    calls[0]?.request?.position?.line === javaLocalUse.line
-      && calls[0]?.request?.position?.character === javaLocalUse.character,
-    JSON.stringify(calls[0]?.request?.position))
-}
-
-// --- 9. the compiler's absence is a named failure (R-JAVA-4) ---------------------
+// --- 7. the compiler's absence is a named failure (R-JAVA-4) ---------------------
 
 {
   // A machine with no JDK is a NAMED failure, and the name says what to do
@@ -1080,7 +949,7 @@ if (javaLauncher === null) {
     { needle: 'swarm-lsp-no-such-jdk' })
 }
 
-// --- 10. the Go front end answers from the compiler (R-GO-1, R-GO-2, R-GO-3) ----
+// --- 8. the Go front end answers from the compiler (R-GO-1, R-GO-2, R-GO-3) -----
 
 const goFixture = join(here, 'fixtures', 'lsp', 'go', 'counter.go')
 const goLines = readFileSync(goFixture, 'utf8').split(/\r?\n/)
@@ -1380,7 +1249,7 @@ if (goLauncher === null) {
     JSON.stringify(hover))
 }
 
-// --- 11. the Go toolchain's absence is a named refusal (R-GO-5) -----------------
+// --- 9. the Go toolchain's absence is a named refusal (R-GO-5) ------------------
 
 {
   // A machine with no Go toolchain is a NAMED failure, and the name says what
@@ -1411,7 +1280,7 @@ if (goLauncher === null) {
 
 // --- the report -----------------------------------------------------------------
 
-// --- 12. the TypeScript arm answers from the compiler's language service --------
+// --- 10. the TypeScript arm answers from the compiler's language service --------
 
 {
   const tsRoot = join(here, 'fixtures', 'lsp', 'ts')

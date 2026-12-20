@@ -34,21 +34,21 @@ import { readInvocationPolicy } from './tools/skills/invocation.mjs'
  * tool registry is waited for in the same way, and for the same reason: it is
  * read strictly, so a host that is still booting reads it as absent.
  *
- * Seven tools are built here, and they are not the same kind of thing: three of
+ * Six tools are built here, and they are not the same kind of thing: three of
  * them are thin pass-throughs to a host service (swarm_worktree, swarm_task,
  * swarm_child), the fourth (swarm_graph) computes a graph over the
  * workspace's own artefacts and the live board, so it needs the board for the
- * board's state and the filesystem for the rest, the fifth (swarm_lsp)
- * asks the host's LSP seam about one name in one file, the sixth (swarm_review)
- * reads the review queue the workspace keeps, and the seventh (swarm_skills)
+ * board's state and the filesystem for the rest, the fifth (swarm_review)
+ * reads the review queue the workspace keeps, and the sixth (swarm_skills)
  * reads the skill catalogs a session can load: the plugin's own and the
- * project's. The LSP tool waits for the teams service like the others, because
- * a board it cannot read is a board it must not pretend to know.
+ * project's.
  *
- * The seam is answered by a provider this plugin registers on it: the
- * compiler-backed provider in tools/lsp/, which answers for Python, for Java,
- * for Go and for TypeScript and JavaScript from the compiler of each language.
- * The tool asks the seam and never the provider, so the seam's own routing and
+ * The plugin ships no language-server tool of its own: the host has one, and
+ * the host's tool is the model-facing surface. What the plugin contributes is
+ * the provider it registers on the host's LSP seam — the compiler-backed
+ * provider in tools/lsp/, which answers for Python, for Java, for Go and for
+ * TypeScript and JavaScript from the compiler of each language. The host's
+ * tool asks the seam and never the provider, so the seam's own routing and
  * the seam's own codes are what a lane sees.
  */
 export const inject = ['systemPrompt', 'agents', 'skills']
@@ -1224,11 +1224,13 @@ export function renderPrompt(raw, names, options = {}) {
  * The names of the host-backed tools this plugin contributes.
  *
  * They are the swarm's own way into the host's primitives: the retained Git
- * worktree, the shared board, the child lanes, the language server and the
- * review queue. Every one of them asks a host service for the answer, so the
- * host keeps the behaviour and the plugin only makes it reachable from a lane.
+ * worktree, the shared board, the child lanes, the review queue and the skill
+ * catalogs. Every one of them asks a host service for the answer, so the host
+ * keeps the behaviour and the plugin only makes it reachable from a lane. The
+ * language server is not in the list: the host ships its own tool for it, and
+ * this plugin contributes the provider that tool answers from.
  */
-export const SWARM_TOOL_NAMES = ['swarm_worktree', 'swarm_task', 'swarm_graph', 'swarm_child', 'swarm_lsp', 'swarm_review', 'swarm_skills']
+export const SWARM_TOOL_NAMES = ['swarm_worktree', 'swarm_task', 'swarm_graph', 'swarm_child', 'swarm_review', 'swarm_skills']
 
 /**
  * The host service behind each swarm tool.
@@ -1250,7 +1252,6 @@ export const SWARM_TOOL_SERVICES = {
   swarm_task: 'agentTeams',
   swarm_child: 'subagents',
   swarm_graph: 'tools',
-  swarm_lsp: 'lsp',
   swarm_review: 'tools',
   swarm_skills: 'tools',
 }
@@ -2339,186 +2340,6 @@ export function buildSwarmToolDefinitions(ctx) {
       },
     },
     {
-      name: 'swarm_lsp',
-      description:
-        "Ask the host's language server where a name in a file comes from. The answer comes from a compiler: for Python the interpreter on this machine resolves the name the way the compiler resolves it, for Java the JDK's own compiler does the same, for Go the Go toolchain's own compiler does the same, and for TypeScript and JavaScript the TypeScript compiler's own language service does the same, so a shadowed name, an alias and a builtin each answer with the place they really come from. The coordinates are one-based: the line and the character of the name itself.",
-      parameters: {
-        type: 'object',
-        properties: {
-          operation: {
-            type: 'string',
-            enum: ['goToDefinition', 'findReferences', 'goToImplementation', 'hover'],
-            description:
-              'goToDefinition: where the name under the cursor is bound. findReferences: every place that same binding is used, the declaration included. goToImplementation: the code behind the name, a class and its methods or a module. hover: what the name is.',
-          },
-          file_path: {
-            type: 'string',
-            description: 'The file to ask about. An absolute path, or a path relative to the workspace root.',
-          },
-          line: {
-            type: 'number',
-            description: 'The one-based line of the name.',
-          },
-          character: {
-            type: 'number',
-            description: 'The one-based character offset of the name on that line.',
-          },
-          workspace_root: {
-            type: 'string',
-            description:
-              'The workspace the question is asked in. Optional: the session working directory is used when it is not given, and the paths in the answer belong to it.',
-          },
-        },
-        required: ['operation', 'file_path', 'line', 'character'],
-        additionalProperties: false,
-      },
-      output: {
-        schema: {
-          type: 'object',
-          properties: {
-            kind: {
-              type: 'string',
-              enum: ['locations', 'hover'],
-              description: 'Which kind of answer this is.',
-            },
-            locations: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  uri: { type: 'string', description: 'The file the place is in, as a file: URI.' },
-                  range: {
-                    type: 'object',
-                    properties: {
-                      start: {
-                        type: 'object',
-                        properties: { line: { type: 'integer' }, character: { type: 'integer' } },
-                        required: ['line', 'character'],
-                        additionalProperties: false,
-                      },
-                      end: {
-                        type: 'object',
-                        properties: { line: { type: 'integer' }, character: { type: 'integer' } },
-                        required: ['line', 'character'],
-                        additionalProperties: false,
-                      },
-                    },
-                    required: ['start', 'end'],
-                    additionalProperties: false,
-                  },
-                },
-                required: ['uri', 'range'],
-                additionalProperties: false,
-              },
-              description: 'The places the answer names. Empty when the compiler bound the name nowhere.',
-            },
-            resolvedWorkspaceUri: {
-              type: 'string',
-              description: 'The workspace the question was asked in, as a file: URI.',
-            },
-            hover: {
-              type: 'object',
-              properties: {
-                contents: {
-                  type: 'string',
-                  description: 'What the name is. Empty when the question was not a hover.',
-                },
-                range: {
-                  type: 'object',
-                  properties: {
-                    start: {
-                      type: 'object',
-                      properties: { line: { type: 'integer' }, character: { type: 'integer' } },
-                      required: ['line', 'character'],
-                      additionalProperties: false,
-                    },
-                    end: {
-                      type: 'object',
-                      properties: { line: { type: 'integer' }, character: { type: 'integer' } },
-                      required: ['line', 'character'],
-                      additionalProperties: false,
-                    },
-                  },
-                  required: ['start', 'end'],
-                  additionalProperties: false,
-                },
-              },
-              required: ['contents', 'range'],
-              additionalProperties: false,
-            },
-          },
-          required: ['kind', 'locations', 'resolvedWorkspaceUri', 'hover'],
-          additionalProperties: false,
-        },
-        render: (args, value) => {
-          const asked = `${args?.file_path ?? ''}:${args?.line ?? ''}:${args?.character ?? ''}`
-          if (value?.kind === 'hover') {
-            return [textBlock(`swarm_lsp hover ${asked}\n${value.hover?.contents ?? ''}`)]
-          }
-          const places = Array.isArray(value?.locations) ? value.locations : []
-          if (places.length === 0) {
-            return [textBlock(`swarm_lsp ${args?.operation ?? ''} ${asked}\n  no place: the compiler bound the name nowhere in this file.`)]
-          }
-          // The places are printed one-based, grouped by file, because that is
-          // the coordinate system the caller used: the seam's range is
-          // zero-based and the caller never saw it.
-          const byFile = new Map()
-          for (const place of places) {
-            const uri = textOrEmpty(place?.uri)
-            const line = (place?.range?.start?.line ?? 0) + 1
-            const character = (place?.range?.start?.character ?? 0) + 1
-            const entries = byFile.get(uri) ?? []
-            entries.push(`${line}:${character}`)
-            byFile.set(uri, entries)
-          }
-          const lines = []
-          for (const [uri, entries] of byFile) {
-            lines.push(`  ${uri}`, ...entries.map((entry) => `    ${entry}`))
-          }
-          return [textBlock(`swarm_lsp ${args?.operation ?? ''} ${asked}\n${lines.join('\n')}`)]
-        },
-      },
-      execute: async (args, exec) => {
-        const operation = typeof args?.operation === 'string' ? args.operation : ''
-        if (!['goToDefinition', 'findReferences', 'goToImplementation', 'hover'].includes(operation)) {
-          throw new Error(`swarm_lsp does not know the operation "${operation}". Use one of: goToDefinition, findReferences, goToImplementation, hover.`)
-        }
-        const filePath = typeof args?.file_path === 'string' ? args.file_path.trim() : ''
-        if (filePath.length === 0) {
-          throw new Error('swarm_lsp needs the file to ask about: pass file_path.')
-        }
-        const line = Number(args?.line)
-        const character = Number(args?.character)
-        if (!Number.isInteger(line) || line < 1) {
-          throw new Error(`swarm_lsp needs the line of the name, and the line is one-based: the first line is 1, not 0. Got ${JSON.stringify(args?.line ?? null)}.`)
-        }
-        if (!Number.isInteger(character) || character < 1) {
-          throw new Error(`swarm_lsp needs the character of the name, and the character is one-based: the first character is 1, not 0. Got ${JSON.stringify(args?.character ?? null)}.`)
-        }
-        const lsp = optionalService(ctx, 'lsp')
-        if (lsp === undefined) {
-          throw new Error('This host has no language server, so swarm_lsp cannot ask a compiler. Fall back to a text search, and say that is what you did.')
-        }
-        const workspaceRoot = await resolveWorkspaceRoot(ctx, args, exec)
-        let answer = null
-        try {
-          answer = await lsp.query({
-            operation,
-            filePath,
-            position: { line: line - 1, character: character - 1 },
-            workspaceRoot,
-          }, exec?.signal)
-        } catch (error) {
-          // The seam's own code is what a lane needs: LSP_UNAVAILABLE says the
-          // seam has no provider for this file, and a provider's own code
-          // names what the compiler could not do.
-          const code = typeof error?.code === 'string' ? error.code : undefined
-          throw new Error(`swarm_lsp could not answer: ${code === undefined ? '' : `${code}: `}${error?.message ?? String(error)}`)
-        }
-        return lspAnswer(answer, { line: line - 1, character: character - 1 })
-      },
-    },
-    {
       name: 'swarm_review',
       description:
         'The review queue: the items a Reviewer lane records, and the proposals the workspace artefacts make. ' +
@@ -2913,7 +2734,7 @@ export function buildSwarmToolDefinitions(ctx) {
 }
 
 /**
- * The workspace a language-server question is asked in.
+ * The workspace a workspace-scoped tool call runs in.
  *
  * The session's own working directory is used when the caller does not name
  * one: a lane that is working in a workspace means that workspace. A caller
@@ -2934,7 +2755,7 @@ async function resolveWorkspaceRoot(ctx, args, exec) {
       if (typeof root === 'string' && root.trim().length > 0) return root.trim()
     }
   }
-  throw new Error('swarm_lsp needs a workspace root: pass workspace_root, or run the call from a session that has a working directory.')
+  throw new Error('This call needs a workspace root: pass workspace_root, or run the call from a session that has a working directory.')
 }
 
 /**
@@ -2954,45 +2775,6 @@ async function sessionWorkingDirectory(ctx, exec) {
   if (agent === undefined) return undefined
   const root = await service.ensure(agent, exec?.signal)
   return typeof root === 'string' && root.trim().length > 0 ? root.trim() : undefined
-}
-
-/**
- * The language server's answer in the shape the tool declares.
- *
- * The seam answers in two branches. Both are carried, so the result is
- * lossless JSON and the shape does not change with the question: `kind` says
- * which branch carries the answer, and the other branch is empty.
- * @param {object} answer - the seam's answer.
- * @param {object} position - the zero-based position the question was asked at.
- * @returns {object} the answer in the declared shape.
- */
-function lspAnswer(answer, position) {
-  const at = {
-    start: { line: position.line, character: position.character },
-    end: { line: position.line, character: position.character },
-  }
-  if (answer?.kind === 'hover') {
-    const hover = answer.hover ?? null
-    return {
-      kind: 'hover',
-      locations: [],
-      resolvedWorkspaceUri: textOrEmpty(answer.resolvedWorkspaceUri),
-      hover: {
-        contents: textOrEmpty(hover?.contents),
-        range: hover?.range ?? at,
-      },
-    }
-  }
-  const locations = Array.isArray(answer?.locations) ? answer.locations : []
-  return {
-    kind: 'locations',
-    locations: locations.map((place) => ({
-      uri: textOrEmpty(place?.uri),
-      range: place?.range ?? at,
-    })),
-    resolvedWorkspaceUri: textOrEmpty(answer?.resolvedWorkspaceUri),
-    hover: { contents: '', range: at },
-  }
 }
 
 /**
@@ -3234,13 +3016,13 @@ export function apply(ctx) {
   // The compiler-backed language server, registered on the host's seam.
   //
   // The provider is not a tool: the seam routes a question to the provider
-  // that handles the file's extension, and the tool above asks the seam. A
-  // host that has no seam never registers the provider, and never offers the
-  // tool either — the tool is only built when the seam is there.
+  // that handles the file's extension, and the host's own `lsp` tool asks the
+  // seam. A host that has no seam never registers the provider, and then the
+  // host's tool has no provider to answer with.
   //
   // The module is loaded lazily. A provider that cannot load costs the caller
-  // one reported refusal; a static import would cost the whole plugin its
-  // other four tools.
+  // one reported refusal; a static import would cost the whole plugin every
+  // tool it has.
   registerWhenAvailable(ctx, ['lsp'], 'swarm-compiler-provider', (childCtx) => {
     const lsp = optionalService(childCtx, 'lsp')
     if (lsp === undefined) return undefined

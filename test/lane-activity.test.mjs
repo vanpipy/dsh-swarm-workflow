@@ -27,6 +27,9 @@
  *      non-zero exit;
  *   8. the store is read and never written: the fixture's files come out
  *      byte for byte as they went in, and no file appears that was not there.
+ *   9. a lane that navigates with the host's own `lsp` tool has read the file
+ *      it named: the read count and the path both count that call, because the
+ *      navigation moved from this plugin's own tool to the host's.
  *
  * LANE_ACTIVITY points the suite at another copy of the tool. That is how the
  * fault-injection run proves these checks discriminate: the same suite and the
@@ -246,7 +249,22 @@ const namelessId = writeLane({
   actions: [tool('read', { file_path: EDITED_FILE }, NOW - 60 * 60 * 1000 + 1000)],
 })
 
-// 5 — a transcript that cannot be decoded
+// 5 — the lane that navigates with the host's own lsp tool: the navigation
+// moved from this plugin's own tool to the host's, and the read accounting
+// follows it
+const navigatingId = writeLane({
+  id: '9999-1111-2222-3333-444444444444',
+  label: 'the navigating lane',
+  parent: 'parent-3333',
+  startedAt: NOW - 60 * 60 * 1000,
+  lastTime: NOW - 10 * 60 * 1000,
+  compressed: false,
+  actions: [
+    tool('lsp', { operation: 'documentSymbols', filePath: HOT_FILE }, NOW - 60 * 60 * 1000 + 1000),
+  ],
+})
+
+// 6 — a transcript that cannot be decoded
 const brokenDir = join(store, 'store', 'ws', 'eeee-1111-2222-3333-444444444444')
 mkdirSync(brokenDir, { recursive: true })
 writeFileSync(join(brokenDir, 'session.v4.jsonl.zstd'), 'this is not a zstd frame\n', 'utf8')
@@ -301,6 +319,11 @@ check('the distance from the last edit is reported', workingProfile?.stepsSinceL
 check('the edited path is reported', Array.isArray(workingProfile?.editedPaths) && workingProfile.editedPaths.length === 2, JSON.stringify(workingProfile?.editedPaths))
 check('the lane reports its own label', workingProfile?.label === 'the working lane', JSON.stringify(workingProfile?.label))
 check('the lane reports its parent', workingProfile?.parent === 'parent-1111', JSON.stringify(workingProfile?.parent))
+
+const navigatingJson = run(['--store', storeDir, '--session', navigatingId, '--idle-minutes', '99999', '--json'])
+const navigatingProfile = Array.isArray(navigatingJson.answer) ? navigatingJson.answer[0] : navigatingJson.answer
+check("the host's own lsp tool counts as a read", navigatingProfile?.reads === 1, `the lane made ${navigatingProfile?.reads} reads; the fixture made one lsp call`)
+check('the path the lsp tool named is the path that was read', navigatingProfile?.readsByPath?.[HOT_FILE] === 1, JSON.stringify(navigatingProfile?.readsByPath))
 
 // --- 4: the refusals ---------------------------------------------------------------
 

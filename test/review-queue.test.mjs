@@ -85,11 +85,6 @@ const subagentsService = {
   sendMessage: async () => 'message-1',
   interrupt: () => {},
 }
-const lspService = {
-  registerProvider: () => () => {},
-  query: async () => ({ kind: 'locations', locations: [], resolvedWorkspaceUri: '' }),
-}
-
 /**
  * A stub host. Only the tool registry is stubbed: the queue is derived from
  * the workspace's own artefacts, so it needs no other service.
@@ -223,7 +218,7 @@ writeFileSync(join(swarm, 'reviews', 'beta.json'), `${JSON.stringify(queueItem('
 const tools = buildSwarmTools(hostCtx())
 const reviewTool = tool(tools, 'swarm_review')
 const run = (args) => reviewTool.execute(args, { agent, signal })
-const fullTools = buildSwarmTools(hostCtx({ worktrees: worktreesService, agentTeams: teamsService, subagents: subagentsService, lsp: lspService }))
+const fullTools = buildSwarmTools(hostCtx({ worktrees: worktreesService, agentTeams: teamsService, subagents: subagentsService }))
 
 // --- RQ-5: the registration --------------------------------------------------
 

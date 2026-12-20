@@ -190,7 +190,6 @@ board that was not enabled.
 | `swarm_child` | list, steer, or stop delegated children | `subagents` |
 | `swarm_graph` | answer coverage, conflicts, critical path, frontier, and expansion questions from `.agents/` artefacts | tool registry; board is optional |
 | `swarm_review` | read and update review queues under `.agents/reviews` | tool registry |
-| `swarm_lsp` | compiler-backed navigation through the host LSP seam | tool registry plus LSP seam |
 | `swarm_skills` | list the skills a session can load: the plugin's own and the project's | tool registry |
 | `/swarm` | print the live capability block and available role/craft skill paths | command registry |
 
@@ -198,6 +197,12 @@ Primitives wait for their services and register when a provider becomes
 available. A missing service removes only its own primitive. The capability
 block appended to prompts is generated from the live registry, including an
 explicit "Absent in this session" list.
+
+The language server is not a primitive of this plugin: the host ships its own
+`lsp` tool, and that tool is the model-facing navigation surface. What this
+plugin contributes is the compiler-backed provider it registers on the host's
+LSP seam, which answers for Python, for Java, for Go and for TypeScript and
+JavaScript from the compiler of each language.
 
 ## Development
 
