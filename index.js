@@ -13,6 +13,7 @@ import { resolve as resolvePath } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { SWARM_ROLES, claimedAgentRole } from './role-registry.js'
 import { craftMessage, createLedger, parseSections, selectCards } from './craft/inject.mjs'
+import { STATES } from './tools/review/item.mjs'
 import { readInvocationPolicy } from './tools/skills/invocation.mjs'
 
 /**
@@ -2495,10 +2496,9 @@ export function buildSwarmToolDefinitions(ctx) {
               additionalProperties: false,
             },
             counts: {
-              type: 'object',
-              description: 'The count per state, for op=list.',
-              additionalProperties: { type: 'number' },
-            },
+              type: 'object', description: 'The count per state, for op=list.',
+              properties: Object.fromEntries(STATES.map((state) => [state, { type: 'number' }])),
+              additionalProperties: false },
             total: { type: 'number', description: 'How many items the queue holds, for op=list.' },
             written: { type: 'string', description: 'The file op=record wrote, relative to the workspace root.' },
             degraded: { type: 'boolean', description: 'Whether the answer is degraded.' },

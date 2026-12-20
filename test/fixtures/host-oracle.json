@@ -1,8 +1,8 @@
 {
-  "version": 3,
-  "round": "round-economics",
-  "updatedBy": "developer lane (round-economics fix round 2) at fcadf712b556e313e8b6130b5f8ab658e1c15d4f; the closure-limits wording and this note amended by the Coordinator (records commit, 2026-12-20)",
-  "updatedAt": "2026-12-20",
+  "version": 4,
+  "round": "swarm-review-registration",
+  "updatedBy": "developer lane (the swarm-review-registration round) on the base dc8156ec39ec4327a1d42d67696db02d7ab86150; the commit that carries this file records itself - its SHA is in .agents/reports/2026-12-21-swarm-review-registration.md",
+  "updatedAt": "2026-12-21",
   "method": {
     "source": "test/lib/host-oracle.mjs",
     "appliesTo": "every definition this plugin REGISTERS with the host, enumerated through the plugin's own apply(ctx) driven against a capturing stub host: the definitions the plugin passes to ctx.tools.register(definition), and the definitions the ctx.tools.include(source) source serves for a live root scope (the teams switch is served that way, and no exported builder returns it)",
@@ -59,19 +59,7 @@
     "yaml/util",
     "zod"
   ],
-  "schemaViolations": [
-    {
-      "tool": "swarm_review",
-      "kind": "output.schema",
-      "path": "schema.properties.counts.additionalProperties",
-      "message": "schema.properties.counts.additionalProperties must be a boolean"
-    }
-  ],
-  "refusedRegistrations": [
-    {
-      "tool": "swarm_review",
-      "reason": "unsupported JSON schema: schema.properties.counts.additionalProperties must be a boolean"
-    }
-  ],
-  "note": "This file is a RECORDED SET OF KNOWN HOST COMPLAINTS, not a claim that the plugin is clean. The host refuses one definition today: the swarm_review output schema carries an additionalProperties that is not a boolean, at index.js:2497-2501, and the host's own registry refuses the registration for that reason. The suite fails when a complaint appears that this file does not record, when a recorded complaint disappears without this file being updated, and when a definition the plugin registers is missing from coverage.definitions - the round that fixes the swarm_review schema (C-1) updates this file. The other six definitions, including the teams switch the include source serves, carry schemas the host accepts today."
+  "schemaViolations": [],
+  "refusedRegistrations": [],
+  "note": "This file is a RECORDED SET OF KNOWN HOST COMPLAINTS, not a claim that the plugin is clean. It records NO complaint today: the swarm_review output schema's counts node declares the five states as five numeric properties with `additionalProperties: false`, derived from STATES (tools/review/item.mjs) instead of spelled out, which is the shape the host's own rule requires, and the host's own registry accepts and returns all seven definitions the plugin registers. The suite fails when a complaint appears that this file does not record, when a recorded complaint disappears without this file being updated, and when a definition the plugin registers is missing from coverage.definitions. The round that fixes the swarm_review schema (C-1) emptied this file: the recorded complaint and the recorded refusal it held are gone, and the report of that round (.agents/reports/2026-12-21-swarm-review-registration.md) carries the commit that emptied it."
 }

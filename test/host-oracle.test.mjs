@@ -18,14 +18,18 @@
 //
 // The suite holds the host's complaints to a RECORDED BASELINE
 // (test/fixtures/host-oracle.json). The baseline is a recorded set of known
-// host complaints, NOT a claim that the plugin is clean: today the host
-// refuses the `swarm_review` definition, because its output schema carries an
-// `additionalProperties` that is not a boolean (index.js:2497-2501). The round
-// that fixes that schema updates the baseline.
+// host complaints, NOT a claim that the plugin is clean. Today it records NO
+// complaint: the `swarm_review` output schema's counts node declares the five
+// states as five numeric properties with `additionalProperties: false`, and
+// the host's own registry accepts and returns every definition the plugin
+// registers.
 //
 // The suite goes red when a complaint appears that the baseline does not
 // record, and when a recorded complaint disappears without the baseline being
-// updated.
+// updated. Both directions are proved below, on copies of the bundle: the old
+// counts node, restored in a copy, brings the host's complaint back, and a
+// baseline that still records the complaint the fix removed reports it as
+// disappeared.
 //
 // The comparison is keyed on the STABLE identifiers of a complaint - the tool,
 // the schema and the offending node - and not on the host's message text: a
@@ -41,6 +45,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { apply } from '../index.js'
+import { STATES } from '../tools/review/item.mjs'
 import { inspectDefinitions, openHostOracle, ORACLE_ABSENT, ORACLE_OK } from './lib/host-oracle.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -50,13 +55,55 @@ const root = join(here, '..')
 const BUNDLE_FILES = ['index.js', 'role-registry.js']
 /** The bundle directories a copy of the plugin needs. */
 const BUNDLE_DIRECTORIES = ['craft']
-/** The bundle files inside those directories. */
-const BUNDLE_NESTED_FILES = [['tools', 'skills', 'invocation.mjs']]
+/**
+ * The bundle files inside those directories.
+ *
+ * `tools/review/item.mjs` is one of them because `index.js` imports the
+ * states from it at module scope: a copy without it cannot be imported at all.
+ */
+const BUNDLE_NESTED_FILES = [['tools', 'skills', 'invocation.mjs'], ['tools', 'review', 'item.mjs']]
 
 /** The description that precedes the repository node of the swarm_review output schema. */
 const REPOSITORY_MARKER = 'The repository facts of the workspace: the directory, the branch, and the branch it is based on.'
 /** The description that precedes the counts node of the swarm_review output schema. */
 const COUNTS_MARKER = 'The count per state, for op=list.'
+
+/**
+ * The counts node of the swarm_review output schema, as the base shipped it.
+ *
+ * The node the host refused: its `additionalProperties` is not a boolean.
+ * It is used ONLY in a copy of the bundle, to prove the host's complaint
+ * comes back; the repository's own bundle never carries it.
+ */
+const OLD_COUNTS_NODE = [
+  '            counts: {',
+  "              type: 'object',",
+  "              description: 'The count per state, for op=list.',",
+  "              additionalProperties: { type: 'number' },",
+  '            }',
+].join('\n')
+
+/**
+ * The counts node with the five state names spelled out.
+ *
+ * The shape C2 forbids: a second literal, next to the one list the states
+ * live in. It is used ONLY in a copy of the bundle, to prove the derivation
+ * check can fail; the repository's own bundle never carries it.
+ */
+const LITERAL_COUNTS_NODE = [
+  '            counts: {',
+  "              type: 'object',",
+  "              description: 'The count per state, for op=list.',",
+  '              properties: {',
+  "                'needs-review': { type: 'number' },",
+  "                'in-review': { type: 'number' },",
+  "                'changes-requested': { type: 'number' },",
+  "                accepted: { type: 'number' },",
+  "                stale: { type: 'number' },",
+  '              },',
+  '              additionalProperties: false,',
+  '            }',
+].join('\n')
 
 const checks = []
 let failures = 0
@@ -308,6 +355,88 @@ function patchCopy(file, marker, to) {
   return { ok: true, reason: '' }
 }
 
+/**
+ * The source of the counts node of the swarm_review output schema.
+ *
+ * The node is found by its description and read to its matching brace, so the
+ * check reads what the bundle SAYS and not only what the bundle builds: a
+ * second literal is a defect of the SOURCE, and only the source can show it.
+ *
+ * @param {string} text - a bundle's text.
+ * @returns {string | null} the node's source, or null when the node is not there.
+ */
+function countsNodeSource(text) {
+  const marker = text.indexOf(COUNTS_MARKER)
+  if (marker === -1) return null
+  const start = text.lastIndexOf('counts: {', marker)
+  if (start === -1) return null
+  const open = text.indexOf('{', start)
+  let depth = 0
+  for (let at = open; at < text.length; at += 1) {
+    if (text[at] === '{') depth += 1
+    else if (text[at] === '}') {
+      depth -= 1
+      if (depth === 0) return text.slice(start, at + 1)
+    }
+  }
+  return null
+}
+
+/**
+ * Replace the counts node of a bundle's text.
+ *
+ * @param {string} text - the bundle's text.
+ * @param {string} replacement - the node's new source.
+ * @returns {string | null} the new text, or null when the node is not there.
+ */
+function replaceCountsNode(text, replacement) {
+  const source = countsNodeSource(text)
+  if (source === null) return null
+  const at = text.indexOf(source)
+  return text.slice(0, at) + replacement + text.slice(at + source.length)
+}
+
+/**
+ * The counts node of a tool definition's output schema.
+ *
+ * @param {object} definition - the tool definition.
+ * @returns {object | null} the counts schema.
+ */
+function countsSchema(definition) {
+  return definition?.output?.schema?.properties?.counts ?? null
+}
+
+/**
+ * Whether the counts schema declares exactly the states, each one a number.
+ *
+ * @param {object} schema - the counts schema.
+ * @param {string[]} states - the states the queue knows.
+ * @returns {boolean} whether the schema holds the states and nothing else.
+ */
+function declaresTheStates(schema, states) {
+  const properties = schema?.properties
+  if (properties === undefined || properties === null) return false
+  const names = Object.keys(properties)
+  return sameNames(names, states)
+    && names.every((name) => properties[name]?.type === 'number')
+}
+
+/**
+ * Whether the counts node derives its names from the one list of states.
+ *
+ * The node must name STATES and must not spell a state name out: a literal
+ * next to the list is the drift this check exists to catch.
+ *
+ * @param {string | null} source - the node's source.
+ * @param {string[]} states - the states the queue knows.
+ * @returns {boolean} whether the node derives its names.
+ */
+function derivesTheStates(source, states) {
+  if (source === null) return false
+  if (!source.includes('STATES')) return false
+  return !states.some((state) => source.includes(state))
+}
+
 const baseline = JSON.parse(readFileSync(join(root, 'test', 'fixtures', 'host-oracle.json'), 'utf8'))
 const captured = captureRegistrations({ apply })
 const definitions = [...captured.registered, ...captured.served]
@@ -364,6 +493,46 @@ try {
     refusesBad.includes('additionalProperties must be a boolean'),
     refusesBad)
 
+  // C-1: the host accepts the swarm_review definition and registers it.
+  const reviewDefinition = definitions.find((entry) => entry?.name === 'swarm_review')
+  let acceptsReviewSchema = true
+  let acceptsReviewReason = 'the host accepted the swarm_review output schema'
+  try {
+    oracle.assertSupportedJsonSchema(reviewDefinition?.output?.schema)
+  } catch (error) {
+    acceptsReviewSchema = false
+    acceptsReviewReason = String(error?.message ?? error)
+  }
+  check('the host\'s own check accepts the swarm_review output schema', acceptsReviewSchema, acceptsReviewReason)
+
+  let registersReview = true
+  let registersReviewReason = 'the host\'s own registry registered the swarm_review definition'
+  const reviewRegistry = new oracle.NativeToolRegistry('dsh-swarm-workflow oracle')
+  try {
+    reviewRegistry.register(reviewDefinition)
+  } catch (error) {
+    registersReview = false
+    registersReviewReason = String(error?.message ?? error)
+  }
+  check('the host\'s own registry registers the swarm_review definition', registersReview, registersReviewReason)
+  const registryNames = reviewRegistry.getAll().map((entry) => String(entry?.name ?? entry?.tool?.name ?? '(unnamed)'))
+  check('the host\'s own registry returns the swarm_review tool',
+    registryNames.includes('swarm_review'), registryNames.join(', '))
+
+  // C-2: the five property names ARE the states, and the node derives them
+  // from the one list the states live in.
+  const reviewCounts = countsSchema(reviewDefinition)
+  check('the counts schema declares exactly the states, each one a number',
+    declaresTheStates(reviewCounts, STATES),
+    JSON.stringify(Object.keys(reviewCounts?.properties ?? {})))
+  check('the counts schema refuses properties beyond the states',
+    reviewCounts?.additionalProperties === false,
+    String(reviewCounts?.additionalProperties))
+  const repositoryCountsSource = countsNodeSource(readFileSync(repositoryBundle, 'utf8'))
+  check('the counts node derives its names from STATES instead of spelling them out',
+    derivesTheStates(repositoryCountsSource, STATES),
+    repositoryCountsSource ?? 'the counts node was not found in the bundle')
+
   // The injections: the suite proves that it can go red. The patches land in a
   // COPY of the bundle, never in the repository's own files.
   const scratch = mkdtempSync(join(tmpdir(), 'dsh-host-oracle-injection-'))
@@ -392,37 +561,103 @@ try {
         newComplaintDefinitions.map((entry) => String(entry?.name ?? '(unnamed)')).join(', '))
     }
 
-    const disappeared = copyBundle(scratch, 'disappeared-complaint')
-    const disappearedPatch = patchCopy(
-      join(disappeared, 'index.js'),
-      COUNTS_MARKER,
-      'false',
-    )
-    if (!disappearedPatch.ok) {
-      check('a copy whose counts node carries a boolean additionalProperties makes the recorded complaint disappear',
+    // C-4: the old shape, restored in a COPY of the bundle, brings the host's
+    // complaint back - and the comparison reports it as unrecorded, because
+    // the baseline records no complaint today.
+    const oldShape = copyBundle(scratch, 'old-shape')
+    const oldShapeFile = join(oldShape, 'index.js')
+    const oldShapePatched = replaceCountsNode(readFileSync(oldShapeFile, 'utf8'), OLD_COUNTS_NODE)
+    if (oldShapePatched === null) {
+      check('a copy whose counts node carries the old shape is refused by the host',
         false,
-        disappearedPatch.reason)
+        'the counts node was not found in the copy')
+      check('the host\'s own registry refuses a copy whose counts node carries the old shape',
+        false,
+        'the counts node was not found in the copy')
+      check('the comparison reports the old shape\'s complaint as unrecorded',
+        false,
+        'the counts node was not found in the copy')
+      check('the comparison reports the old shape\'s refusal as unrecorded',
+        false,
+        'the counts node was not found in the copy')
     } else {
-      const disappearedModule = await import(pathToFileURL(join(disappeared, 'index.js')).href)
-      const disappearedCaptured = captureRegistrations(disappearedModule)
-      const disappearedDefinitions = [...disappearedCaptured.registered, ...disappearedCaptured.served]
-      const disappearedMeasured = inspectDefinitions(oracle, disappearedDefinitions)
-      check('a copy whose counts node carries a boolean additionalProperties makes the recorded complaint disappear',
-        !disappearedMeasured.schemaViolations.some((entry) => entry.path === 'schema.properties.counts.additionalProperties'),
-        describeViolations(disappearedMeasured.schemaViolations))
-      // The complaint has to disappear from the COMPARISON too, not only from
-      // the raw array: the tripwire the next round depends on is the
-      // comparison's "disappeared" branch, so the branch is exercised here
-      // with a non-empty result.
-      const disappearedComparison = compareWithBaseline(disappearedMeasured, baseline)
-      check('the comparison reports exactly one recorded complaint as disappeared',
-        disappearedComparison.disappearedViolations.length === 1
-        && disappearedComparison.disappearedViolations[0].path === 'schema.properties.counts.additionalProperties',
-        describeViolations(disappearedComparison.disappearedViolations))
-      check('the comparison reports exactly one recorded refusal as disappeared',
-        disappearedComparison.disappearedRegistrations.length === 1
-        && disappearedComparison.disappearedRegistrations[0].tool === 'swarm_review',
-        describeRefusals(disappearedComparison.disappearedRegistrations))
+      writeFileSync(oldShapeFile, oldShapePatched, 'utf8')
+      const oldShapeModule = await import(pathToFileURL(oldShapeFile).href)
+      const oldShapeCaptured = captureRegistrations(oldShapeModule)
+      const oldShapeDefinitions = [...oldShapeCaptured.registered, ...oldShapeCaptured.served]
+      const oldShapeMeasured = inspectDefinitions(oracle, oldShapeDefinitions)
+      check('a copy whose counts node carries the old shape is refused by the host',
+        oldShapeMeasured.schemaViolations.some((entry) => entry.path === 'schema.properties.counts.additionalProperties'),
+        describeViolations(oldShapeMeasured.schemaViolations))
+      check('the host\'s own registry refuses a copy whose counts node carries the old shape',
+        oldShapeMeasured.refusedRegistrations.some((entry) => entry.tool === 'swarm_review'),
+        describeRefusals(oldShapeMeasured.refusedRegistrations))
+      const oldShapeComparison = compareWithBaseline(oldShapeMeasured, baseline)
+      check('the comparison reports the old shape\'s complaint as unrecorded',
+        oldShapeComparison.unrecordedViolations.length === 1
+        && oldShapeComparison.unrecordedViolations[0].path === 'schema.properties.counts.additionalProperties',
+        describeViolations(oldShapeComparison.unrecordedViolations))
+      check('the comparison reports the old shape\'s refusal as unrecorded',
+        oldShapeComparison.unrecordedRegistrations.length === 1
+        && oldShapeComparison.unrecordedRegistrations[0].tool === 'swarm_review',
+        describeRefusals(oldShapeComparison.unrecordedRegistrations))
+    }
+
+    // C-2: the derivation checks can fail. A copy whose counts node spells
+    // the state names out is caught by the SOURCE check, and a copy whose
+    // list of states grew while the schema kept the old names is caught by
+    // the NAMES check.
+    const literal = copyBundle(scratch, 'literal-counts')
+    const literalIndex = join(literal, 'index.js')
+    const literalPatched = replaceCountsNode(readFileSync(literalIndex, 'utf8'), LITERAL_COUNTS_NODE)
+    if (literalPatched === null) {
+      check('a copy whose counts node spells the state names out is caught by the source check',
+        false,
+        'the counts node was not found in the copy')
+      check('a copy whose counts node spells the state names out still declares the right names',
+        false,
+        'the counts node was not found in the copy')
+    } else {
+      writeFileSync(literalIndex, literalPatched, 'utf8')
+      const literalModule = await import(pathToFileURL(literalIndex).href)
+      const literalCaptured = captureRegistrations(literalModule)
+      const literalDefinitions = [...literalCaptured.registered, ...literalCaptured.served]
+      const literalDefinition = literalDefinitions.find((entry) => entry?.name === 'swarm_review')
+      check('a copy whose counts node spells the state names out is caught by the source check',
+        !derivesTheStates(countsNodeSource(readFileSync(literalIndex, 'utf8')), STATES),
+        'the node names a state outright')
+      check('a copy whose counts node spells the state names out still declares the right names',
+        declaresTheStates(countsSchema(literalDefinition), STATES),
+        JSON.stringify(Object.keys(countsSchema(literalDefinition)?.properties ?? {})))
+    }
+
+    const grown = copyBundle(scratch, 'grown-states')
+    const grownIndex = join(grown, 'index.js')
+    const grownItem = join(grown, 'tools', 'review', 'item.mjs')
+    const grownIndexPatched = replaceCountsNode(readFileSync(grownIndex, 'utf8'), LITERAL_COUNTS_NODE)
+    const grownItemText = readFileSync(grownItem, 'utf8')
+    const grownItemPatched = grownItemText.replace(
+      /export const STATES = \[([^\]]*)\]/,
+      (whole, names) => `export const STATES = [${names}, 'archived']`,
+    )
+    if (grownIndexPatched === null || grownItemPatched === grownItemText) {
+      check('a copy whose list of states grew while the schema kept the old names is caught by the names check',
+        false,
+        'the copy could not be patched')
+    } else {
+      writeFileSync(grownIndex, grownIndexPatched, 'utf8')
+      writeFileSync(grownItem, grownItemPatched, 'utf8')
+      const grownModule = await import(pathToFileURL(grownIndex).href)
+      const grownStates = (await import(pathToFileURL(grownItem).href)).STATES
+      const grownCaptured = captureRegistrations(grownModule)
+      const grownDefinitions = [...grownCaptured.registered, ...grownCaptured.served]
+      const grownDefinition = grownDefinitions.find((entry) => entry?.name === 'swarm_review')
+      check('the copy\'s list of states really grew',
+        grownStates.length === STATES.length + 1,
+        grownStates.join(', '))
+      check('a copy whose list of states grew while the schema kept the old names is caught by the names check',
+        !declaresTheStates(countsSchema(grownDefinition), grownStates),
+        `schema: ${JSON.stringify(Object.keys(countsSchema(grownDefinition)?.properties ?? {}))} ; states: ${grownStates.join(', ')}`)
     }
   } finally {
     rmSync(scratch, { recursive: true, force: true })
@@ -473,5 +708,31 @@ check('every refused registration the host reports is recorded in the baseline',
 check('every recorded refused registration is still refused by the host',
   comparison.disappearedRegistrations.length === 0,
   describeRefusals(comparison.disappearedRegistrations))
+
+// C-3: the baseline records no complaint today, so the "a recorded complaint
+// disappeared" tripwire is proved with a baseline that still records the
+// complaint the fix removed.
+const staleBaseline = {
+  ...baseline,
+  schemaViolations: [{
+    tool: 'swarm_review',
+    kind: 'output.schema',
+    path: 'schema.properties.counts.additionalProperties',
+    message: 'schema.properties.counts.additionalProperties must be a boolean',
+  }],
+  refusedRegistrations: [{
+    tool: 'swarm_review',
+    reason: 'unsupported JSON schema: schema.properties.counts.additionalProperties must be a boolean',
+  }],
+}
+const staleComparison = compareWithBaseline(measured, staleBaseline)
+check('the comparison reports a recorded complaint the host no longer makes as disappeared',
+  staleComparison.disappearedViolations.length === 1
+  && staleComparison.disappearedViolations[0].path === 'schema.properties.counts.additionalProperties',
+  describeViolations(staleComparison.disappearedViolations))
+check('the comparison reports a recorded refusal the host no longer makes as disappeared',
+  staleComparison.disappearedRegistrations.length === 1
+  && staleComparison.disappearedRegistrations[0].tool === 'swarm_review',
+  describeRefusals(staleComparison.disappearedRegistrations))
 
 report()
