@@ -6,24 +6,46 @@
  * against the file it names, so a compression round knows exactly which bytes
  * it may not touch — without anybody hand-copying the list.
  *
- * Usage: node .agents/pinned-literals.mjs
+ * The corpus (`.agents/pinned-literals.txt`) is this probe's own output: run
+ * it with `--write` and the file is written from the measurement, never by
+ * hand. The encoding stays UTF-16LE with CRLF endings, so a diff of the
+ * corpus stays one line per row.
+ *
+ * Usage: node .agents/pinned-literals.mjs [--write]
  */
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..')
+const CORPUS = join(REPO, '.agents', 'pinned-literals.txt')
+
+/**
+ * The prompt files the suites assert against: the three the plugin renders and
+ * the four role skills it registers.
+ *
+ * A file that is not in the tree any more is skipped, not raised: the probe
+ * measures the tree as it is, and a renamed file must not stop the measurement.
+ */
 const PROMPT_FILES = {
   overlay: 'prompt-overlay.md',
   brief: 'swarm-prompt.md',
-  skill: 'skills/swarm-engineering/swarm-engineering.md',
-  developer: 'skills/swarm-engineering/developer.md',
-  reviewer: 'skills/swarm-engineering/reviewer.md',
-  tester: 'skills/swarm-engineering/tester.md',
-  shared: 'skills/swarm-engineering/shared.md',
+  worker: 'worker-prompt.md',
+  coordinator: 'skills/roles/coordinator.md',
+  developer: 'skills/roles/developer.md',
+  reviewer: 'skills/roles/reviewer.md',
+  tester: 'skills/roles/tester.md',
 }
 const raw = {}
-for (const [key, path] of Object.entries(PROMPT_FILES)) raw[key] = readFileSync(join(REPO, path), 'utf8')
+const skipped = []
+for (const [key, path] of Object.entries(PROMPT_FILES)) {
+  const absolute = join(REPO, path)
+  if (!existsSync(absolute)) {
+    skipped.push(path)
+    continue
+  }
+  raw[key] = readFileSync(absolute, 'utf8')
+}
 const all = Object.values(raw).join('\n')
 
 const files = readdirSync(join(REPO, 'test')).filter((name) => name.endsWith('.test.mjs'))
@@ -42,44 +64,64 @@ for (const name of files) {
 }
 
 const seen = new Set()
-let present = 0
-let missing = 0
-const missingRows = []
+const unique = []
 for (const row of rows) {
   const key = `${row.suite}:${row.line}:${row.literal}`
   if (seen.has(key)) continue
   seen.add(key)
-  if (all.includes(row.literal)) present += 1
-  else {
-    missing += 1
-    missingRows.push(row)
-  }
+  unique.push(row)
 }
 
-console.log(`pinned literals found in the suites: ${rows.length} (${present} present in the shipped prompt, ${missing} not found)`)
-console.log('')
+const presentRows = []
+const missingRows = []
+for (const row of unique) {
+  if (all.includes(row.literal)) presentRows.push(row)
+  else missingRows.push(row)
+}
+const present = presentRows.length
+const missing = missingRows.length
 
-if (process.argv.includes('--present')) {
-  console.log('--- the pinned literals that live in the shipped prompt, with their owner')
-  for (const row of rows) {
-    if (!all.includes(row.literal)) continue
-    const owner = Object.keys(raw).find((key) => raw[key].includes(row.literal))
-    console.log(`${owner.padEnd(9)} ${row.suite}:${row.line}  ${row.literal.replace(/\n/g, '\\n').slice(0, 100)}`)
-  }
-  console.log('')
+/**
+ * The shipped file a literal lives in.
+ * @param {object} row - the row: the suite, the line and the literal.
+ * @returns {string} the key of the file, or '' when the literal lives in none.
+ */
+function ownerOf(row) {
+  return Object.keys(raw).find((key) => raw[key].includes(row.literal)) ?? ''
 }
 
-if (missingRows.length) {
-  console.log('--- literals the suites assert that are NOT in the shipped prompt (check these: they may name a file the suite reads directly)')
+const lines = []
+lines.push(`pinned literals found in the suites: ${unique.length} (${present} present in the shipped prompt, ${missing} not found)`)
+lines.push('')
+lines.push('--- the pinned literals that live in the shipped prompt, with their owner')
+for (const row of presentRows) {
+  lines.push(`${ownerOf(row).padEnd(9)} ${row.suite}:${row.line}  ${row.literal.replace(/\n/g, '\\n').slice(0, 100)}`)
+}
+lines.push('')
+
+if (missingRows.length > 0) {
+  lines.push('--- literals the suites assert that are NOT in the shipped prompt (check these: they may name a file the suite reads directly)')
   for (const row of missingRows) {
-    console.log(`  ${row.suite}:${row.line}  ${row.literal.slice(0, 110)}`)
+    lines.push(`  ${row.suite}:${row.line}  ${row.literal.slice(0, 110)}`)
   }
-  console.log('')
+  lines.push('')
 }
 
-// per-file: which literals live in which shipped file
-console.log('--- per shipped file, the literals that live in it')
+lines.push('--- per shipped file, the literals that live in it')
 for (const [key, path] of Object.entries(PROMPT_FILES)) {
-  const hits = rows.filter((row) => raw[key].includes(row.literal))
-  console.log(`${path}: ${hits.length}`)
+  if (raw[key] === undefined) continue
+  const hits = unique.filter((row) => raw[key].includes(row.literal)).length
+  lines.push(`${path}: ${hits}`)
+}
+if (skipped.length > 0) {
+  lines.push(`--- skipped, not in the tree: ${skipped.join(', ')}`)
+}
+
+const report = lines.join('\r\n')
+console.log(report)
+
+if (process.argv.includes('--write')) {
+  writeFileSync(CORPUS, report, 'utf16le')
+  console.log('')
+  console.log(`written: .agents/pinned-literals.txt (${unique.length} rows, ${present} present, ${missing} not found)`)
 }

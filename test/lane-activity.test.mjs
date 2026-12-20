@@ -29,7 +29,10 @@
  *      byte for byte as they went in, and no file appears that was not there.
  *   9. a lane that navigates with the host's own `lsp` tool has read the file
  *      it named: the read count and the path both count that call, because the
- *      navigation moved from this plugin's own tool to the host's.
+ *      navigation moved from this plugin's own tool to the host's. The fixture
+ *      names the path the way the host names it, `file_path`, and keeps one
+ *      lane in the camelCase spelling, which is the fallback and not the host's
+ *      own spelling.
  *
  * LANE_ACTIVITY points the suite at another copy of the tool. That is how the
  * fault-injection run proves these checks discriminate: the same suite and the
@@ -108,6 +111,10 @@ writeFileSync(HOT_FILE, 'package hot\n')
 /** the file the working lane edits */
 const EDITED_FILE = join(workspace, 'edited.go')
 writeFileSync(EDITED_FILE, 'package edited\n')
+
+/** the file the fallback lane names in the camelCase spelling */
+const FALLBACK_FILE = join(workspace, 'fallback.go')
+writeFileSync(FALLBACK_FILE, 'package fallback\n')
 
 /** the clock the fixture speaks in */
 const NOW = Date.parse('2026-12-12T12:00:00.000Z')
@@ -251,7 +258,8 @@ const namelessId = writeLane({
 
 // 5 — the lane that navigates with the host's own lsp tool: the navigation
 // moved from this plugin's own tool to the host's, and the read accounting
-// follows it
+// follows it. The host's own tool sends `file_path`, so the fixture sends
+// `file_path` too: a spelling the host never sends would prove nothing.
 const navigatingId = writeLane({
   id: '9999-1111-2222-3333-444444444444',
   label: 'the navigating lane',
@@ -260,7 +268,7 @@ const navigatingId = writeLane({
   lastTime: NOW - 10 * 60 * 1000,
   compressed: false,
   actions: [
-    tool('lsp', { operation: 'documentSymbols', filePath: HOT_FILE }, NOW - 60 * 60 * 1000 + 1000),
+    tool('lsp', { operation: 'documentSymbols', file_path: HOT_FILE }, NOW - 60 * 60 * 1000 + 1000),
   ],
 })
 
@@ -268,6 +276,20 @@ const navigatingId = writeLane({
 const brokenDir = join(store, 'store', 'ws', 'eeee-1111-2222-3333-444444444444')
 mkdirSync(brokenDir, { recursive: true })
 writeFileSync(join(brokenDir, 'session.v4.jsonl.zstd'), 'this is not a zstd frame\n', 'utf8')
+
+// 7 - the same call in the camelCase spelling: the fallback the reader keeps,
+// and not the spelling the host sends
+const fallbackId = writeLane({
+  id: '8888-1111-2222-3333-444444444444',
+  label: 'the fallback lane',
+  parent: 'parent-3333',
+  startedAt: NOW - 60 * 60 * 1000,
+  lastTime: NOW - 10 * 60 * 1000,
+  compressed: false,
+  actions: [
+    tool('lsp', { operation: 'documentSymbols', filePath: FALLBACK_FILE }, NOW - 60 * 60 * 1000 + 1000),
+  ],
+})
 
 const storeDir = join(store, 'store')
 
@@ -324,6 +346,11 @@ const navigatingJson = run(['--store', storeDir, '--session', navigatingId, '--i
 const navigatingProfile = Array.isArray(navigatingJson.answer) ? navigatingJson.answer[0] : navigatingJson.answer
 check("the host's own lsp tool counts as a read", navigatingProfile?.reads === 1, `the lane made ${navigatingProfile?.reads} reads; the fixture made one lsp call`)
 check('the path the lsp tool named is the path that was read', navigatingProfile?.readsByPath?.[HOT_FILE] === 1, JSON.stringify(navigatingProfile?.readsByPath))
+
+const fallbackJson = run(['--store', storeDir, '--session', fallbackId, '--idle-minutes', '99999', '--json'])
+const fallbackProfile = Array.isArray(fallbackJson.answer) ? fallbackJson.answer[0] : fallbackJson.answer
+check('the camelCase spelling of the path is a fallback and counts as a read too', fallbackProfile?.reads === 1, `the lane made ${fallbackProfile?.reads} reads; the fixture made one lsp call`)
+check('the path the fallback named is the path that was read', fallbackProfile?.readsByPath?.[FALLBACK_FILE] === 1, JSON.stringify(fallbackProfile?.readsByPath))
 
 // --- 4: the refusals ---------------------------------------------------------------
 

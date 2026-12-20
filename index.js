@@ -2535,7 +2535,7 @@ export function buildSwarmToolDefinitions(ctx) {
         const op = typeof args?.op === 'string' ? args.op : ''
         let sessionRoot = ''
         try {
-          sessionRoot = await resolveWorkspaceRoot(ctx, args, exec)
+          sessionRoot = await resolveWorkspaceRoot(ctx, args, exec, 'root')
         } catch {
           // A host without a working directory still gets the queue: the root
           // the caller named is enough, and the walk-up needs only a place to
@@ -2738,14 +2738,17 @@ export function buildSwarmToolDefinitions(ctx) {
  *
  * The session's own working directory is used when the caller does not name
  * one: a lane that is working in a workspace means that workspace. A caller
- * that names one gets the one it named.
+ * that names one gets the one it named. The argument that names it belongs to
+ * the caller's own schema, so the refusal names that argument and not one the
+ * caller cannot pass.
  * @param {object} ctx - the plugin context.
  * @param {object} args - the tool arguments.
  * @param {object} exec - the tool run context.
+ * @param {string} [rootArgument] - the argument that names the workspace root.
  * @returns {Promise<string>} the workspace root.
  */
-async function resolveWorkspaceRoot(ctx, args, exec) {
-  const requested = typeof args?.workspace_root === 'string' ? args.workspace_root.trim() : ''
+async function resolveWorkspaceRoot(ctx, args, exec, rootArgument = 'workspace_root') {
+  const requested = typeof args?.[rootArgument] === 'string' ? args[rootArgument].trim() : ''
   if (requested.length > 0) return resolvePath(requested)
   const service = optionalService(ctx, 'workingDirectory')
   if (service !== undefined && typeof service.ensure === 'function') {
@@ -2755,7 +2758,7 @@ async function resolveWorkspaceRoot(ctx, args, exec) {
       if (typeof root === 'string' && root.trim().length > 0) return root.trim()
     }
   }
-  throw new Error('This call needs a workspace root: pass workspace_root, or run the call from a session that has a working directory.')
+  throw new Error(`This call needs a workspace root: pass ${rootArgument}, or run the call from a session that has a working directory.`)
 }
 
 /**

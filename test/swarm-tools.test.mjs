@@ -14,8 +14,12 @@ import {
   buildSwarmToolDefinitions,
   buildSwarmTools,
   SWARM_TOOL_NAMES,
+  SWARM_TOOL_SERVICES,
 } from '../index.js'
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, relative, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const checks = []
 let failures = 0
@@ -632,36 +636,237 @@ function undefinedPaths(value, path = 'result') {
 // --- the removal stays removed ------------------------------------------------
 
 // The host ships its own `lsp` tool over the very seam this plugin's compiler
-// provider answers on, so this plugin ships no LSP tool of its own. This check
-// is the one that goes red when such a tool comes back: it reads the tool
-// definitions, the built tools and the shipped sources, because a tool can be
-// defined and gated away, and a name can sit in a file that never reaches the
-// registry.
-const repoRoot = new URL('../', import.meta.url)
-const shippedFiles = []
-const collectShipped = (dir) => {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    // The records of this round carry the name on purpose, and the tests carry
-    // it on purpose; neither is shipped.
-    if (entry.name === '.git' || entry.name === 'node_modules' || entry.name === '.agents' || entry.name === 'test') continue
-    const child = new URL(`${entry.name}${entry.isDirectory() ? '/' : ''}`, dir)
-    if (entry.isDirectory()) collectShipped(child)
-    else shippedFiles.push(child)
+// provider answers on, so this plugin ships no language-server tool of its own.
+// The checks below are the ones that go red when such a tool comes back — under
+// any name, and whether it reaches for the seam, names it, or claims it in the
+// manifest.
+//
+// The scope of the source checks is the shipped set: the files package.json's
+// `files` list expands to, with the `test/` subtree left out, because a test is
+// not a module and the fault injections live there.
+const ROOT = fileURLToPath(new URL('../', import.meta.url))
+const manifest = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
+
+/**
+ * The files the plugin ships: the manifest's `files` list, expanded.
+ *
+ * The list is the source of truth, so a file that joins the shipped set is
+ * measured the day it joins it. The `test/` subtree is left out: a test is not
+ * a module.
+ * @returns {string[]} the repository-relative paths, sorted.
+ */
+function shippedFiles() {
+  const found = []
+  const visit = (repoPath) => {
+    if (repoPath === 'test' || repoPath.startsWith('test/')) return
+    if (repoPath.includes('*')) {
+      const slash = repoPath.lastIndexOf('/')
+      const dir = slash === -1 ? '' : repoPath.slice(0, slash)
+      const pattern = slash === -1 ? repoPath : repoPath.slice(slash + 1)
+      const dirPath = dir === '' ? ROOT : join(ROOT, dir)
+      if (!existsSync(dirPath)) return
+      const matcher = new RegExp(`^${pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*')}$`)
+      for (const entry of readdirSync(dirPath).sort()) {
+        if (matcher.test(entry)) visit(dir === '' ? entry : `${dir}/${entry}`)
+      }
+      return
+    }
+    const absolute = join(ROOT, repoPath)
+    if (!existsSync(absolute)) return
+    if (statSync(absolute).isDirectory()) {
+      for (const entry of readdirSync(absolute).sort()) visit(`${repoPath}/${entry}`)
+      return
+    }
+    found.push(repoPath)
   }
+  for (const entry of manifest.files ?? []) visit(String(entry).replace(/\/$/, ''))
+  return [...new Set(found)].sort()
 }
-collectShipped(repoRoot)
-const namedShippedFiles = shippedFiles.filter((file) => readFileSync(file, 'utf8').includes('swarm_lsp'))
+
+const shipped = shippedFiles()
+const shippedCode = shipped.filter((path) => /\.(mjs|js)$/.test(path))
+const shippedText = shipped.filter((path) => /\.(md|json|yml)$/.test(path))
+
+// 1 — no tool of this plugin is named like a language server, under any spelling
+
 const allDefinitions = buildSwarmToolDefinitions(hostCtx({
   worktrees: worktreesService,
   agentTeams: teamsService,
   subagents: subagentsService,
   lsp: lspService,
 }))
-check('the plugin ships no LSP tool of its own: none defined, none built, and no shipped file names one',
-  allDefinitions.every((entry) => !/lsp/i.test(entry.name))
-  && fullTools.every((entry) => !/lsp/i.test(entry.name))
-  && namedShippedFiles.length === 0,
-  `defined: ${allDefinitions.map((entry) => entry.name).join(',')}; built: ${fullTools.map((entry) => entry.name).join(',')}; named in: ${namedShippedFiles.map((file) => file.pathname).join(',')}`)
+const languageServerNames = allDefinitions
+  .map((entry) => entry.name)
+  .concat(fullTools.map((entry) => entry.name))
+  .concat(SWARM_TOOL_NAMES)
+  .filter((name) => /lsp/i.test(name))
+check('no tool of this plugin is named like a language server: none defined, none built, none declared',
+  languageServerNames.length === 0,
+  languageServerNames.join(', '))
+
+// 2 — no tool of this plugin declares the language-server seam as its service
+
+const seamServices = Object.entries(SWARM_TOOL_SERVICES)
+  .filter(([, service]) => typeof service === 'string' && service.toLowerCase() === 'lsp')
+  .map(([name]) => name)
+check('no tool of this plugin declares the language-server seam as the service behind it',
+  seamServices.length === 0,
+  seamServices.join(', '))
+
+// 3 — the seam is reached once, by the provider registration, and only to
+// register a provider on it
+
+// The seam is the host's `lsp` service. The compiler provider is registered on
+// it and the host's own `lsp` tool asks it. A tool of this plugin that reaches
+// for the seam answers language questions itself, which is the tool this round
+// removed — so this check follows the seam, not the name.
+const SEAM_LOOKUPS = [
+  /optionalService\(\s*[A-Za-z_$][\w$]*\s*,\s*['"]lsp['"]\s*\)/g,
+  /\b[A-Za-z_$][\w$]*\s*\.\s*lsp\b/g,
+  /\b[A-Za-z_$][\w$]*\s*\[\s*['"]lsp['"]\s*\]/g,
+]
+const seamSites = []
+for (const path of shippedCode) {
+  const source = readFileSync(join(ROOT, path), 'utf8')
+  for (const pattern of SEAM_LOOKUPS) {
+    for (const match of source.matchAll(pattern)) {
+      seamSites.push({ path, index: match.index, text: match[0], source })
+    }
+  }
+}
+check('the language-server seam is reached once in the shipped code, by the provider registration',
+  seamSites.length === 1,
+  seamSites.map((site) => `${site.path}: ${site.text}`).join(', '))
+
+// The one value the seam hands out may be used for one thing: registering the
+// compiler provider on it. A query on it is a tool that answers language
+// questions itself.
+const seamUses = []
+for (const site of seamSites) {
+  const before = site.source.slice(Math.max(0, site.index - 80), site.index)
+  const after = site.source.slice(site.index + site.text.length, site.index + site.text.length + 120)
+  const binding = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*$/.exec(before)
+  if (binding !== null) {
+    const calls = [...site.source.matchAll(new RegExp(`\\b${binding[1]}\\s*\\.\\s*(\\w+)\\s*\\(`, 'g'))]
+    for (const call of calls) {
+      if (call[1] !== 'registerProvider') seamUses.push(`${site.path}: ${binding[1]}.${call[1]}(...)`)
+    }
+  } else {
+    const direct = /^\s*\.\s*(\w+)\s*\(/.exec(after)
+    if (direct !== null && direct[1] !== 'registerProvider') seamUses.push(`${site.path}: ${site.text}.${direct[1]}(...)`)
+  }
+}
+check('the seam value is used only to register the compiler provider on it',
+  seamUses.length === 0,
+  seamUses.join(', '))
+
+// 4 — the compiler provider module is imported by the registration and by the
+// style measurement, and by nothing else
+
+const PROVIDER_MODULE = 'tools/lsp/index.mjs'
+const providerImporters = []
+for (const path of shippedCode) {
+  const source = readFileSync(join(ROOT, path), 'utf8')
+  const specifiers = [
+    ...source.matchAll(/\bfrom\s+['"]([^'"]+)['"]/g),
+    ...source.matchAll(/\bimport\(\s*['"]([^'"]+)['"]\s*\)/g),
+  ]
+  for (const match of specifiers) {
+    const specifier = match[1]
+    if (!specifier.startsWith('.')) continue
+    const resolved = relative(ROOT, resolve(ROOT, dirname(path), specifier)).split(sep).join('/')
+    if (resolved === PROVIDER_MODULE) providerImporters.push(path)
+  }
+}
+const expectedImporters = ['index.js', 'tools/code-style/semantic.mjs']
+check('the compiler provider module is imported by the registration and by the style measurement, and by nothing else',
+  providerImporters.length === expectedImporters.length
+ && expectedImporters.every((path) => providerImporters.includes(path)),
+  `imported by: ${[...new Set(providerImporters)].join(', ')}`)
+
+// 5 — no shipped file carries the removed tool's name
+
+const namedShippedFiles = shipped.filter((path) => /swarm[-_]lsp/.test(readFileSync(join(ROOT, path), 'utf8')))
+check('no shipped file carries the removed tool name (`swarm_lsp` or `swarm-lsp`)',
+  namedShippedFiles.length === 0,
+  namedShippedFiles.join(', '))
+
+// 6 — no shipped text claims that this plugin ships a language-server tool
+
+// The scope is the manifest description, the README and the shipped text: the
+// host's own `lsp` tool is the model-facing surface, and this plugin
+// contributes the provider it registers on the host's seam. A sentence that
+// mentions the language server and claims a tool, a primitive or a navigation
+// surface for this plugin is the claim this round removed — unless it says the
+// opposite, which the README does.
+const LANGUAGE_SERVER = /\blsp\b|language[\s-]server/i
+const CLAIMED_CAPABILITY = /\b(ships?|shipped|provides?|provided|offers?|exposes?|supplies?|primitive|primitives|tool|tools|navigation surface)\b/i
+const DISCLAIMED = /\bthe host\b|host's own|\bnot\b/i
+
+/**
+ * The sentences of a text that claim a language-server tool of this plugin.
+ * @param {string} text - the text.
+ * @returns {string[]} the claiming sentences.
+ */
+function claimsIn(text) {
+  const claims = []
+  const sentences = text.replace(/\r\n/g, '\n').replace(/\n+/g, ' ').split(/(?<=[.!?])\s+/)
+  for (const sentence of sentences) {
+    if (!LANGUAGE_SERVER.test(sentence)) continue
+    if (!CLAIMED_CAPABILITY.test(sentence)) continue
+    if (DISCLAIMED.test(sentence)) continue
+    claims.push(sentence.slice(0, 140))
+  }
+  return claims
+}
+
+const claims = []
+for (const path of shippedText) {
+  for (const sentence of claimsIn(readFileSync(join(ROOT, path), 'utf8'))) claims.push(`${path}: ${sentence}`)
+}
+for (const sentence of claimsIn(String(manifest.description ?? ''))) claims.push(`package.json: ${sentence}`)
+for (const sentence of claimsIn(readFileSync(join(ROOT, 'README.md'), 'utf8'))) claims.push(`README.md: ${sentence}`)
+check('no shipped text claims that this plugin ships a language-server tool',
+  claims.length === 0,
+  claims.join(' | '))
+
+// --- the workspace the review tool reads ---------------------------------------
+
+// The shared workspace-root helper serves one caller: the review tool, whose
+// schema names the argument `root`. The helper's refusal must name that
+// argument, and the tool's answer must not change: the root the caller names
+// wins, and the session's own working directory is the fallback.
+const namedWorkspace = mkdtempSync(join(tmpdir(), 'swarm-review-named-'))
+const sessionWorkspace = mkdtempSync(join(tmpdir(), 'swarm-review-session-'))
+for (const workspace of [namedWorkspace, sessionWorkspace]) {
+  mkdirSync(join(workspace, '.agents', 'reviews'), { recursive: true })
+}
+const reviewTools = buildSwarmTools(hostCtx({
+  tools: { register: () => () => {} },
+  workingDirectory: { ensure: async () => sessionWorkspace },
+}))
+const namedAnswer = await tool(reviewTools, 'swarm_review').execute({ op: 'list', root: namedWorkspace }, { agent, signal })
+check('the review tool reads the workspace the caller named',
+  namedAnswer.root === resolve(namedWorkspace),
+  namedAnswer.root)
+const sessionAnswer = await tool(reviewTools, 'swarm_review').execute({ op: 'list' }, { agent, signal })
+check('the review tool reads the session workspace when the caller names no root',
+  sessionAnswer.root === resolve(sessionWorkspace),
+  sessionAnswer.root)
+
+// The refusal names the argument the only caller declares. The helper takes
+// the name of that argument as a parameter, so the message cannot name one the
+// caller cannot pass.
+const indexSource = readFileSync(join(ROOT, 'index.js'), 'utf8')
+const helper = /async function resolveWorkspaceRoot\([\s\S]*?\n}/.exec(indexSource)
+const refusal = helper === null ? '' : /throw new Error\(([^)]*)\)/.exec(helper[0])
+check('the workspace-root refusal names the argument the review tool declares',
+  refusal !== null && refusal[1].includes('${rootArgument}') && !refusal[1].includes('workspace_root'),
+  refusal === null ? 'the helper was not found' : refusal[1])
+const reviewCall = /resolveWorkspaceRoot\(ctx, args, exec, '(\w+)'\)/.exec(indexSource)
+check('the review tool passes the argument its own schema declares',
+  reviewCall !== null && reviewCall[1] === 'root',
+  reviewCall === null ? 'the call was not found' : reviewCall[1])
 
 // --- the report -------------------------------------------------------------
 

@@ -3,7 +3,7 @@
   "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "DeepSeek Harness swarm workflow: fixed Developer, Tester, and Reviewer dispatch under a Coordinator, shared engineering policy, on-demand role and craft skills, and host-backed worktree, graph, review, and LSP primitives.",
+  "description": "DeepSeek Harness swarm workflow: fixed Developer, Tester, and Reviewer dispatch under a Coordinator, shared engineering policy, on-demand role and craft skills, and host-backed worktree, graph, and review primitives. The host's own code-navigation tool answers from the compiler provider this plugin registers on its seam.",
   "engines": {
     "dsh": "^0.3.0-rc.1"
   },
