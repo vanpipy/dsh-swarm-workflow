@@ -2,10 +2,12 @@
 
 The round `round-economics` changed no shipped behaviour. Everything this lane
 added lives under `test/` (three suites, two libraries, two fixtures) and under
-`.agents/` (this report, the lane's notes). The candidate commit sits on top of
-`5b61dc7` on the branch `feature/round-economics`; the candidate the round delivered
-is `fcadf71` (see "The second fix round" below); the third fix round amends it —
-see "The third fix round" below.
+`.agents/` (this report, the lane's notes). The branch is `feature/round-economics`;
+the chain is `2af1c56` (the requirement and the decision) → `9202f3c` (the first
+candidate) → `9b1b4de` (fix round 1) → `5b61dc7` (the records commit) → `fcadf71`
+(fix round 2; see "The second fix round" below) → `9e8d16a` (the Coordinator's
+records amendment) → **`9606667`** — the candidate the round delivered (see
+"The third fix round" below).
 
 The measured facts the work rests on are in
 `.agents/scratch/round-economics-notes.md`; this report cites that file instead
@@ -496,7 +498,7 @@ inject a fault.
 
 The reviewer read the candidate `fcadf71` and reported one material finding
 (F1): the oracle's skip was wider than the requirement's skip. The
-requirement (`.agents/requirements/round-economics.md:129-131`) allows exactly
+requirement (`.agents/requirements/round-economics.md:130-132`) allows exactly
 ONE skip — "when no host is found" — but a host that WAS found and could NOT
 be measured (a corrupt payload, a truncated container, an unimportable entry
 module, a host without `@deepseek-ai/dsh-tools`) was reported as `SUITE ARM:
@@ -507,8 +509,12 @@ are byte-identical (`git diff --quiet -- index.js` → exit 0;
 `git diff --quiet -- test/fixtures/health-baseline.json` → exit 0), and the
 write scope is exactly the five files the brief names.
 
-The candidate is the commit that carries this section; its SHA is reported in
-the lane's handoff (the ledger is the Coordinator's file).
+The candidate of this section is `96066674167cd882dbbc634ff489b5cdd1d98d91`
+("Make a host that cannot be measured a failure, not a skip"), whose parent is
+`9e8d16a8578e14b36be5b5ef80b2b475da8b2f2e` — the Coordinator's records commit,
+which is the base of this round. The lane amended the same commit three times
+while it worked: the reflog entries `17d0bf7`, `9a1edf3` and `9606667` are those
+amends, not three commits — `git rev-list --count 9e8d16a..9606667` is 1.
 
 The reasoning is in `.agents/scratch/round-economics-notes.md`, in the section
 "The third fix round (2026-12-20, after the review of fix round 2)": N6 (the
@@ -520,6 +526,46 @@ one-skip rule) and N7 (the closure prose read against the code).
 |---|---|---|---|
 | **F1** — SKIPPED is for exactly one case: no host was found | **met** | `test/lib/host-oracle.mjs:220` (a host that carries no `@deepseek-ai/dsh-tools` is `unimportable`, not `absent`), `:208` (the only `absent`), `:47-56` (the header); `test/host-oracle.test.mjs:317-333` (the skip arm), `:330-331` (the failure arm) | four fault shapes on COPIES of the installed container — corrupt payload, truncated container, unimportable entry module — plus the corrupt header all exit 1 with a failed check that names the reason; the no-host control exits 0 with the SKIPPED arm; the untouched tree exits 0 with "ALL SUITES PASSED (38 suites, 2116 checks)" |
 | **F2** — the oracle's header and the fixture's `method.closureLimits` describe the code exactly | **met (prose)** | `test/lib/host-oracle.mjs:22-25` (reworded to the code's behaviour), `:345-347` (the walk it describes); `test/fixtures/host-oracle.json` (`method.closureLimits` — already exact, NOT changed) | the relative and the absolute specifiers are skipped WITHOUT being recorded (`:345`), `node:`/`data:`/`file:` are skipped without being recorded (`:346`), and every OTHER unscoped specifier is recorded as `foreign` and not followed (`:347`) |
+
+### The independent lanes' verdicts
+
+The Reviewer (`plugin-review-econ-fix3` — read-only, nothing executed and
+nothing written) read this candidate and reported **ACCEPT WITH
+RESERVATIONS**: 0 blocking, 1 material, 5 non-blocking, 1 out of scope. Its
+material finding (F1) was that each cost section of this report carried only
+its own lane's figure, so the round's three-lane sum could not be closed from
+the record — the table at the end of this report closes it. Its
+non-blocking findings: F2 (this section named neither its candidate nor its
+parent), F3 (the next-action list omitted the still-open C-1), F4 (the
+one-skip rule is enforced by control flow only — no in-repository check would
+fail if a later edit widened the skip again), F5 (the "host without
+`@deepseek-ai/dsh-tools`" shape was implemented but never exercised), F6 (the
+no-host control is an injected condition, not a machine without DSH) and F7
+(out of scope: the `node_modules` incident). F2 and F3 are closed by this
+Coordinator's records commit; F5 is closed by the Tester's evidence below;
+F4 and F6 are recorded as limits, not fixed.
+
+The Tester (`plugin-test-econ-fix3` — dynamic, own checkouts, own copies) ran
+this candidate and reported T0 PARTIAL, T1 MET, T2 MET, T3 MET, T4 MET, T5
+MET, T6 PARTIAL, T7 MET, T8 MET. Its two findings: **F-1 material** — the
+repository's working tree was dirty during its run because the COORDINATOR
+amended this report at 00:02:52 while the lane ran; the lane proved that from
+the file's own hashes (byte-identical to the committed blob at 23:56:43,
+changed at 00:16:53), and this Coordinator's records commit closes it.
+**F-2 non-blocking** — the citation `round-economics.md:129-131` in this
+report was off by one line (the rule is at `:130-132`); this commit corrects
+it.
+
+The Tester's evidence, in its own words: the full suite at the candidate exit
+0, "ALL SUITES PASSED (38 suites, 2116 checks)" in 169.46 s, and at the base
+the same 38 suites and the same 2116 checks in 168.96 s, with no suite
+moving; five fault copies (corrupt header, corrupt payload, truncated
+container, unimportable entry module, package removed) each exit 1 with a
+failed check naming the reason; the no-host control exits 0 with the SKIPPED
+arm and 0 checks; `--only host-oracle` reports 19 checks; the installed
+container was never written (SHA-256 A9D03513…1B38CED1, identical before and
+after); and every write of that lane is under
+`D:\project\.swarm-work\econ\fix3\test\`.
 
 ### The evidence — every command, its exit code and what it printed
 
@@ -611,9 +657,65 @@ found and the command exited 1 after 0.1 s (redone from the repository: exit
 1. **Accept or reject the one-skip rule** as implemented: SKIPPED means no
    host container was found; every other way of not measuring is a FAILURE.
    The three fault shapes and the control are proved above.
-2. **The "no `@deepseek-ai/dsh-tools`" branch has no proof.** If the
-   Coordinator wants one, it needs a container copy with the package removed —
-   the copies used here all carry it.
-3. The requirement file (`.agents/requirements/round-economics.md:129-131`)
+2. **The "no `@deepseek-ai/dsh-tools`" branch now HAS a proof** — the fix-3
+   Tester lane built that copy (the package removed from the container) and the
+   arm answered "UNIMPORTABLE (the installed host at … carries no
+   `@deepseek-ai/dsh-tools`)" and exited 1. It is no longer an open item; it
+   is the one branch no lane had exercised before.
+3. The requirement file (`.agents/requirements/round-economics.md:130-132`)
    already states the one-skip rule; the Coordinator owns that file and this
    lane did not touch it.
+4. **C-1 is still open** and belongs to the next round: the `swarm_review`
+   output schema still carries `additionalProperties: { type: 'number' }`
+   (`index.js:2500`), which is what keeps that tool out of the host's
+   registry; the parked fix is
+   `D:\project\.swarm-work\lead\parked-bc\index-js-counts-fix.diff`.
+5. **The one-skip rule is enforced by control flow only** — no in-repository
+   check would fail if a later edit widened the skip again. The next round
+   should lift the arm decision into an exported function and assert the
+   status → arm mapping in a suite, and should build one container copy
+   without `@deepseek-ai/dsh-tools` so that branch is exercised at all.
+
+## The round's cost, lane by lane
+
+Four rounds, three lanes each. Every figure below is the lane's own count of
+its assistant tool invocations — each function call it issued, errors
+included. The Developer lanes counted theirs from their session transcripts;
+the Reviewer lanes from theirs (a Reviewer writes no file, so its count
+leaves no artifact anywhere); the Testers from theirs.
+
+The minutes are wall-clock from the dispatch marker to the lane's last
+message. For the Reviewer lanes that last message is the Coordinator's
+measurement request, which arrived after the review itself was already
+delivered — so the Reviewer's minutes are an **upper bound** on the review,
+not the review's duration, and they include the time the lane sat idle.
+
+| round | candidate | Developer | Reviewer | Tester | sum |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `9202f3c` | 169 calls / 38.6 min | 33 calls / ≤124.9 min | 71 calls / 15.9 min | 273 calls / ≤179.4 min |
+| fix 1 | `9b1b4de` | 158 calls / ~22 min | 49 calls / ≤98.4 min | 73 calls / ~9 min | 280 calls / ≤129.4 min |
+| fix 2 | `fcadf71` | 156 calls / ~35 min | 48 calls / ≤31.2 min | 141 calls / ~28 min | 345 calls / ≤94.2 min |
+| fix 3 | `9606667` | 59 calls / ~34 min | 49 calls / ~8-12 min (estimated) | 109 calls / ~28 min | 217 calls / ~72 min |
+
+Notes on the figures, so no row is read as more than it is:
+
+- The fix-3 Developer's row uses the lane's **message** (59 calls / ~34 min);
+  its own report says 57 calls / ~36 min. The report was written before the
+  lane's last two verification calls, and the wall-clock figure is the same
+  interval rounded differently. The lane's message is the later figure.
+- The fix-3 Reviewer's minutes are an **estimate**: that lane had no readable
+  clock, so it could not time itself. Its invocation count (49) is exact.
+- The fix-3 Tester's row is the lane's own count from its restored
+  transcripts: 102 tool markers, 96 distinct `(tool, args)` after removing six
+  cross-file duplicates, plus one genuine repeat, plus twelve invocations
+  after that snapshot — **109**; its clock runs 23:56 → 00:18:21.
+- The fix-2 Tester's row is 141 calls as the board row recorded it and 147 as
+  the lane's own message counted them; the smaller figure is the one that
+  went into the table, and the difference is the two verification calls the
+  lane made after it wrote the board row.
+- Each cost section above carried only its own lane's figure. That is what
+  the fix-3 review called the material finding (F1): the round's own price
+  could not be closed from the record. This table closes it.
+- The reference: the paused round cost **1,278 calls / 312 minutes** in ONE
+  lane and produced no commit. The four rounds above cost **1,115 calls**
+  across twelve lanes and produced the candidate.
