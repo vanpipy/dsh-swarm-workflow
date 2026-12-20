@@ -93,9 +93,11 @@ function develop(calls, last, result) {
 function review(tools, calls, last, result, sha, toolError) {
   assert.ok(tools.includes('read'))
   // The Reviewer reads the tree, loads a skill and lists the skills that
-  // apply, which is what its own prompt tells it to do before it plans.
+  // apply, which is what its own prompt tells it to do before it plans. It
+  // also holds the queue, board and graph reads the preset grants it, and
+  // nothing that writes outside the queue.
   assert.ok(tools.includes('swarm_skills'), tools.join(', '))
-  assert.ok(tools.every(tool => ['read', 'glob', 'grep', 'skill', 'swarm_skills'].includes(tool)), tools.join(', '))
+  assert.ok(tools.every(tool => ['read', 'glob', 'grep', 'skill', 'swarm_skills', 'swarm_review', 'swarm_graph', 'swarm_task'].includes(tool)), tools.join(', '))
   if (!last) return call('read', { file_path: 'review-tree/candidate.txt' })
   if (last === 'read') {
     assert.notEqual(toolError, true)

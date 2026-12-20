@@ -7,12 +7,45 @@ export const Config = Schema.object({
   role: Schema.union(SWARM_ROLES).required(),
 })
 
-// The Reviewer reads the tree and loads the guidance it needs. Listing the
-// skills that exist is a read: the discovery rule in the worker prompt tells
-// every lane to call swarm_skills before it plans, and a preset that refuses
-// the tool its own prompt names is a preset that cannot follow the rule.
-const reviewTools = new Set(['read', 'grep', 'glob', 'skill', 'swarm_skills'])
+// The Reviewer reads the tree, loads the guidance it needs, and records the
+// review it made. Listing the skills that exist is a read: the discovery rule
+// in the worker prompt tells every lane to call swarm_skills before it plans,
+// and a preset that refuses the tool its own prompt names is a preset that
+// cannot follow the rule. The queue is the Reviewer's one write: the queue
+// tool writes the one item file and writes nothing else.
+const reviewTools = new Set([
+  'read',
+  'grep',
+  'glob',
+  'skill',
+  'swarm_skills',
+  'swarm_review',
+  'swarm_graph',
+  'swarm_task',
+])
 const specialistTools = ['swarm_delegate_developer', 'swarm_delegate_reviewer', 'swarm_delegate_tester']
+
+// The three tools only the Reviewer preset gets: the review queue, the graph
+// read, and the board read. The queue writes the review item, the board
+// belongs to the Coordinator, and the graph is the Reviewer's own coverage
+// evidence. The other presets are denied all three.
+export const QUEUE_TOOLS = ['swarm_review', 'swarm_graph', 'swarm_task']
+
+// What the Reviewer's guard says when it refuses a tool. It names what the
+// preset may now do, including the one write the queue makes. The sentence
+// keeps the phrase the host's own specialization fixture pins, so the refusal
+// still reads as the Reviewer's read-only boundary.
+export const REVIEW_GUARD_MESSAGE = 'The Swarm Reviewer may only read, search, load and list skills, read the graph (swarm_graph), read the board (swarm_task), and record its review in the queue (swarm_review), which writes one item file under .agents/reviews/.'
+
+/**
+ * The message a preset that is not the Reviewer shows when it refuses one of
+ * the three queue tools.
+ * @param {string} role - the role the preset serves.
+ * @returns {string} the message.
+ */
+export function queueDenialMessage(role) {
+  return `The Swarm ${role} may not use the review queue (swarm_review), the graph (swarm_graph) or the board (swarm_task); the Coordinator owns them.`
+}
 
 /**
  * Resolve one host service without requiring it when the preset is mounted.
@@ -98,7 +131,11 @@ export function apply(ctx, { role }) {
   // The preset's guard also denies tools added directly to the agent scope,
   // which an inherited-tool mask alone cannot remove.
   if (role === 'reviewer') {
-    ctx.tools.guard(({ name }) => reviewTools.has(name) ? undefined : 'The Swarm Reviewer may only read, search, load, and list skills.')
+    ctx.tools.guard(({ name }) => reviewTools.has(name) ? undefined : REVIEW_GUARD_MESSAGE)
+  } else if (role === 'developer' || role === 'tester') {
+    // The queue is the Reviewer's, and the board is the Coordinator's: a lane
+    // that is not the Reviewer gets neither.
+    ctx.tools.guard(({ name }) => QUEUE_TOOLS.includes(name) ? queueDenialMessage(role) : undefined)
   }
 
   const masks = new Set()
@@ -118,7 +155,10 @@ export function apply(ctx, { role }) {
       dispose = tools.restrict({ allow: available.filter((name) => reviewTools.has(name)) })
     } else if (agent.session.header.origin === 'subagent') {
       // A Host can separately expose fork or a generic inherited spawn.
-      dispose = tools.restrict({ deny: specialistTools })
+      const deny = role === 'developer' || role === 'tester'
+        ? [...specialistTools, ...QUEUE_TOOLS]
+        : specialistTools
+      dispose = tools.restrict({ deny })
     } else {
       return
     }
