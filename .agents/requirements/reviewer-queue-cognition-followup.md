@@ -18,9 +18,11 @@ them, and the C-2.1 round replaced them. Each change is recorded under Amendment
   LF-normalised size; a CRLF checkout reads 2 965 B and
   `test/lib/prompt-budget.mjs:214` normalises before counting). The recorded budget
   is `test/fixtures/prompt-budget.json`: the corpus total 162 907 B (line 17), the
-  corpus per-file entry for `skills/roles/reviewer.md` 2 908 B (line 23) against the
-  2 910 B ceiling, the seven shipped files' total 27 978 B (line 54) and the same
-  per-file entry 2 908 B (line 59). The corpus total is compared by equality
+  corpus per-file entry for `skills/roles/reviewer.md` 2 908 B (line 23), the seven shipped
+  files' total 27 978 B (line 54) and the same per-file entry 2 908 B (line 59). The
+  enforced ceiling is the recorded value itself: `skills/roles/reviewer.md` may not exceed
+  2 908 B, the seven shipped files may not exceed 27 978 B and the corpus total is pinned at
+  162 907 B by equality - the headroom is 0 B and any growth needs a deliberate re-record. The corpus total is compared by equality
   (`test/prompt-budget.test.mjs:83-85`); the per-file ceilings are ceilings, so growth
   fails and a shrink passes.
 - The queue section of the shipped prompt is `skills/roles/reviewer.md:35-57`: the four
@@ -183,12 +185,12 @@ Not writable: `index.js`, the other three role skills, `swarm-prompt.md`,
   **Correction:** after the follow-up the file is 57 lines and 2 908 LF-normalised B (2 965 B
   in a CRLF checkout); the fixture records the corpus total 162 907 B (line 17), the per-file
   entry 2 908 B (line 23) and the seven-file total 27 978 B (line 54) with the per-file
-  entry 2 908 B (line 59). 2 910 B is the ceiling, not the recorded value.
+  entry 2 908 B (line 59). The enforced ceiling is the recorded value, not 2 910 B: `skills/roles/reviewer.md` may not exceed 2 908 B, the seven shipped files may not exceed 27 978 B and the corpus total is pinned at 162 907 B by equality - the headroom is 0 B and any growth needs a deliberate re-record.
   **Evidence:** `node D:\project\.swarm-work\dev\c2-1b\bytes2.mjs` → exit 0, "reviewer.md LF
   bytes: 2908 / reviewer.md lines: 57 / shipped files: 7 total: 27978 fixture: 27978 MATCH /
   corpus files: 21 total: 162907 fixture: 162907 MATCH";
   `cmd /c "node test\run.mjs --only prompt-budget"` → exit 0.
-  **Effect on the requirement:** none. The file is 2 B under its ceiling and every recorded
+  **Effect on the requirement:** none. The file sits exactly at the ceiling the fixture enforces, so the headroom is 0 B and every recorded
   total equals the sum of the files, which is what C21-6 asks for.
 - **Fact:** "The queue section of the shipped prompt is `skills/roles/reviewer.md:36-54`: the
   four operations at :38-42, the claim fields and the four verdicts at :44-46, the finding

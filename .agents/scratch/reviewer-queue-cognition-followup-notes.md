@@ -37,8 +37,8 @@ repository, in `D:\project\.swarm-work\dev\c2-1\`:
 2. `role-policy.js` — the Reviewer's guard reads `execution.arguments` and refuses the four board
    write actions with a message that names the tool and the actions; `list` and `get` still pass;
    a call that names no action is left to the tool's own validation.
-3. `test/reviewer-tools.test.mjs` — the source checks became a 40-entry table of the clause that
-   carries each rule (so a check cannot pass while the rule it names is absent), plus ten guard
+3. `test/reviewer-tools.test.mjs` — the source checks became a 39-entry table of the clause that
+   carries each rule (so a check cannot pass while the rule it names is absent), plus nine guard
    checks over the new refusal.
 4. `test/fixtures/health-baseline.json` — the `role-policy.js` row re-recorded (168 → 211 lines,
    `apply` 39 → 47), because the module is shipped and the module-coverage gate compares the span.
@@ -116,7 +116,7 @@ pushed, `main` untouched.
   recorded three occurrences (198 B), because the sentence once stood alone in reviewer.md.
   Today the heading "## Bound the review" carries no full stop, so the splitter merges it into
   one 86-character sentence and reviewer.md is not a duplicate at all. `node .../dup.mjs`
-  (exit 0) measures it: two occurrences, 132 B. The lib compares duplicate bytes as a ceiling,
+  (exit 0) measures it: two occurrences, 132 B. The lib compares the recorded duplicate rows by key only - never their occurrence count or bytes - and compares only the corpus totals as ceilings,
   so the stale row never failed a suite.
 
 ### What changed
@@ -129,7 +129,7 @@ pushed, `main` untouched.
 * `test/fixtures/prompt-budget.json`: re-recorded to the measured numbers.
 * `.agents/requirements/reviewer-queue-cognition-followup.md`: the post-round figures, the base
   citations for the two weak checks (:222-223 and :231-232, with the four-ops word-presence
-  loop at :226-228), five recorded amendments.
+  loop at :226-228), six recorded amendments.
 
 ### The red proof
 
@@ -146,3 +146,24 @@ reviewer file one byte larger -> exit 1.
   `.agents/scratch/<round>-notes.md`; this round's tracked notes file is
   `.agents/scratch/reviewer-queue-cognition-followup-notes.md`, so the C-2.1b notes are appended
   there and the brief's `.agents/scratch/c2-1-notes.md` was not created.
+
+* The budget checker compares the recorded duplicate rows by key only
+   (`test/lib/prompt-budget.mjs:302-313`), so a stale row that keeps its key but carries the
+   wrong occurrence count or bytes passes every suite; only the corpus totals are compared as
+   ceilings. The C-2.1b round had to fix such a row by hand. Closing that gap changes the
+   checker, which the round did not touch, so it is the next round's work.
+* The prompt describes a FRESH item's defaults and says nothing about an existing one: the tool
+   keeps an existing queue item's title, subject and provenance (`tools/review/store.mjs:243-252`,
+   `:271-289`), while `reviewer.md:49-53` states only the fresh-item defaults. The C-2.1b
+   Reviewer recorded this as N2 and its Tester as F4; closing it means changing the shipped
+   prompt, so it is the next round's work.
+* Two of the three defaults the prompt omits are `repo` and `branch`: the tool leaves them
+   empty outside a git repository, and the prompt says "the repository's". `base` and `head` are
+   null and the prompt says so.
+* The fourth-severity check matches the "out of scope" family only (N3): a spelling outside that
+   family would pass every check while the queue refuses it. Closing it means changing the check.
+* `tools/review/item.mjs` exports no array of the claim fields (N7): a rename of the claim's
+   `id` would leave the prompt and every check wrong and green. Closing it means exporting the
+   names and asserting them.
+* The budget failure message reads "the budget allows 2907" even when the file did not grow (F5):
+   the recorded value was lowered. The wording belongs to the checker.
