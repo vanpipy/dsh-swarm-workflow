@@ -720,40 +720,194 @@ check('no tool of this plugin declares the language-server seam as the service b
 // it and the host's own `lsp` tool asks it. A tool of this plugin that reaches
 // for the seam answers language questions itself, which is the tool this round
 // removed — so this check follows the seam, not the name.
+//
+// The host's language-server surface is reachable two ways and both are
+// followed here: the seam service itself — `optionalService(ctx, 'lsp')`,
+// `ctx.lsp`, `ctx['lsp']`, a destructured `const { lsp } = ctx` — and the host's
+// own tool through the tool registry, `ctx.tools.get('lsp')`. The name of the
+// seam may carry any quote, a back-tick included.
+
+/**
+ * The end of a quoted string, a template or a regular expression.
+ * @param {string} source - the file's text.
+ * @param {number} start - the index of the opening delimiter.
+ * @param {string} closer - the closing delimiter.
+ * @returns {number} the index after the literal.
+ */
+function literalEnd(source, start, closer) {
+  let at = start + 1
+  while (at < source.length) {
+    const ch = source[at]
+    if (ch === '\\') { at += 2; continue }
+    if (ch === closer) return at + 1
+    if (closer !== '`' && ch === '\n') return at
+    at += 1
+  }
+  return source.length
+}
+
+/**
+ * Whether a slash opens a regular expression rather than a division.
+ * @param {string} source - the file's text.
+ * @param {number} at - the index of the slash.
+ * @returns {boolean} whether it opens a regular expression.
+ */
+function opensRegex(source, at) {
+  const before = source.slice(0, at).replace(/\s+$/, '')
+  if (before === '') return true
+  const last = before[before.length - 1]
+  if (/[)\]}A-Za-z0-9_$]/.test(last)) {
+    return /\b(?:return|typeof|instanceof|in|of|new|do|else|case|yield|await|delete|void)$/.test(before)
+  }
+  return true
+}
+
+/**
+ * Two views of a source file: the text with the comments blanked (`names`),
+ * and the text with the comments and the string contents blanked (`code`).
+ *
+ * A seam name is written in a string, so the scan that looks for the seam
+ * reads `names`. A use of the seam value is code, so the scan that looks for
+ * the uses reads `code` — and a word that only appears in a comment or in a
+ * path does not read as a use.
+ *
+ * @param {string} source - the file's text.
+ * @returns {{names: string, code: string}} the two views, each the length of the source.
+ */
+function sourceViews(source) {
+  const names = source.split('')
+  const code = source.split('')
+  const blank = (view, from, to) => {
+    for (let at = from; at < to; at += 1) {
+      if (view[at] !== '\n') view[at] = ' '
+    }
+  }
+  const stack = ['code']
+  let braces = 0
+  let at = 0
+  while (at < source.length) {
+    const ch = source[at]
+    if (stack[stack.length - 1] === 'template') {
+      if (ch === '\\') { at += 2; continue }
+      if (ch === '`') { stack.pop(); at += 1; continue }
+      if (ch === '$' && source[at + 1] === '{') { stack.push('code'); braces = 0; at += 2; continue }
+      blank(code, at, at + 1)
+      at += 1
+      continue
+    }
+    if (stack.length > 1) {
+      if (ch === '{') { braces += 1; at += 1; continue }
+      if (ch === '}') {
+        if (braces === 0) { stack.pop(); at += 1; continue }
+        braces -= 1
+        at += 1
+        continue
+      }
+    }
+    if (ch === '/' && source[at + 1] === '/') {
+      const end = source.indexOf('\n', at)
+      const stop = end === -1 ? source.length : end
+      blank(names, at, stop)
+      blank(code, at, stop)
+      at = stop
+      continue
+    }
+    if (ch === '/' && source[at + 1] === '*') {
+      const end = source.indexOf('*/', at + 2)
+      const stop = end === -1 ? source.length : end + 2
+      blank(names, at, stop)
+      blank(code, at, stop)
+      at = stop
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      const stop = literalEnd(source, at, ch)
+      blank(code, at + 1, stop - 1)
+      at = stop
+      continue
+    }
+    if (ch === '`') { stack.push('template'); at += 1; continue }
+    if (ch === '/' && opensRegex(source, at)) {
+      const stop = literalEnd(source, at, '/')
+      blank(code, at + 1, stop - 1)
+      at = stop
+      continue
+    }
+    at += 1
+  }
+  return { names: names.join(''), code: code.join('') }
+}
+
+// The optional chain (`?.`) is part of every lookup: `ctx?.lsp`,
+// `optionalService?.(ctx, 'lsp')` and `ctx.tools?.get?.('lsp')` reach the same
+// places the plain forms reach, so a lookup that hides behind one is still a
+// lookup.
 const SEAM_LOOKUPS = [
-  /optionalService\(\s*[A-Za-z_$][\w$]*\s*,\s*['"]lsp['"]\s*\)/g,
-  /\b[A-Za-z_$][\w$]*\s*\.\s*lsp\b/g,
-  /\b[A-Za-z_$][\w$]*\s*\[\s*['"]lsp['"]\s*\]/g,
+  // the seam, looked up by name: optionalService(ctx, 'lsp')
+  /optionalService\s*(?:\?\.)?\s*\(\s*[A-Za-z_$][\w$]*\s*,\s*(['"`])lsp\1\s*\)/g,
+  // the seam, as a property of a context: ctx.lsp
+  /\b[A-Za-z_$][\w$]*\s*\??\.\s*lsp\b/g,
+  // the seam, as a property of a context, by name: ctx['lsp']
+  /\b[A-Za-z_$][\w$]*\s*\??\.\s*\[\s*(['"`])lsp\1\s*\]/g,
+  // the seam, destructured: const { lsp } = ctx
+  /\b(?:const|let|var)\s*\{[^{}]*?\blsp\b[^{}]*?\}\s*=/g,
+  // the host's own language-server tool, through the tool registry:
+  // ctx.tools.get('lsp'), ctx.tools.call('lsp', ...)
+  /\.\s*tools\s*\??\.\s*\w+\s*(?:\?\.)?\s*\(\s*(['"`])lsp\1/g,
+  // ... or by name: ctx.tools['lsp']
+  /\.\s*tools\s*\??\.\s*\[\s*(['"`])lsp\1\s*\]/g,
 ]
 const seamSites = []
+const seamViews = new Map()
 for (const path of shippedCode) {
   const source = readFileSync(join(ROOT, path), 'utf8')
+  const views = sourceViews(source)
+  seamViews.set(path, views)
   for (const pattern of SEAM_LOOKUPS) {
-    for (const match of source.matchAll(pattern)) {
-      seamSites.push({ path, index: match.index, text: match[0], source })
+    for (const match of views.names.matchAll(pattern)) {
+      seamSites.push({ path, index: match.index, text: match[0] })
     }
   }
 }
-check('the language-server seam is reached once in the shipped code, by the provider registration',
+check('the language-server seam and the host language-server tool are reached once in the shipped code, by the provider registration',
   seamSites.length === 1,
   seamSites.map((site) => `${site.path}: ${site.text}`).join(', '))
 
 // The one value the seam hands out may be used for one thing: registering the
 // compiler provider on it. A query on it is a tool that answers language
-// questions itself.
+// questions itself, and a bare use of it — handed to a helper, stored,
+// returned — is the same thing wearing another hat. The one exception is the
+// registration's own reachability guard, which asks whether the seam is
+// there at all: that reads the value, it does not use it.
 const seamUses = []
 for (const site of seamSites) {
-  const before = site.source.slice(Math.max(0, site.index - 80), site.index)
-  const after = site.source.slice(site.index + site.text.length, site.index + site.text.length + 120)
+  const view = seamViews.get(site.path)
+  const before = view.code.slice(Math.max(0, site.index - 80), site.index)
   const binding = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*$/.exec(before)
-  if (binding !== null) {
-    const calls = [...site.source.matchAll(new RegExp(`\\b${binding[1]}\\s*\\.\\s*(\\w+)\\s*\\(`, 'g'))]
-    for (const call of calls) {
-      if (call[1] !== 'registerProvider') seamUses.push(`${site.path}: ${binding[1]}.${call[1]}(...)`)
-    }
-  } else {
-    const direct = /^\s*\.\s*(\w+)\s*\(/.exec(after)
+  if (binding === null) {
+    const direct = /^\s*\.\s*(\w+)\s*\(/.exec(view.code.slice(site.index + site.text.length))
     if (direct !== null && direct[1] !== 'registerProvider') seamUses.push(`${site.path}: ${site.text}.${direct[1]}(...)`)
+    continue
+  }
+  const name = binding[1]
+  for (const occurrence of view.code.matchAll(new RegExp(`\\b${name}\\b`, 'g'))) {
+    const at = occurrence.index
+    const beforeName = view.code.slice(Math.max(0, at - 16), at)
+    // The binding's own declaration is not a use of it.
+    if (/(?:const|let|var)\s+$/.test(beforeName)) continue
+    const after = view.code.slice(at + name.length)
+    const method = /^\s*\.\s*(\w+)\s*\(/.exec(after)
+    if (method !== null) {
+      if (method[1] !== 'registerProvider') seamUses.push(`${site.path}: ${name}.${method[1]}(...)`)
+      continue
+    }
+    // the registration, written with the name in brackets: lsp['registerProvider'](...)
+    if (/^\s*\[\s*(['"`])registerProvider\1\s*\]\s*\(/.test(after)) continue
+    // The reachability guard asks whether the seam is there; it does not use it.
+    if (/^\s*(?:===|!==|==|!=)\s*undefined\b/.test(after)) continue
+    if (/undefined\s*(?:===|!==|==|!=)\s*$/.test(beforeName)) continue
+    const context = view.code.slice(Math.max(0, at - 32), at + name.length + 32).replace(/\s+/g, ' ').trim()
+    seamUses.push(`${site.path}: ${name} — ${context}`)
   }
 }
 check('the seam value is used only to register the compiler provider on it',
@@ -784,10 +938,15 @@ check('the compiler provider module is imported by the registration and by the s
  && expectedImporters.every((path) => providerImporters.includes(path)),
   `imported by: ${[...new Set(providerImporters)].join(', ')}`)
 
-// 5 — no shipped file carries the removed tool's name
+// 5 — no shipped file, and no README, carries the removed tool's name
 
-const namedShippedFiles = shipped.filter((path) => /swarm[-_]lsp/.test(readFileSync(join(ROOT, path), 'utf8')))
-check('no shipped file carries the removed tool name (`swarm_lsp` or `swarm-lsp`)',
+// The README is not in the manifest's `files` list, so the shipped set does
+// not carry it — but npm ships it, and the check before this round read every
+// file in the tree and covered it. The scope is the shipped set plus the
+// README, and a failure names the file the name was found in.
+const nameScope = [...new Set([...shipped, 'README.md'])]
+const namedShippedFiles = nameScope.filter((path) => /swarm[-_]lsp/.test(readFileSync(join(ROOT, path), 'utf8')))
+check('no shipped file and no README carries the removed tool name (`swarm_lsp` or `swarm-lsp`)',
   namedShippedFiles.length === 0,
   namedShippedFiles.join(', '))
 

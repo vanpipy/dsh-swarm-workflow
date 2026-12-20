@@ -1,10 +1,11 @@
 /**
  * The pinned literals, checked by the suites themselves.
  *
- * Every suite in test/ asserts things about the shipped prompt with
- * `.includes('...')`. This probe collects those literals and checks each one
- * against the file it names, so a compression round knows exactly which bytes
- * it may not touch — without anybody hand-copying the list.
+ * Every suite in test/ asserts things about the shipped prompt and the skill
+ * files with `.includes('...')`. This probe collects those literals and checks
+ * each one against the prompt and skill files the plugin ships, so a
+ * compression round knows exactly which bytes it may not touch — without
+ * anybody hand-copying the list.
  *
  * The corpus (`.agents/pinned-literals.txt`) is this probe's own output: run
  * it with `--write` and the file is written from the measurement, never by
@@ -21,8 +22,9 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), '..')
 const CORPUS = join(REPO, '.agents', 'pinned-literals.txt')
 
 /**
- * The prompt files the suites assert against: the three the plugin renders and
- * the four role skills it registers.
+ * The prompt and skill files the suites assert against: the three the plugin
+ * renders, the four role skills, the four workflow skills and the nine craft
+ * files it registers.
  *
  * A file that is not in the tree any more is skipped, not raised: the probe
  * measures the tree as it is, and a renamed file must not stop the measurement.
@@ -35,6 +37,19 @@ const PROMPT_FILES = {
   developer: 'skills/roles/developer.md',
   reviewer: 'skills/roles/reviewer.md',
   tester: 'skills/roles/tester.md',
+  'wf-author': 'skills/workflow/swarm-author-skill.md',
+  'wf-correct': 'skills/workflow/swarm-correct.md',
+  'wf-verify': 'skills/workflow/swarm-create-verification-skill.md',
+  'wf-eval': 'skills/workflow/swarm-eval.md',
+  'eng-shared': 'skills/swarm-engineering/shared.md',
+  'eng-dev': 'skills/swarm-engineering/developer.md',
+  'eng-test': 'skills/swarm-engineering/tester.md',
+  'eng-review': 'skills/swarm-engineering/reviewer.md',
+  'lang-py': 'skills/swarm-engineering/languages/python.md',
+  'lang-java': 'skills/swarm-engineering/languages/java.md',
+  'lang-go': 'skills/swarm-engineering/languages/go.md',
+  'lang-ts': 'skills/swarm-engineering/languages/typescript.md',
+  'lang-rust': 'skills/swarm-engineering/languages/rust.md',
 }
 const raw = {}
 const skipped = []
@@ -82,7 +97,7 @@ const present = presentRows.length
 const missing = missingRows.length
 
 /**
- * The shipped file a literal lives in.
+ * The prompt or skill file a literal lives in.
  * @param {object} row - the row: the suite, the line and the literal.
  * @returns {string} the key of the file, or '' when the literal lives in none.
  */
@@ -91,23 +106,23 @@ function ownerOf(row) {
 }
 
 const lines = []
-lines.push(`pinned literals found in the suites: ${unique.length} (${present} present in the shipped prompt, ${missing} not found)`)
+lines.push(`pinned literals found in the suites: ${unique.length} (${present} present in the shipped prompt and skill files, ${missing} not found)`)
 lines.push('')
-lines.push('--- the pinned literals that live in the shipped prompt, with their owner')
+lines.push('--- the pinned literals that live in the shipped prompt and skill files, with their owner')
 for (const row of presentRows) {
   lines.push(`${ownerOf(row).padEnd(9)} ${row.suite}:${row.line}  ${row.literal.replace(/\n/g, '\\n').slice(0, 100)}`)
 }
 lines.push('')
 
 if (missingRows.length > 0) {
-  lines.push('--- literals the suites assert that are NOT in the shipped prompt (check these: they may name a file the suite reads directly)')
+  lines.push('--- literals the suites assert that are NOT in the shipped prompt and skill files (check these: they may name a file the suite reads directly)')
   for (const row of missingRows) {
     lines.push(`  ${row.suite}:${row.line}  ${row.literal.slice(0, 110)}`)
   }
   lines.push('')
 }
 
-lines.push('--- per shipped file, the literals that live in it')
+lines.push('--- per shipped prompt and skill file, the literals that live in it')
 for (const [key, path] of Object.entries(PROMPT_FILES)) {
   if (raw[key] === undefined) continue
   const hits = unique.filter((row) => raw[key].includes(row.literal)).length

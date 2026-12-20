@@ -38,12 +38,24 @@ registration, and the value it hands out is used for that registration and nothi
 else. The compiler provider module is imported by the registration and by the style
 measurement, and by nothing else.
 
+The reach is counted by the name, not by the spelling: the seam service looked up by
+name (`optionalService(ctx, 'lsp')`, in any quote), a property of a context
+(`ctx.lsp`, `ctx['lsp']`), a destructured seam (`const { lsp } = ctx`) and the
+host's own language-server tool through the tool registry (`ctx.tools.get('lsp')`,
+`ctx.tools['lsp']`) are the same reach, and the optional chain does not change it.
+A use of the seam value is a use whatever its shape — handed to a helper, stored,
+returned — and only the registration is allowed.
+
 - check: the suite reads the shipped code and asserts that no tool of any name is
   declared, defined or built with a language-server name, that no tool declares the
-  seam as the service behind it, that the seam is reached once and by the
-  registration, that the seam value is used only to register the provider on it, and
-  that the provider module has no other importer. A fault injection proves each of
-  these can go red.
+  seam as the service behind it, that the seam — and the host's own language-server
+  tool — is reached once and by the registration, that the seam value is used only
+  to register the provider on it, and that the provider module has no other
+  importer. The removed tool's name is caught in the shipped set and in the README
+  — the README is not in the manifest's `files` list, but npm ships it. A fault
+  injection proves each of these can go red, and the injections cover the ways the
+  seam is reached: the tool registry, the destructured seam, a seam value passed
+  on, and a back-ticked seam name.
 - source: `index.js` (`SWARM_TOOL_NAMES`, `buildSwarmToolDefinitions`, the provider
   registration), `test/swarm-tools.test.mjs`.
 
@@ -135,9 +147,11 @@ check must be shown to fail when the thing it guards is injected.
   per fault, the suite goes red: the original definition restored; the name re-added
   to `SWARM_TOOL_NAMES`; the service entry re-added to `SWARM_TOOL_SERVICES`; a
   renamed definition that consults the seam; and the manifest description that
-  advertises an LSP primitive. The control copy — the same tree without the fault —
-  stays green. Every run's command, exit code and failing check name is recorded in
-  the round report.
+  advertises an LSP primitive; and, from the polish round, the removed name in the
+  README; the host's own language-server tool through the tool registry; the
+  destructured seam; the seam value passed on; and a back-ticked seam name. The
+  control copy — the same tree without the fault — stays green. Every run's
+  command, exit code and failing check name is recorded in the round report.
 - source: `test/swarm-tools.test.mjs`.
 
 ## R9 — the suite stays green
