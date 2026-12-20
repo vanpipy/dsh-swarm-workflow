@@ -1,17 +1,41 @@
 {
-  "version": 1,
+  "version": 2,
   "round": "round-economics",
-  "updatedBy": "developer lane (round-economics)",
+  "updatedBy": "developer lane (round-economics fix round)",
   "updatedAt": "2026-12-20",
   "method": {
     "source": "test/lib/host-oracle.mjs",
-    "appliesTo": "the tool definitions this plugin ships, built with buildSwarmToolDefinitions(hostCtx({...}))",
+    "appliesTo": "every definition this plugin REGISTERS with the host, enumerated through the plugin's own apply(ctx) driven against a capturing stub host: the definitions the plugin passes to ctx.tools.register(definition), and the definitions the ctx.tools.include(source) source serves for a live root scope (the teams switch is served that way, and no exported builder returns it)",
     "container": "the installed host's app.asar, found through test/lib/host-cordis.mjs",
-    "closure": "the runtime import closure of @deepseek-ai/dsh-tools, measured from the container: the reachable module graph of the package's entry files, plus the @deepseek-ai names in the dependency metadata of the packages in that graph, except the host package's own peerDependencies",
+    "closure": "the SCOPED import closure of @deepseek-ai/dsh-tools, measured from the container: the packages whose @deepseek-ai/<name> specifiers are visible in the entry files of the packages already in the closure, plus the @deepseek-ai names in the dependency metadata of the visited packages - the host package's own metadata is never consulted, and the metadata is followed one level deep (closureLimits spells the limits out)",
+    "closureLimits": "the measurement has limits. The walk follows ONLY @deepseek-ai/<name> specifiers, and only the ones visible in a package's ENTRY FILES (the .js values of its exports map and its main). It SKIPS every relative and absolute specifier, and every specifier that is not scoped to the host scope: those are recorded as foreignSpecifiers and are not followed. The dependency metadata it consults is dependencies, peerDependencies and optionalDependencies of every visited package EXCEPT the host package itself, whose own metadata is never consulted at all. A package reached only through that metadata has its entry files scanned, but its own metadata is not expanded: the metadata is followed one level deep.",
+    "nodePath": "the offending node's path is PARSED out of the host's own message text (the host returns no path of its own), so the path is a heuristic that follows the host's wording",
     "hostRules": "the host's own assertSupportedJsonSchema (dsh-tools/lib/index.js) and the host's own NativeToolRegistry (dsh-tools/lib/pipeline.js), imported from the extracted tree",
     "reference": "dsh-tools/src/json-schema.ts refuses an additionalProperties that is not a boolean"
   },
   "hostPackage": "@deepseek-ai/dsh-tools",
+  "coverage": {
+    "definitions": [
+      "enable_agent_teams",
+      "swarm_child",
+      "swarm_graph",
+      "swarm_review",
+      "swarm_skills",
+      "swarm_task",
+      "swarm_worktree"
+    ],
+    "registeredWithToolsRegister": [
+      "swarm_child",
+      "swarm_graph",
+      "swarm_review",
+      "swarm_skills",
+      "swarm_task",
+      "swarm_worktree"
+    ],
+    "servedByTheIncludeSource": [
+      "enable_agent_teams"
+    ]
+  },
   "runtimeClosure": [
     "cordis",
     "cordis-plugin-include",
@@ -28,6 +52,12 @@
     "dsh-util-values",
     "schemastery"
   ],
+  "foreignSpecifiers": [
+    "node-addon-require-builtin",
+    "yaml",
+    "yaml/util",
+    "zod"
+  ],
   "schemaViolations": [
     {
       "tool": "swarm_review",
@@ -42,5 +72,5 @@
       "reason": "unsupported JSON schema: schema.properties.counts.additionalProperties must be a boolean"
     }
   ],
-  "note": "This file is a RECORDED SET OF KNOWN HOST COMPLAINTS, not a claim that the plugin is clean. The host refuses one definition today: the swarm_review output schema carries an additionalProperties that is not a boolean, at index.js:2497-2501, and the host's own registry refuses the registration for that reason. The suite fails when a complaint appears that this file does not record, and when a recorded complaint disappears without this file being updated - the round that fixes the swarm_review schema (C-1) updates this file."
+  "note": "This file is a RECORDED SET OF KNOWN HOST COMPLAINTS, not a claim that the plugin is clean. The host refuses one definition today: the swarm_review output schema carries an additionalProperties that is not a boolean, at index.js:2497-2501, and the host's own registry refuses the registration for that reason. The suite fails when a complaint appears that this file does not record, when a recorded complaint disappears without this file being updated, and when a definition the plugin registers is missing from coverage.definitions - the round that fixes the swarm_review schema (C-1) updates this file. The other six definitions, including the teams switch the include source serves, carry schemas the host accepts today."
 }

@@ -1,9 +1,9 @@
 /**
  * The host's own oracle: does the installed host accept what this plugin ships?
  *
- * The oracle never re-implements the host's rules. It extracts the runtime
- * import closure of the installed host's `@deepseek-ai/dsh-tools` package out
- * of the host's `app.asar` container into a temporary
+ * The oracle never re-implements the host's rules. It extracts a SCOPED import
+ * closure of the installed host's `@deepseek-ai/dsh-tools` package out of the
+ * host's `app.asar` container into a temporary
  * `node_modules/@deepseek-ai/<name>` layout, imports the host's OWN modules
  * from that tree, and then asks the host:
  *
@@ -14,18 +14,21 @@
  * extracting only `dsh-tools` fails with
  * `Error [ERR_MODULE_NOT_FOUND]: Cannot find package '@deepseek-ai/dsh-scope'`.
  *
- * The closure is measured, not assumed. It is the runtime import closure of
- * `@deepseek-ai/dsh-tools`:
+ * The closure is MEASURED, and the measurement has limits:
  *
- *   1. the reachable module graph from the host package's entry files
- *      (its `exports` map and `main`), following relative imports and
- *      `@deepseek-ai/<name>` imports; then
- *   2. every `@deepseek-ai/<name>` named in the dependency metadata
- *      (`dependencies`, `peerDependencies`, `optionalDependencies`) of a
- *      package in that graph - EXCEPT the host package's own
- *      `peerDependencies`, which name the host APPLICATION's packages
- *      (`dsh-agent`, `dsh-session`, `dsh-system-prompt`, `dsh-user-approval`),
- *      not the tool runtime's.
+ *   - the walk follows only `@deepseek-ai/<name>` specifiers, and only the
+ *     ones that are visible in a package's ENTRY FILES (the `.js` values of
+ *     its `exports` map and its `main`);
+ *   - it SKIPS every relative and absolute specifier, and every specifier
+ *     that is not scoped to the host scope - those are recorded as `foreign`
+ *     and are not followed;
+ *   - the dependency metadata it consults is `dependencies`,
+ *     `peerDependencies` and `optionalDependencies` of every visited package
+ *     EXCEPT the host package itself, whose own metadata is never consulted
+ *     at all;
+ *   - a package that is reached only through that metadata has its entry
+ *     files scanned, but its own metadata is not expanded: the metadata is
+ *     followed one level deep.
  *
  * On the installed host this measures 14 packages: cordis,
  * cordis-plugin-include, cordis-plugin-loader, cosmokit, dsh-brand, dsh-error,
@@ -37,8 +40,12 @@
  *   - which schema of the shipped tool definitions the host refuses, and at
  *     which node (the host's own message, with the offending node's path);
  *   - which shipped tool definition the host's own registry refuses, and why;
- *   - what the host could not be asked at all (no installed host, or a host
- *     whose tree the oracle could not import).
+ *   - what the host could not be asked at all. `openHostOracle` REPORTS that
+ *     case instead of throwing: it answers `absent` (no installed host, or an
+ *     installed host that carries no `@deepseek-ai/dsh-tools`) or
+ *     `unimportable` (the host was found, but its tree could not be
+ *     imported), and the suite reports a SKIPPED arm rather than measuring
+ *     nothing and calling it green.
  */
 
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -52,6 +59,13 @@ import { asarCandidates } from './host-cordis.mjs'
 export const HOST_SCOPE = '@deepseek-ai'
 export const HOST_PACKAGE = 'dsh-tools'
 export const HOST_SCOPE_PREFIX = `${HOST_SCOPE}/`
+
+/** The oracle measured the installed host. */
+export const ORACLE_OK = 'ok'
+/** There is no installed host to measure. */
+export const ORACLE_ABSENT = 'absent'
+/** The host was found, but its tree could not be imported. */
+export const ORACLE_UNIMPORTABLE = 'unimportable'
 
 /** The host's own schema check, and the host's own registry. */
 const HOST_ENTRY = [
@@ -143,7 +157,10 @@ export function inspectDefinitions(oracle, definitions) {
  * The path of the offending node inside the host's own message.
  *
  * The host's messages read `schema.properties.counts.additionalProperties must
- * be a boolean`: everything before the constraint names the node.
+ * be a boolean`: everything before the constraint names the node. The path is
+ * PARSED out of the message text - the host returns no path of its own - so
+ * the path is a heuristic that follows the host's wording, not a fact the
+ * host hands over.
  *
  * @param {string} message the host's violation text
  * @returns {string} the node path
@@ -156,19 +173,35 @@ export function violationPath(message) {
 /**
  * Open the installed host and import its own modules.
  *
- * @returns {Promise<object | null>} null when no installed host was found
+ * A host that cannot be measured is REPORTED, not thrown: the caller gets a
+ * status it can turn into a SKIPPED arm.
+ *
+ * @returns {Promise<object>} one of
+ *   - `{ status: ORACLE_OK, container, closure, foreign,
+ *      assertSupportedJsonSchema, NativeToolRegistry, close() }`
+ *   - `{ status: ORACLE_ABSENT, reason }` - no installed host was found, or
+ *     the installed host carries no `@deepseek-ai/dsh-tools`
+ *   - `{ status: ORACLE_UNIMPORTABLE, container, reason }` - the host was
+ *     found, but its tree could not be imported
  */
 export async function openHostOracle() {
   const container = findHostContainer()
-  if (container === null) return null
+  if (container === null) {
+    return { status: ORACLE_ABSENT, reason: 'no installed host found on this machine' }
+  }
 
-  const { header, base } = await readAsarHeader(container)
-  const packages = scopePackages(header)
-  if (!packages.has(HOST_PACKAGE)) return null
-
-  const closure = computeClosure({ container, header, packages })
   const root = mkdtempSync(join(tmpdir(), 'dsh-host-oracle-'))
   try {
+    const { header, base } = await readAsarHeader(container)
+    const packages = scopePackages(header)
+    if (!packages.has(HOST_PACKAGE)) {
+      rmSync(root, { recursive: true, force: true })
+      return {
+        status: ORACLE_ABSENT,
+        reason: `the installed host at ${container} carries no ${HOST_SCOPE}/${HOST_PACKAGE}`,
+      }
+    }
+    const closure = computeClosure({ container, header, packages })
     for (const name of closure.names) {
       const destination = join(root, 'node_modules', HOST_SCOPE, name)
       extractAsarTree(container, header, base, packages.get(name), destination)
@@ -183,6 +216,7 @@ export async function openHostOracle() {
       throw new Error('the host does not export NativeToolRegistry')
     }
     return {
+      status: ORACLE_OK,
       container,
       closure,
       foreign: closure.foreign,
@@ -194,7 +228,11 @@ export async function openHostOracle() {
     }
   } catch (error) {
     rmSync(root, { recursive: true, force: true })
-    throw error
+    return {
+      status: ORACLE_UNIMPORTABLE,
+      container,
+      reason: `the installed host at ${container} could not be imported: ${String(error?.message ?? error)}`,
+    }
   }
 }
 
@@ -243,11 +281,17 @@ function scopePackages(header) {
 }
 
 /**
- * The runtime import closure of the host package, measured from the container.
+ * The scoped import closure of the host package, measured from the container.
+ *
+ * The measurement follows only `@deepseek-ai/<name>` specifiers that are
+ * visible in a package's entry files; it skips every relative and absolute
+ * specifier, records every other bare specifier as `foreign` without
+ * following it, and consults the dependency metadata of every visited package
+ * except the host package itself.
  *
  * @param {object} input the container, its header and its scoped packages
  * @returns {{ names: string[], foreign: string[] }} the closure and the
- *   unscoped bare specifiers the closure's sources name
+ *   unscoped bare specifiers the closure's entry files name
  */
 function computeClosure({ container, header, packages }) {
   const core = new Set()

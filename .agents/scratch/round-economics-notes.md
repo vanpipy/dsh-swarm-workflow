@@ -23,20 +23,37 @@ The closure of `@deepseek-ai/dsh-tools` measures 14 packages:
     dsh-error, dsh-llm, dsh-scope, dsh-timeout, dsh-tools,
     dsh-typert-protocol, dsh-util-crypto, dsh-util-values, schemastery
 
-How it is measured (`test/lib/host-oracle.mjs:252` `computeClosure`):
+That list is the MEASURED closure (`test/lib/host-oracle.mjs:296`
+`computeClosure`), and the measurement has LIMITS that belong next to it:
 
-1. the reachable module graph from the host package's entry files — its
-   `exports` map and its `main` — following relative imports and
-   `@deepseek-ai/<name>` imports; then
-2. every `@deepseek-ai/<name>` named in the dependency metadata
-   (`dependencies`, `peerDependencies`, `optionalDependencies`) of a package in
-   that graph.
+1. the walk follows only `@deepseek-ai/<name>` specifiers, and only the ones
+   that are visible in a package's ENTRY FILES (the `.js` values of its
+   `exports` map and its `main`);
+2. it SKIPS every relative and absolute specifier — a relative import inside
+   the host's own packages is NOT followed, so the walk sees a package as its
+   entry files present it;
+3. every other bare specifier is recorded as `foreign` and is not followed.
+   On this machine that is `node-addon-require-builtin`, `yaml`, `yaml/util`
+   and `zod`, recorded as `foreignSpecifiers` in the fixture;
+4. the dependency metadata it consults is `dependencies`,
+   `peerDependencies` and `optionalDependencies` — of every visited package
+   EXCEPT the host package itself, whose own metadata is never consulted at
+   all;
+5. a package reached only through that metadata has its entry files scanned,
+   but its own metadata is not expanded: the metadata is followed one level
+   deep.
 
-One exception, and it is the reason the closure is 14 and not 18: the host
-package's OWN `peerDependencies` name the host APPLICATION's packages
-(`dsh-agent`, `dsh-session`, `dsh-system-prompt`, `dsh-user-approval`), not the
-tool runtime's. They are excluded — they are not reachable from the tool
-runtime and the registry does not need them.
+What that means for the number 14: the host package's own `peerDependencies`
+name the host APPLICATION's packages (`dsh-agent`, `dsh-session`,
+`dsh-system-prompt`, `dsh-user-approval`), not the tool runtime's, and they
+are absent because the host package's WHOLE metadata is never consulted — not
+because one field of it is filtered out. The earlier wording ("the walk
+follows relative imports and excludes only the host package's own
+`peerDependencies`") overstated what the code does and was corrected in the
+library header, in the fixture's `method` and here. The walk was NOT
+re-implemented in this round: a deeper walk would measure a different closure
+and move the recorded baseline, and that belongs to the round that touches
+`index.js`.
 
 ### The host's own answers
 
@@ -45,6 +62,11 @@ runtime and the registry does not need them.
   `unsupported JSON schema: <node path> must be a boolean`. The rule it
   applies is at `dsh-tools/src/json-schema.ts:221-222`: an `additionalProperties`
   that is not a boolean is refused.
+- The node path in that message is PARSED out of the message TEXT by the
+  oracle (`test/lib/host-oracle.mjs:168` `violationPath`): the host returns no
+  path of its own, so the path is a heuristic that follows the host's wording
+  rather than a fact the host hands over. The fixture records that next to the
+  closure list (`method.nodePath`).
 - It reports ALL the violations of one schema in ONE message, separated by
   `'; '`. The oracle splits that message into one violation per part, so each
   violation carries its own node path.
@@ -129,12 +151,94 @@ over the occurrences after the first.
 - The runner's own refusal line ("the suite's deliberate stderr refusal
   line") is unaffected: the selection happens before the suites are spawned.
 
+## The fix round (2026-12-20, after the reviewer's verdict)
+
+The reviewer's verdict on the candidate `9202f3c` was ACCEPT WITH
+RESERVATIONS, with no blocking defect. Four findings were material; this
+round closes them.
+
+### F1 — the coverage reaches every definition the plugin registers
+
+The oracle used to enumerate the definitions with
+`buildSwarmToolDefinitions(ctx)`, which answers with the six swarm tools. The
+plugin registers a SEVENTH definition with the host: `enable_agent_teams`,
+registered at `index.js:3017` through `ctx.tools.include`, and no exported
+builder returns it.
+
+The enumeration now runs through the plugin's own `apply(ctx)`, driven against
+a capturing stub host (`test/host-oracle.test.mjs:85` `captureRegistrations`):
+the stub records the definitions the plugin passes to
+`ctx.tools.register(definition)` and the include sources it hands to
+`ctx.tools.include(source)`, and each source is asked for the definitions it
+SERVES for a live root scope (`source.getAll(scope)`). The teams switch is
+served that way, so the oracle asks the source for the definition, not for its
+name.
+
+`index.js` did not change, and `test/fixtures/health-baseline.json` is
+byte-identical: the enumeration is reached through `apply(ctx)` and nothing new
+is exported from `index.js`.
+
+The fixture's `coverage` records the seven definitions and where each one comes
+from (`registeredWithToolsRegister`, `servedByTheIncludeSource`). The suite
+fails when the set of definitions the plugin registers differs from
+`coverage.definitions` — a definition the plugin registers and the baseline
+does not name is a failure, not a gap.
+
+The recorded COMPLAINT set did not change: the teams definition's schemas are
+valid today (`parameters: { type: 'object', properties: {},
+additionalProperties: false }`, `output.schema: { type: 'string' }`), so the
+one known host complaint — the non-boolean `additionalProperties` in the
+`swarm_review` output schema at `index.js:2500` — is still the only one.
+
+### F2 — the written method matches the implemented method
+
+Three places describe the closure walk: the library header, the fixture's
+`method`, and this file. All three now say what the code does (see the closure
+section above). The walk itself was not re-implemented.
+
+A host that is found but cannot be imported is now REPORTED, not thrown:
+`openHostOracle()` answers `absent` or `unimportable`
+(`test/lib/host-oracle.mjs:187`), and the suite prints
+`SUITE ARM: host oracle = SKIPPED (<reason>)` with `SUITE CHECKS: 0` and exits
+0. The runner's final line then reads `ARM SKIPPED, NOT VERIFIED ...`, so a run
+that never measured does not read as a run that verified.
+
+### F3 — the central proof is reproducible FROM the repository
+
+The red proofs used to live only as scripts outside the candidate. The suite now
+carries the injections itself (`test/host-oracle.test.mjs:306`): it copies the
+bundle into a temporary directory, patches the COPY's `index.js`, and asks the
+host about the copy.
+
+- copy A: the `swarm_review` output schema's `repository` node gets an
+  `additionalProperties` that is not a boolean. The host must report a NEW
+  complaint at `schema.properties.repository.additionalProperties` that the
+  baseline does not record — with the host's own message.
+- copy B: the `counts` node's `additionalProperties: { type: 'number' }` becomes
+  `additionalProperties: false`. The recorded complaint at
+  `schema.properties.counts.additionalProperties` must DISAPPEAR, which the
+  suite reports as a failure — the signal the next sub-round (C-1) will raise.
+
+The repository's own `index.js` is never written to; the suite compares its
+bytes before and after the injections (`test/host-oracle.test.mjs:361`).
+
+### F4 — what the oracle does is said precisely
+
+- the offending node's path is PARSED from the host's message text; the host
+  returns no path of its own (see the host's own answers above);
+- the fixture's closure list is the MEASURED closure, and its limits are
+  written next to it (`method.closureLimits`), together with the four
+  `foreign` specifiers the walk records and does not follow
+  (`foreignSpecifiers`).
+
 ## Open questions left for the Coordinator
 
-- The requirement file still writes the sentence split with the stray
-  parentheses, and still says the oracle suite "asserts that every shipped
-  schema passes the host's own assertSupportedJsonSchema and that every
-  definition registers". Both need the amendment the Coordinator announced.
+- CLOSED (9b1b4de): the requirement file now writes the sentence split as
+  `/(?<=[.!?])\s+/` without the stray parentheses, and holds the oracle's
+  complaints to the recorded baseline in both directions.
+- The measured closure is a SCOPED approximation (see its limits above). A
+  deeper walk would measure a different closure and move the recorded
+  baseline; that belongs to the round that touches `index.js`.
 - The prompt budget records the corpus's 21 files by byte. Any edit to a
   prompt or skill file in a later round makes `test/prompt-budget.test.mjs`
   red until the fixture is updated — that is the rule working, not a defect,
