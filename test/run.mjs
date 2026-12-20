@@ -19,6 +19,13 @@
 // executed. A run that skipped an arm says so in that line, and that line
 // does not read "ALL SUITES PASSED": a run that skipped an arm never reads as
 // a run that verified it.
+//
+// The runner takes a subset:
+//
+//   node test/run.mjs --only swarm-tools,prompt-dedup
+//
+// The named suites run and nothing else runs; without `--only` every suite
+// runs, exactly as before.
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
@@ -61,6 +68,9 @@ const suites = [
   'skills.test.mjs',
   'reviewer-tools.test.mjs',
   'eval-runner.test.mjs',
+  'host-oracle.test.mjs',
+  'prompt-budget.test.mjs',
+  'runner-selection.test.mjs',
 ]
 
 /** The prefix a suite prints the checks it executed behind. */
@@ -68,10 +78,88 @@ const CHECKS_PREFIX = 'SUITE CHECKS: '
 /** The prefix a suite prints an arm it ran or skipped behind. */
 const ARM_PREFIX = 'SUITE ARM: '
 
+/** The usage the runner prints when the arguments are not usable. */
+const USAGE = 'USAGE: node test/run.mjs [--only <suite>[,<suite>...]]'
+
+/**
+ * The `--only` selection the arguments ask for.
+ *
+ * @param {string[]} args - the arguments after the script name.
+ * @returns {{ only: boolean, names: string[] } | null} null when the arguments
+ *   are not usable.
+ */
+function parseSelection(args) {
+  const names = []
+  let only = false
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index]
+    if (arg === '--only') {
+      const value = args[index + 1]
+      if (value === undefined) {
+        console.error('MISSING VALUE: --only needs the name of a suite')
+        console.error(USAGE)
+        return null
+      }
+      only = true
+      names.push(...splitNames(value))
+      index += 1
+      continue
+    }
+    if (arg.startsWith('--only=')) {
+      only = true
+      names.push(...splitNames(arg.slice('--only='.length)))
+      continue
+    }
+    console.error(`UNKNOWN ARGUMENT: ${arg}`)
+    console.error(USAGE)
+    return null
+  }
+  return { only, names }
+}
+
+/**
+ * The suite names a comma separated list names.
+ *
+ * @param {string} value - the comma separated list.
+ * @returns {string[]} the names.
+ */
+function splitNames(value) {
+  return value.split(',').map((part) => part.trim()).filter((part) => part.length > 0)
+}
+
+/**
+ * The suite file a name answers.
+ *
+ * A name answers a suite when it is the suite's file name, or the file name
+ * without its `.test.mjs` suffix.
+ *
+ * @param {string} name - the requested name.
+ * @returns {string | null} the suite file.
+ */
+function suiteFor(name) {
+  const wanted = name.endsWith('.test.mjs') ? name : `${name}.test.mjs`
+  return suites.includes(wanted) ? wanted : null
+}
+
 let failed = 0
 let checks = 0
 const perSuite = []
 const skippedArms = []
+
+const selection = parseSelection(process.argv.slice(2))
+if (selection === null) process.exit(2)
+
+const selected = new Set()
+for (const name of selection.names) {
+  const suite = suiteFor(name)
+  if (suite === null) {
+    console.log(`NO SUITE MATCHES: ${name}`)
+    continue
+  }
+  selected.add(suite)
+}
+// Without `--only` every suite runs, exactly as before.
+const selectedSuites = selection.only ? suites.filter((suite) => selected.has(suite)) : suites
 
 // The arms that measure a compiler need an interpreter. The host ships one
 // beside its own tools, and the suite adopts that payload before it spawns a
@@ -83,7 +171,7 @@ if (hostRuntime !== null) {
   console.log(`HOST RUNTIME: the installed host's payload = ${hostRuntime}`)
 }
 
-for (const suite of suites) {
+for (const suite of selectedSuites) {
   console.log(`\n=== ${suite} ===`)
   const result = spawnSync(process.execPath, [join(here, suite)], { stdio: ['inherit', 'pipe', 'inherit'] })
   const output = result.stdout === null ? '' : result.stdout.toString('utf8')
@@ -112,9 +200,11 @@ console.log('\n=== the size of this run ===')
 for (const entry of perSuite) console.log(`  ${entry.suite.padEnd(24)} ${entry.count} checks`)
 console.log(`  ${perSuite.length} test suites, ${checks} checks executed`)
 
-const total = suites.length
+const total = selectedSuites.length
 if (failed > 0) {
   console.log(`\n${failed} of ${total} SUITE(S) FAILED (${checks} checks executed)`)
+} else if (total === 0) {
+  console.log(`\nNO SUITE SELECTED (${total} suites, ${checks} checks)`)
 } else if (skippedArms.length > 0) {
   const names = skippedArms.map((entry) => `${entry.suite}: ${entry.arm}`).join('; ')
   console.log(`\nARM SKIPPED, NOT VERIFIED - ${names} - SUITES PASSED (${total} suites, ${checks} checks)`)

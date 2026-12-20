@@ -1,0 +1,250 @@
+{
+  "version": 1,
+  "round": "round-economics",
+  "updatedBy": "developer lane (round-economics)",
+  "updatedAt": "2026-12-20",
+  "method": {
+    "source": "test/lib/prompt-budget.mjs",
+    "corpus": "the 21 files the corpus patterns name, measured in LF-normalised UTF-8 bytes",
+    "paragraph": "a blank-line-separated block, whitespace collapsed, kept when the collapsed block is at least 100 characters",
+    "sentence": "the text split on /(?<=[.!?])\\s+/ - a look-behind with no capturing group - whitespace collapsed, kept when the collapsed sentence is at least 60 characters",
+    "duplicate": "the same normalised block in two different files",
+    "byteCost": "the bytes of the normalised block: bytesAllOccurrences counts every occurrence of a duplicated block, bytesAfterFirst counts the occurrences after the first",
+    "corpusRoot": "the DSH_PROMPT_CORPUS_ROOT environment seam, or the repository root when the seam is unset"
+  },
+  "corpus": {
+    "files": 21,
+    "totalBytes": 162909,
+    "perFileBytes": {
+      "craft/craft-notice.md": 731,
+      "prompt-overlay.md": 4990,
+      "skills/roles/coordinator.md": 4754,
+      "skills/roles/developer.md": 2749,
+      "skills/roles/reviewer.md": 2910,
+      "skills/roles/tester.md": 2701,
+      "skills/swarm-engineering/developer.md": 7277,
+      "skills/swarm-engineering/languages/go.md": 15414,
+      "skills/swarm-engineering/languages/java.md": 13737,
+      "skills/swarm-engineering/languages/python.md": 12971,
+      "skills/swarm-engineering/languages/rust.md": 14429,
+      "skills/swarm-engineering/languages/typescript.md": 14185,
+      "skills/swarm-engineering/reviewer.md": 5388,
+      "skills/swarm-engineering/shared.md": 13816,
+      "skills/swarm-engineering/tester.md": 6449,
+      "skills/workflow/swarm-author-skill.md": 4952,
+      "skills/workflow/swarm-correct.md": 8453,
+      "skills/workflow/swarm-create-verification-skill.md": 7204,
+      "skills/workflow/swarm-eval.md": 9923,
+      "swarm-prompt.md": 5958,
+      "worker-prompt.md": 3918
+    },
+    "duplicatedParagraphs": {
+      "groups": 2,
+      "bytesAllOccurrences": 1000,
+      "bytesAfterFirst": 681
+    },
+    "duplicatedSentences": {
+      "groups": 11,
+      "bytesAllOccurrences": 3622,
+      "bytesAfterFirst": 2569
+    }
+  },
+  "shippedPromptFiles": {
+    "files": 7,
+    "totalBytes": 27980,
+    "perFileBytes": {
+      "prompt-overlay.md": 4990,
+      "skills/roles/coordinator.md": 4754,
+      "skills/roles/developer.md": 2749,
+      "skills/roles/reviewer.md": 2910,
+      "skills/roles/tester.md": 2701,
+      "swarm-prompt.md": 5958,
+      "worker-prompt.md": 3918
+    },
+    "duplicatedParagraphs": {
+      "groups": 0,
+      "bytesAllOccurrences": 0,
+      "bytesAfterFirst": 0
+    },
+    "duplicatedSentences": {
+      "groups": 1,
+      "bytesAllOccurrences": 198,
+      "bytesAfterFirst": 132
+    }
+  },
+  "duplicateGroups": [
+    {
+      "kind": "paragraph",
+      "key": "69284ed4",
+      "label": "Everything here is a rule you can be shown to have followed or broken. If a piec",
+      "files": [
+        "skills/swarm-engineering/developer.md",
+        "skills/swarm-engineering/reviewer.md",
+        "skills/swarm-engineering/shared.md",
+        "skills/swarm-engineering/tester.md"
+      ],
+      "occurrences": 4,
+      "bytesAllOccurrences": 724,
+      "bytesAfterFirst": 543
+    },
+    {
+      "kind": "paragraph",
+      "key": "aed7b670",
+      "label": "The language file under `languages/` carries the idioms. The repository's own co",
+      "files": [
+        "skills/swarm-engineering/developer.md",
+        "skills/swarm-engineering/tester.md"
+      ],
+      "occurrences": 2,
+      "bytesAllOccurrences": 276,
+      "bytesAfterFirst": 138
+    },
+    {
+      "kind": "sentence",
+      "key": "07119d37",
+      "label": "Read the piece that matches what you are changing, before you change it.",
+      "files": [
+        "skills/swarm-engineering/languages/go.md",
+        "skills/swarm-engineering/languages/java.md",
+        "skills/swarm-engineering/languages/python.md",
+        "skills/swarm-engineering/languages/rust.md",
+        "skills/swarm-engineering/languages/typescript.md"
+      ],
+      "occurrences": 5,
+      "bytesAllOccurrences": 360,
+      "bytesAfterFirst": 288
+    },
+    {
+      "kind": "sentence",
+      "key": "18ce60ba",
+      "label": "If a piece cannot be checked, it is advice, not guidance — treat advice as optio",
+      "files": [
+        "skills/swarm-engineering/developer.md",
+        "skills/swarm-engineering/reviewer.md",
+        "skills/swarm-engineering/shared.md",
+        "skills/swarm-engineering/tester.md"
+      ],
+      "occurrences": 4,
+      "bytesAllOccurrences": 440,
+      "bytesAfterFirst": 330
+    },
+    {
+      "kind": "sentence",
+      "key": "1d5ae7b2",
+      "label": "* Take \"now\" as an argument, so the code can be tested at a fixed moment.",
+      "files": [
+        "skills/swarm-engineering/languages/go.md",
+        "skills/swarm-engineering/languages/typescript.md"
+      ],
+      "occurrences": 2,
+      "bytesAllOccurrences": 146,
+      "bytesAfterFirst": 73
+    },
+    {
+      "kind": "sentence",
+      "key": "2c80a019",
+      "label": "And a check whose guarding branch can never be reached never runs, so it reports",
+      "files": [
+        "skills/swarm-engineering/reviewer.md",
+        "skills/swarm-engineering/shared.md"
+      ],
+      "occurrences": 2,
+      "bytesAllOccurrences": 262,
+      "bytesAfterFirst": 131
+    },
+    {
+      "kind": "sentence",
+      "key": "35502f8c",
+      "label": "How to use this file The active role prompt and role skill own the **process** —",
+      "files": [
+        "skills/swarm-engineering/languages/go.md",
+        "skills/swarm-engineering/languages/java.md",
+        "skills/swarm-engineering/languages/python.md",
+        "skills/swarm-engineering/languages/rust.md",
+        "skills/swarm-engineering/languages/typescript.md"
+      ],
+      "occurrences": 5,
+      "bytesAllOccurrences": 975,
+      "bytesAfterFirst": 780
+    },
+    {
+      "kind": "sentence",
+      "key": "7168d9e9",
+      "label": "Everything here is a rule you can be shown to have followed or broken.",
+      "files": [
+        "skills/swarm-engineering/developer.md",
+        "skills/swarm-engineering/reviewer.md",
+        "skills/swarm-engineering/shared.md",
+        "skills/swarm-engineering/tester.md"
+      ],
+      "occurrences": 4,
+      "bytesAllOccurrences": 280,
+      "bytesAfterFirst": 210
+    },
+    {
+      "kind": "sentence",
+      "key": "a68e4243",
+      "label": "Before you plan, follow the worker handoff's skill discovery rule.",
+      "files": [
+        "skills/roles/developer.md",
+        "skills/roles/reviewer.md",
+        "skills/roles/tester.md"
+      ],
+      "occurrences": 3,
+      "bytesAllOccurrences": 198,
+      "bytesAfterFirst": 132
+    },
+    {
+      "kind": "sentence",
+      "key": "c0fd6f1a",
+      "label": "A brief that names a role and no piece leaves the lane guessing what good looks ",
+      "files": [
+        "skills/swarm-engineering/developer.md",
+        "skills/swarm-engineering/shared.md",
+        "skills/swarm-engineering/tester.md"
+      ],
+      "occurrences": 3,
+      "bytesAllOccurrences": 255,
+      "bytesAfterFirst": 170
+    },
+    {
+      "kind": "sentence",
+      "key": "c2cabc98",
+      "label": "The repository's own conventions win where they disagree with any of these files",
+      "files": [
+        "skills/swarm-engineering/developer.md",
+        "skills/swarm-engineering/tester.md"
+      ],
+      "occurrences": 2,
+      "bytesAllOccurrences": 162,
+      "bytesAfterFirst": 81
+    },
+    {
+      "kind": "sentence",
+      "key": "c6ff387c",
+      "label": "* A dependency you cannot explain is a dependency you cannot remove.",
+      "files": [
+        "skills/swarm-engineering/languages/java.md",
+        "skills/swarm-engineering/languages/python.md"
+      ],
+      "occurrences": 2,
+      "bytesAllOccurrences": 136,
+      "bytesAfterFirst": 68
+    },
+    {
+      "kind": "sentence",
+      "key": "fabc02b9",
+      "label": "Everything here is checkable — if a rule cannot be checked, treat it as advice r",
+      "files": [
+        "skills/swarm-engineering/languages/go.md",
+        "skills/swarm-engineering/languages/java.md",
+        "skills/swarm-engineering/languages/python.md",
+        "skills/swarm-engineering/languages/typescript.md"
+      ],
+      "occurrences": 4,
+      "bytesAllOccurrences": 408,
+      "bytesAfterFirst": 306
+    }
+  ],
+  "note": "The recorded budget of the corpus the plugin ships. The corpus-wide figures of the requirement (2 duplicated paragraphs over 1 000 bytes, 11 duplicated sentences over 3 622 bytes) count EVERY occurrence of a duplicated block; the seven shipped prompt files' figure (1 duplicated sentence over 132 bytes) counts the occurrences AFTER THE FIRST. This file records both accountings for every group, and the checker holds both, so every recorded number stays checkable. The bytes of a block are the bytes of its normalised (whitespace-collapsed) form, which is the form a duplicate is defined on. The existing prompt-dedup suite keeps its own rule: the three prompt documents hold no duplicated paragraph."
+}

@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "round": "round-economics",
+  "updatedBy": "developer lane (round-economics)",
+  "updatedAt": "2026-12-20",
+  "method": {
+    "source": "test/lib/host-oracle.mjs",
+    "appliesTo": "the tool definitions this plugin ships, built with buildSwarmToolDefinitions(hostCtx({...}))",
+    "container": "the installed host's app.asar, found through test/lib/host-cordis.mjs",
+    "closure": "the runtime import closure of @deepseek-ai/dsh-tools, measured from the container: the reachable module graph of the package's entry files, plus the @deepseek-ai names in the dependency metadata of the packages in that graph, except the host package's own peerDependencies",
+    "hostRules": "the host's own assertSupportedJsonSchema (dsh-tools/lib/index.js) and the host's own NativeToolRegistry (dsh-tools/lib/pipeline.js), imported from the extracted tree",
+    "reference": "dsh-tools/src/json-schema.ts refuses an additionalProperties that is not a boolean"
+  },
+  "hostPackage": "@deepseek-ai/dsh-tools",
+  "runtimeClosure": [
+    "cordis",
+    "cordis-plugin-include",
+    "cordis-plugin-loader",
+    "cosmokit",
+    "dsh-brand",
+    "dsh-error",
+    "dsh-llm",
+    "dsh-scope",
+    "dsh-timeout",
+    "dsh-tools",
+    "dsh-typert-protocol",
+    "dsh-util-crypto",
+    "dsh-util-values",
+    "schemastery"
+  ],
+  "schemaViolations": [
+    {
+      "tool": "swarm_review",
+      "kind": "output.schema",
+      "path": "schema.properties.counts.additionalProperties",
+      "message": "schema.properties.counts.additionalProperties must be a boolean"
+    }
+  ],
+  "refusedRegistrations": [
+    {
+      "tool": "swarm_review",
+      "reason": "unsupported JSON schema: schema.properties.counts.additionalProperties must be a boolean"
+    }
+  ],
+  "note": "This file is a RECORDED SET OF KNOWN HOST COMPLAINTS, not a claim that the plugin is clean. The host refuses one definition today: the swarm_review output schema carries an additionalProperties that is not a boolean, at index.js:2497-2501, and the host's own registry refuses the registration for that reason. The suite fails when a complaint appears that this file does not record, and when a recorded complaint disappears without this file being updated - the round that fixes the swarm_review schema (C-1) updates this file."
+}

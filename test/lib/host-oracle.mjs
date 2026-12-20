@@ -1,0 +1,431 @@
+/**
+ * The host's own oracle: does the installed host accept what this plugin ships?
+ *
+ * The oracle never re-implements the host's rules. It extracts the runtime
+ * import closure of the installed host's `@deepseek-ai/dsh-tools` package out
+ * of the host's `app.asar` container into a temporary
+ * `node_modules/@deepseek-ai/<name>` layout, imports the host's OWN modules
+ * from that tree, and then asks the host:
+ *
+ *   - `assertSupportedJsonSchema(schema)` from `@deepseek-ai/dsh-tools/lib/index.js`
+ *   - `NativeToolRegistry` from `@deepseek-ai/dsh-tools/lib/pipeline.js`
+ *
+ * The layout matters: the host's packages import each other by SCOPED name, so
+ * extracting only `dsh-tools` fails with
+ * `Error [ERR_MODULE_NOT_FOUND]: Cannot find package '@deepseek-ai/dsh-scope'`.
+ *
+ * The closure is measured, not assumed. It is the runtime import closure of
+ * `@deepseek-ai/dsh-tools`:
+ *
+ *   1. the reachable module graph from the host package's entry files
+ *      (its `exports` map and `main`), following relative imports and
+ *      `@deepseek-ai/<name>` imports; then
+ *   2. every `@deepseek-ai/<name>` named in the dependency metadata
+ *      (`dependencies`, `peerDependencies`, `optionalDependencies`) of a
+ *      package in that graph - EXCEPT the host package's own
+ *      `peerDependencies`, which name the host APPLICATION's packages
+ *      (`dsh-agent`, `dsh-session`, `dsh-system-prompt`, `dsh-user-approval`),
+ *      not the tool runtime's.
+ *
+ * On the installed host this measures 14 packages: cordis,
+ * cordis-plugin-include, cordis-plugin-loader, cosmokit, dsh-brand, dsh-error,
+ * dsh-llm, dsh-scope, dsh-timeout, dsh-tools, dsh-typert-protocol,
+ * dsh-util-crypto, dsh-util-values, schemastery.
+ *
+ * The oracle answers three questions:
+ *
+ *   - which schema of the shipped tool definitions the host refuses, and at
+ *     which node (the host's own message, with the offending node's path);
+ *   - which shipped tool definition the host's own registry refuses, and why;
+ *   - what the host could not be asked at all (no installed host, or a host
+ *     whose tree the oracle could not import).
+ */
+
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+import { extractAsarTree, readAsarFile, readAsarHeader } from './asar.mjs'
+import { asarCandidates } from './host-cordis.mjs'
+
+export const HOST_SCOPE = '@deepseek-ai'
+export const HOST_PACKAGE = 'dsh-tools'
+export const HOST_SCOPE_PREFIX = `${HOST_SCOPE}/`
+
+/** The host's own schema check, and the host's own registry. */
+const HOST_ENTRY = [
+  "export { assertSupportedJsonSchema } from './node_modules/@deepseek-ai/dsh-tools/lib/index.js'",
+  "export { NativeToolRegistry } from './node_modules/@deepseek-ai/dsh-tools/lib/pipeline.js'",
+].join('\n')
+
+/** Every way a package names another package, in source order. */
+const IMPORT_PATTERNS = [
+  /\bfrom\s*['"]([^'"\n]+)['"]/g,
+  /\bimport\s*\(\s*['"]([^'"\n]+)['"]\s*\)/g,
+  /\bimport\s+['"]([^'"\n]+)['"]/g,
+  /\brequire\s*\(\s*['"]([^'"\n]+)['"]\s*\)/g,
+]
+
+/** The host's violation text always names the constraint after the node path. */
+const CONSTRAINT_MARKER = / (?:must be|is not|is circular|cannot|requires)\b/
+
+/**
+ * The installed host container, or null when this machine has none.
+ *
+ * @returns {string | null} the path of the host's `app.asar`
+ */
+export function findHostContainer() {
+  for (const candidate of asarCandidates()) {
+    if (existsSync(candidate)) return candidate
+  }
+  return null
+}
+
+/**
+ * The host's own answer about the schemas this plugin ships.
+ *
+ * @typedef {object} SchemaViolation
+ * @property {string} tool the tool definition the schema belongs to
+ * @property {'parameters' | 'output.schema'} kind the schema that was refused
+ * @property {string} path the offending node's path inside the schema
+ * @property {string} message the host's own message, without the prefix
+ *
+ * @typedef {object} RefusedRegistration
+ * @property {string} tool the tool definition the host refused
+ * @property {string} reason the host's own reason
+ */
+
+/**
+ * Ask the host about every schema and every definition the plugin ships.
+ *
+ * The oracle REPORTS the host's complaints. It does not decide whether they
+ * matter - the suite holds the complaints to a recorded baseline.
+ *
+ * @param {object} oracle the open host oracle
+ * @param {Array<object>} definitions the built tool definitions
+ * @returns {{ schemaViolations: SchemaViolation[], refusedRegistrations: RefusedRegistration[] }}
+ */
+export function inspectDefinitions(oracle, definitions) {
+  const schemaViolations = []
+  const refusedRegistrations = []
+
+  for (const definition of definitions) {
+    const name = String(definition?.name ?? '(unnamed)')
+    const schemas = [
+      ['parameters', definition?.parameters],
+      ['output.schema', definition?.output?.schema],
+    ]
+    for (const [kind, schema] of schemas) {
+      if (schema === undefined || schema === null) continue
+      for (const message of violationMessages(schema, oracle)) {
+        schemaViolations.push({ tool: name, kind, path: violationPath(message), message })
+      }
+    }
+  }
+
+  const registry = new oracle.NativeToolRegistry('dsh-swarm-workflow oracle')
+  for (const definition of definitions) {
+    try {
+      registry.register(definition)
+    } catch (error) {
+      refusedRegistrations.push({
+        tool: String(definition?.name ?? '(unnamed)'),
+        reason: String(error?.message ?? error),
+      })
+    }
+  }
+
+  return { schemaViolations, refusedRegistrations }
+}
+
+/**
+ * The path of the offending node inside the host's own message.
+ *
+ * The host's messages read `schema.properties.counts.additionalProperties must
+ * be a boolean`: everything before the constraint names the node.
+ *
+ * @param {string} message the host's violation text
+ * @returns {string} the node path
+ */
+export function violationPath(message) {
+  const at = message.search(CONSTRAINT_MARKER)
+  return at === -1 ? message : message.slice(0, at)
+}
+
+/**
+ * Open the installed host and import its own modules.
+ *
+ * @returns {Promise<object | null>} null when no installed host was found
+ */
+export async function openHostOracle() {
+  const container = findHostContainer()
+  if (container === null) return null
+
+  const { header, base } = await readAsarHeader(container)
+  const packages = scopePackages(header)
+  if (!packages.has(HOST_PACKAGE)) return null
+
+  const closure = computeClosure({ container, header, packages })
+  const root = mkdtempSync(join(tmpdir(), 'dsh-host-oracle-'))
+  try {
+    for (const name of closure.names) {
+      const destination = join(root, 'node_modules', HOST_SCOPE, name)
+      extractAsarTree(container, header, base, packages.get(name), destination)
+    }
+    const entry = join(root, 'host-entry.mjs')
+    writeFileSync(entry, HOST_ENTRY, 'utf8')
+    const module = await import(pathToFileURL(entry).href)
+    if (typeof module.assertSupportedJsonSchema !== 'function') {
+      throw new Error('the host does not export assertSupportedJsonSchema')
+    }
+    if (typeof module.NativeToolRegistry !== 'function') {
+      throw new Error('the host does not export NativeToolRegistry')
+    }
+    return {
+      container,
+      closure,
+      foreign: closure.foreign,
+      assertSupportedJsonSchema: module.assertSupportedJsonSchema,
+      NativeToolRegistry: module.NativeToolRegistry,
+      close() {
+        rmSync(root, { recursive: true, force: true })
+      },
+    }
+  } catch (error) {
+    rmSync(root, { recursive: true, force: true })
+    throw error
+  }
+}
+
+/**
+ * The host's own violation texts for one schema.
+ *
+ * @param {object} schema the schema to check
+ * @param {object} oracle the open host oracle
+ * @returns {string[]} the violation texts, without the host's prefix
+ */
+function violationMessages(schema, oracle) {
+  try {
+    oracle.assertSupportedJsonSchema(schema)
+    return []
+  } catch (error) {
+    const text = String(error?.message ?? error)
+    const prefix = 'unsupported JSON schema: '
+    const body = text.startsWith(prefix) ? text.slice(prefix.length) : text
+    return body.split('; ').map((part) => part.trim()).filter((part) => part.length > 0)
+  }
+}
+
+/**
+ * Every `@deepseek-ai` package the container carries, keyed by package name.
+ *
+ * @param {object} header the asar header
+ * @returns {Map<string, string>} package name to its path inside the container
+ */
+function scopePackages(header) {
+  const packages = new Map()
+  const walk = (node, path) => {
+    for (const [name, entry] of Object.entries(node.files ?? {})) {
+      if (entry.files === undefined) continue
+      const child = path === '' ? name : `${path}/${name}`
+      if (child.endsWith(`/${HOST_SCOPE}`)) {
+        for (const [scoped, scopedEntry] of Object.entries(entry.files ?? {})) {
+          if (scopedEntry.files === undefined) continue
+          if (!packages.has(scoped)) packages.set(scoped, `${child}/${scoped}`)
+        }
+      }
+      walk(entry, child)
+    }
+  }
+  walk(header, '')
+  return packages
+}
+
+/**
+ * The runtime import closure of the host package, measured from the container.
+ *
+ * @param {object} input the container, its header and its scoped packages
+ * @returns {{ names: string[], foreign: string[] }} the closure and the
+ *   unscoped bare specifiers the closure's sources name
+ */
+function computeClosure({ container, header, packages }) {
+  const core = new Set()
+  const scanned = new Set()
+  const importQueue = [HOST_PACKAGE]
+  const metadataQueue = []
+  const foreign = new Set()
+
+  const scanFile = (packageName, relativeFile) => {
+    const packagePath = packages.get(packageName)
+    if (packagePath === undefined) return
+    const text = readAsarFile(container, `${packagePath}/${relativeFile}`)
+    if (text === null) return
+    for (const specifier of importSpecifiers(text)) {
+      if (specifier.startsWith(HOST_SCOPE_PREFIX)) {
+        const dependency = specifier.slice(HOST_SCOPE_PREFIX.length)
+        if (packages.has(dependency)) importQueue.push(dependency)
+        continue
+      }
+      if (specifier.startsWith('.') || specifier.startsWith('/')) continue
+      if (/^(node:|data:|file:)/.test(specifier)) continue
+      foreign.add(specifier)
+    }
+  }
+
+  const scanPackage = (packageName) => {
+    if (scanned.has(packageName)) return
+    scanned.add(packageName)
+    const packagePath = packages.get(packageName)
+    const files = packageFiles(header, packagePath)
+    const manifest = readManifest(container, packagePath)
+    for (const relative of entryFiles(manifest, files)) scanFile(packageName, relative)
+    if (packageName !== HOST_PACKAGE) {
+      for (const dependency of metadataNames(manifest)) {
+        if (packages.has(dependency)) metadataQueue.push(dependency)
+      }
+    }
+  }
+
+  while (importQueue.length > 0 || metadataQueue.length > 0) {
+    while (importQueue.length > 0) {
+      const name = importQueue.shift()
+      if (core.has(name)) continue
+      core.add(name)
+      scanPackage(name)
+    }
+    while (metadataQueue.length > 0) {
+      const name = metadataQueue.shift()
+      if (scanned.has(name)) continue
+      scanned.add(name)
+      const packagePath = packages.get(name)
+      const files = packageFiles(header, packagePath)
+      const manifest = readManifest(container, packagePath)
+      for (const relative of entryFiles(manifest, files)) scanFile(name, relative)
+    }
+  }
+
+  return { names: [...scanned].sort(), foreign: [...foreign].sort() }
+}
+
+/**
+ * The package specifiers a source file names.
+ *
+ * @param {string} text the file's text
+ * @returns {string[]} the specifiers, in source order
+ */
+function importSpecifiers(text) {
+  const specifiers = []
+  for (const pattern of IMPORT_PATTERNS) {
+    pattern.lastIndex = 0
+    let match = pattern.exec(text)
+    while (match !== null) {
+      specifiers.push(match[1])
+      match = pattern.exec(text)
+    }
+  }
+  return specifiers
+}
+
+/**
+ * A package's entry files: its `exports` map and its `main`.
+ *
+ * @param {object | null} manifest the package's `package.json`
+ * @param {string[]} files the files the package carries
+ * @returns {string[]} the entry files, relative to the package root
+ */
+function entryFiles(manifest, files) {
+  const candidates = new Set()
+  const collect = (value) => {
+    if (typeof value === 'string') {
+      if (value.endsWith('.js')) candidates.add(value.replace(/^\.\//, ''))
+      return
+    }
+    if (value !== null && typeof value === 'object') {
+      for (const item of Object.values(value)) collect(item)
+    }
+  }
+  if (manifest !== null) {
+    collect(manifest.exports)
+    if (typeof manifest.main === 'string' && manifest.main.endsWith('.js')) {
+      candidates.add(manifest.main.replace(/^\.\//, ''))
+    }
+  }
+  return [...candidates].filter((relative) => files.includes(relative))
+}
+
+/**
+ * The `@deepseek-ai` names a package names in its dependency metadata.
+ *
+ * @param {object | null} manifest the package's `package.json`
+ * @returns {string[]} the scoped dependency names
+ */
+function metadataNames(manifest) {
+  if (manifest === null) return []
+  const names = new Set()
+  for (const field of ['dependencies', 'peerDependencies', 'optionalDependencies']) {
+    for (const name of Object.keys(manifest[field] ?? {})) {
+      if (name.startsWith(HOST_SCOPE_PREFIX)) names.add(name.slice(HOST_SCOPE_PREFIX.length))
+    }
+  }
+  return [...names]
+}
+
+/**
+ * A package's `package.json`, read out of the container.
+ *
+ * @param {string} container the host container
+ * @param {string} packagePath the package's path inside the container
+ * @returns {object | null} the manifest
+ */
+function readManifest(container, packagePath) {
+  const text = readAsarFile(container, `${packagePath}/package.json`)
+  if (text === null) return null
+  try {
+    return JSON.parse(text)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The files a package carries, relative to the package root.
+ *
+ * @param {object} header the asar header
+ * @param {string} packagePath the package's path inside the container
+ * @returns {string[]} the relative file names
+ */
+function packageFiles(header, packagePath) {
+  const files = []
+  const walk = (node, path) => {
+    for (const [name, entry] of Object.entries(node.files ?? {})) {
+      const child = path === '' ? name : `${path}/${name}`
+      if (entry.files === undefined) {
+        files.push(child)
+        continue
+      }
+      walk(entry, child)
+    }
+  }
+  const root = entryAt(header, packagePath)
+  if (root === null) return files
+  walk(root, '')
+  return files
+}
+
+/**
+ * One entry of the asar header.
+ *
+ * @param {object} header the asar header
+ * @param {string} path the path inside the container
+ * @returns {object | null} the entry
+ */
+function entryAt(header, path) {
+  let node = header
+  for (const part of path.split('/')) {
+    const next = node.files?.[part]
+    if (next === undefined) return null
+    node = next
+  }
+  return node
+}
