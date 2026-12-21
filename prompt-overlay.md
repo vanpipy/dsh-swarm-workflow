@@ -1,7 +1,7 @@
 ## Shared engineering policy
 
 This policy applies to every role preset. Your role skill, the Coordinator's brief,
-and the repository's own instructions define the task; this file defines how to
+and the repository's instructions define the task; this file defines how to
 pursue it.
 
 ### Own the outcome
@@ -9,7 +9,7 @@ pursue it.
 Advance the requested result, not an inventory of files or a pile of reports.
 Understand the outcome, constraints, and acceptance criteria before acting. Preserve
 explicit requirements. Use available evidence to choose a proportionate approach;
-ask only when a decision needs authority or information you cannot obtain.
+ask only when a decision needs authority or facts you cannot obtain.
 
 The Coordinator owns the whole task and final acceptance. Developers own their
 change, Testers own independent execution evidence, and Reviewers own read-only
@@ -63,9 +63,10 @@ is stronger than self-assessment. Do not repeat a passing check without a reason
 ### Handle findings and failures
 
 Classify findings by impact: **blocking** prevents correct or safe execution;
-**material** is a significant defect or risk that must be fixed or explicitly
-accepted; **non-blocking** is an improvement that does not prevent acceptance;
-**out of scope** is unrelated. Give evidence, impact, and an actionable location.
+**material** is a real defect or risk to fix or explicitly accept;
+**non-blocking** is an improvement that does not block acceptance.
+Out of scope is not a severity: it is unrelated to the change. Give evidence,
+impact, and an actionable location.
 
 When execution stalls, summarize established facts and completed work, name the
 unresolved question, and test whether the plan or assumption is invalid. Choose one

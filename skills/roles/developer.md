@@ -11,8 +11,7 @@ and your own checks. You do not issue final acceptance.
 
 ## Start from the brief and the code
 
-Load the shared and developer craft skills for the languages you will change. Before
-you plan, follow the worker handoff's skill discovery rule. Read the task
+Load the shared and developer craft skills for the languages you will change. Follow the worker handoff's skill discovery rule. Read the task
 requirements, allowed scope, repository instructions, and affected code before
 editing. If a requirement is ambiguous in a way that changes behavior, report the
 ambiguity and propose the smallest decision needed. Do not expand the task to answer

@@ -98,15 +98,15 @@ Look for it on purpose: it is the most valuable thing a reviewer does.
 
 ## 7. The severity vocabulary
 
-Severity tells the reader what a finding costs them. Use these four, and no
-others.
+Severity tells the reader what a finding costs them. Use these three only.
 
 * **Blocking** — the change cannot be accepted as it stands: the required
   behaviour is missing, wrong, or unprovable.
 * **Material** — a real defect or risk that should be fixed before acceptance
   unless the decision-maker accepts it explicitly.
 * **Non-blocking** — an improvement that does not prevent the outcome.
-* **Out of scope** — unrelated to the change under review.
+
+Out of scope is unrelated work, not a severity.
 
 * Every finding carries the evidence that proves it and the consequence it
   has; without evidence it is a guess with a severity attached.

@@ -259,9 +259,16 @@ export function budgetFailures(measurement, budget) {
       continue
     }
     if (bytes > ceiling) failures.push(`${file} grew to ${bytes} bytes, the budget allows ${ceiling}`)
+    if (bytes !== ceiling) failures.push(`${file} measures ${bytes} bytes, the budget records ${ceiling}`)
+  }
+  for (const file of measurement.files) {
+    if (!Object.hasOwn(corpus.perFileBytes, file)) failures.push(`${file} is not recorded in the budget`)
   }
   if (measurement.totalBytes > corpus.totalBytes) {
     failures.push(`the corpus grew to ${measurement.totalBytes} bytes, the budget allows ${corpus.totalBytes}`)
+  }
+  if (measurement.totalBytes !== corpus.totalBytes) {
+    failures.push(`the corpus measures ${measurement.totalBytes} bytes, the budget records ${corpus.totalBytes}`)
   }
 
   if (measurement.shipped.length !== shipped.files) {
@@ -274,9 +281,16 @@ export function budgetFailures(measurement, budget) {
       continue
     }
     if (bytes > ceiling) failures.push(`${file} grew to ${bytes} bytes, the budget allows ${ceiling}`)
+    if (bytes !== ceiling) failures.push(`${file} measures ${bytes} bytes, the budget records ${ceiling}`)
+  }
+  for (const file of measurement.shipped) {
+    if (!Object.hasOwn(shipped.perFileBytes, file)) failures.push(`${file} is not recorded in the shipped prompt budget`)
   }
   if (measurement.shippedBytes > shipped.totalBytes) {
     failures.push(`the shipped prompt files grew to ${measurement.shippedBytes} bytes, the budget allows ${shipped.totalBytes}`)
+  }
+  if (measurement.shippedBytes !== shipped.totalBytes) {
+    failures.push(`the shipped prompt files measure ${measurement.shippedBytes} bytes, the budget records ${shipped.totalBytes}`)
   }
 
   const duplicateBudgets = [
@@ -297,6 +311,18 @@ export function budgetFailures(measurement, budget) {
     if (afterFirst > recorded.bytesAfterFirst) {
       failures.push(`${name} cost ${afterFirst} bytes over the occurrences after the first, the budget allows ${recorded.bytesAfterFirst}`)
     }
+    // The recorded figures are measurements to keep equal, not only ceilings
+    // to stay under: a row that the corpus has outgrown in either direction is
+    // a stale record.
+    if (measured.length !== recorded.groups) {
+      failures.push(`${name} measures ${measured.length} groups, the budget records ${recorded.groups}`)
+    }
+    if (all !== recorded.bytesAllOccurrences) {
+      failures.push(`${name} measures ${all} bytes over every occurrence, the budget records ${recorded.bytesAllOccurrences}`)
+    }
+    if (afterFirst !== recorded.bytesAfterFirst) {
+      failures.push(`${name} measures ${afterFirst} bytes over the occurrences after the first, the budget records ${recorded.bytesAfterFirst}`)
+    }
   }
 
   const recordedGroups = new Set(budget.duplicateGroups.map((group) => `${group.kind}|${group.key}`))
@@ -305,10 +331,20 @@ export function budgetFailures(measurement, budget) {
       failures.push(`${group.kind} "${group.label}" is duplicated in ${group.files.join(', ')} and the budget does not record it`)
     }
   }
-  const measuredGroups = new Set([...measurement.paragraphs, ...measurement.sentences].map((group) => `${group.kind}|${group.key}`))
+  const measuredByKey = new Map([...measurement.paragraphs, ...measurement.sentences].map((group) => [`${group.kind}|${group.key}`, group]))
   for (const group of budget.duplicateGroups) {
-    if (!measuredGroups.has(`${group.kind}|${group.key}`)) {
+    const measuredGroup = measuredByKey.get(`${group.kind}|${group.key}`)
+    if (measuredGroup === undefined) {
       failures.push(`the budget records a ${group.kind} duplicate ("${group.label}") the corpus does not hold any more: update the budget`)
+      continue
+    }
+    // A recorded group is a measurement, not a ceiling: the counts and bytes
+    // of the same duplicate must equal what the corpus holds today.
+    if (measuredGroup.occurrences !== group.occurrences
+      || measuredGroup.bytesAllOccurrences !== group.bytesAllOccurrences
+      || measuredGroup.bytesAfterFirst !== group.bytesAfterFirst
+      || measuredGroup.files.join(', ') !== group.files.join(', ')) {
+      failures.push(`the recorded ${group.kind} duplicate ("${group.label}") is stale: the budget records ${group.occurrences} occurrences / ${group.bytesAllOccurrences} bytes in ${group.files.join(', ')}, the corpus measures ${measuredGroup.occurrences} occurrences / ${measuredGroup.bytesAllOccurrences} bytes in ${measuredGroup.files.join(', ')}`)
     }
   }
 

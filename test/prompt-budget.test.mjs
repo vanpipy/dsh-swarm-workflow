@@ -10,7 +10,8 @@
 // fails. The suite also proves the check can fail: each of those three
 // faults is injected into a COPY of the corpus, outside the repository, and
 // the checker has to refuse the copy. The repository's own corpus is never
-// touched by an injection.
+// touched by an injection. The recorded duplicate groups are measurements to
+// keep equal, not just ceilings: a stale occurrence or byte count is refused.
 //
 // The existing prompt-dedup suite keeps its own rule: the three prompt
 // documents hold no duplicated paragraph. This suite adds to that rule, it
@@ -136,6 +137,57 @@ try {
   check('a sentence copied into another file is refused',
     copiedFailures.some((failure) => failure.includes('the budget does not record it')),
     copiedFailures.join(' ; '))
+
+  // Fault D: the duplicated worker-handoff sentence is restored into two role
+  // files. The seven shipped files must hold no duplicated sentence.
+  const restoredRoot = join(scratch, 'restored')
+  mkdirSync(restoredRoot, { recursive: true })
+  copyCorpus(shippedRoot, restoredRoot, shipped.files)
+  const restoredSentence = "Before you plan, follow the worker handoff's skill discovery rule."
+  for (const roleFile of ['skills/roles/developer.md', 'skills/roles/tester.md']) {
+    const roleText = readFileSync(join(restoredRoot, roleFile), 'utf8')
+    writeFileSync(join(restoredRoot, roleFile), `${roleText}\n${restoredSentence}\n`, 'utf8')
+  }
+  const restored = measure(restoredRoot)
+  const restoredFailures = budgetFailures(restored, budget)
+  check('a duplicated sentence restored into the seven shipped files is refused',
+    restored.shippedSentences.length === 1
+    && restoredFailures.some((failure) => failure.includes('shipped duplicated sentences grew to')),
+    restoredFailures.join(' ; '))
+
+  // Fault E: a recorded duplicate group goes stale in its occurrence count.
+  const staleCount = structuredClone(budget)
+  const counted = staleCount.duplicateGroups.find((group) => group.kind === 'sentence')
+  counted.occurrences += 1
+  const staleCountFailures = budgetFailures(shipped, staleCount)
+  check('a recorded duplicate group with a stale occurrence count is refused',
+    staleCountFailures.some((failure) => failure.includes('is stale')
+      && failure.includes('the budget records')
+      && failure.includes(counted.label)),
+    staleCountFailures.join(' ; '))
+
+  // Fault F: a recorded duplicate group goes stale in its byte count.
+  const staleBytes = structuredClone(budget)
+  const measuredGroup = staleBytes.duplicateGroups.find((group) => group.kind === 'paragraph')
+  measuredGroup.bytesAllOccurrences += 1
+  const staleBytesFailures = budgetFailures(shipped, staleBytes)
+  check('a recorded duplicate group with a stale byte count is refused',
+    staleBytesFailures.some((failure) => failure.includes('is stale')
+      && failure.includes('the budget records')
+      && failure.includes(measuredGroup.label)),
+    staleBytesFailures.join(' ; '))
+
+  // Fault G: a recorded per-file byte count is larger than the tree measures,
+  // so a one-sided ceiling would accept it.
+  const looseCeiling = structuredClone(budget)
+  looseCeiling.corpus.perFileBytes['swarm-prompt.md'] += 1
+  const looseFailures = budgetFailures(shipped, looseCeiling)
+  // The exact corpus-side message: the shipped-file equality reports its own
+  // line for the same file, and that line must not stand in for this one.
+  const corpusMessage = 'swarm-prompt.md measures 5950 bytes, the budget records 5951'
+  check('a recorded byte count that is larger than the measurement is refused',
+    looseFailures.some((failure) => failure.includes(corpusMessage)),
+    looseFailures.join(' ; '))
 } finally {
   rmSync(scratch, { recursive: true, force: true })
 }
@@ -146,6 +198,11 @@ const unrecorded = [...measuredGroups].filter((key) => !recordedGroups.has(key))
 check('every duplicate the corpus holds is recorded in the budget',
   unrecorded.length === 0,
   unrecorded.join(' ; '))
+check('the seven shipped prompt files hold no duplicated sentence',
+  shipped.shippedSentences.length === 0
+  && budget.shippedPromptFiles.duplicatedSentences.groups === 0
+  && budget.shippedPromptFiles.duplicatedSentences.bytesAllOccurrences === 0,
+  `${shipped.shippedSentences.length} measured, ${budget.shippedPromptFiles.duplicatedSentences.groups} recorded`)
 
 console.log(`SUITE CHECKS: ${checks.length}`)
 console.log(failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECK(S) FAILED`)

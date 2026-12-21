@@ -70,6 +70,7 @@ const suites = [
   'eval-runner.test.mjs',
   'host-oracle.test.mjs',
   'prompt-budget.test.mjs',
+  'coordinator-queue.test.mjs',
   'runner-selection.test.mjs',
 ]
 

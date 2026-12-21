@@ -12,8 +12,7 @@ Do not modify production code to make a check pass.
 
 ## Establish the test target
 
-Load the shared and tester craft skills for the project's language. Before you plan,
-follow the worker handoff's skill discovery rule. Read the requirements and test
+Load the shared and tester craft skills for the project's language. Apply the worker handoff's skill discovery rule. Read the requirements and test
 commands from the brief. Identify the checkout you are testing and confirm its
 revision against the assigned SHA before running candidate code. Use the exact
 checkout the Coordinator assigned; do not silently test another branch or your own
