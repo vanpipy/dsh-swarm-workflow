@@ -7,6 +7,7 @@
 // skills as text. Every expected value is written here independently of the
 // module, so weakening the module cannot silently weaken the check.
 import * as rolePolicy from '../role-policy.js'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -45,11 +46,97 @@ function collapse(text) {
   return text.replace(/\s+/g, ' ').trim()
 }
 
+/**
+ * Read which role each shipped preset wires to the role-policy plugin.
+ *
+ * This is deliberately a reader of the small YAML subset the patch uses for
+ * plugin entries: an inline `config: { role: ... }` or a block `role:` key.
+ * Anything else is reported as a missing role rather than guessed, so the
+ * structural check below fails closed on an unreadable wiring.
+ * @param {string} patchText - cordis.patch.yml with LF line endings.
+ * @returns {Map<string, string[]>} policy role values found in each preset.
+ */
+function presetPolicyWiring(patchText) {
+  const blocks = new Map()
+  let preset = null
+  let lines = []
+  const flush = () => {
+    if (preset !== null) blocks.set(preset, lines)
+    preset = null
+    lines = []
+  }
+  for (const line of patchText.split('\n')) {
+    const opening = line.match(/^    - id:\s+preset-swarm-([a-z]+)\s*$/)
+    if (opening) {
+      flush()
+      preset = opening[1]
+      continue
+    }
+    if (preset === null) continue
+    if (/^    - id:\s+\S/.test(line)) {
+      flush()
+      continue
+    }
+    lines.push(line)
+  }
+  flush()
+
+  const wired = new Map()
+  for (const [role, block] of blocks) {
+    const roles = []
+    for (let index = 0; index < block.length; index += 1) {
+      const nameLine = block[index].match(/^(\s+)name:\s*(['"]?)dsh-swarm-workflow\/role-policy\2\s*$/)
+      if (!nameLine) continue
+      const nameIndent = nameLine[1].length
+      let found = '<missing-role>'
+      for (let cursor = index + 1; cursor < block.length; cursor += 1) {
+        const line = block[cursor]
+        if (line.trim() === '') continue
+        const indent = line.match(/^ */)[0].length
+        if (indent < nameIndent) break
+        if (indent !== nameIndent) continue
+        const config = line.trim().match(/^config:\s*(.*)$/)
+        if (!config) continue
+        const inline = config[1].match(/^\{\s*role:\s*['"]?([a-z]+)['"]?\s*\}$/)
+        if (inline) {
+          found = inline[1]
+        } else if (config[1].trim() === '') {
+          for (let nested = cursor + 1; nested < block.length; nested += 1) {
+            const child = block[nested]
+            if (child.trim() === '') continue
+            const childIndent = child.match(/^ */)[0].length
+            if (childIndent <= indent) break
+            const mapping = child.trim().match(/^role:\s*['"]?([a-z]+)['"]?\s*$/)
+            if (mapping) found = mapping[1]
+          }
+        }
+        break
+      }
+      roles.push(found)
+    }
+    wired.set(role, roles)
+  }
+  return wired
+}
+
 /** The six model-facing primitives in the plugin's registry order. */
 const BUNDLE = ['swarm_worktree', 'swarm_task', 'swarm_graph', 'swarm_child', 'swarm_review', 'swarm_skills']
 const SPECIALISTS = ['swarm_delegate_developer', 'swarm_delegate_reviewer', 'swarm_delegate_tester']
 const REVIEW_NATIVE = ['read', 'grep', 'glob', 'skill']
-const REVIEW_ALLOWED = new Set([...REVIEW_NATIVE, 'swarm_skills', 'swarm_review', 'swarm_graph', 'swarm_task'])
+const REVIEW_CONTRACT = ['read', 'grep', 'glob', 'skill', 'swarm_skills', 'swarm_review', 'swarm_graph', 'swarm_task']
+const REVIEW_ALLOWED = new Set(REVIEW_CONTRACT)
+// Host tools outside the Reviewer contract. The list deliberately includes
+// tools the Reviewer has no business calling even when another preset may,
+// as well as tools the Reviewer already refuses through a bundle primitive.
+const OTHER_HOST_TOOLS = [
+  'write', 'edit', 'bash', 'pwsh', 'read_image', 'write_file', 'edit_file',
+  ...SPECIALISTS, 'subagent', 'workflow', 'spawn_teammate', 'spawn_agent',
+  'list_agents', 'send_message', 'interrupt_agent', 'wait_agent',
+  'team_task_create', 'team_task_get', 'team_task_list', 'team_task_update',
+  'timeline_tree', 'timeline_tasks', 'timeline_pull', 'timeline_read', 'timeline_reply',
+  'lsp', 'cua', 'cua_run_code', 'computer_use', 'present', 'search_context', 'compress',
+  'swarm_delegate_generic', 'swarm_delegate_coordinator',
+]
 
 /**
  * Mount a role preset against a fake host.
@@ -94,7 +181,7 @@ function mount(role) {
 let agentCount = 0
 async function announce(scope, { origin = 'main', source = 'startup' } = {}) {
   agentCount += 1
-  const available = [...REVIEW_NATIVE, 'write', 'edit', 'bash', 'pwsh', ...SPECIALISTS, ...BUNDLE]
+  const available = [...REVIEW_CONTRACT, ...OTHER_HOST_TOOLS, ...BUNDLE.filter((name) => !REVIEW_ALLOWED.has(name))]
   const received = []
   const agent = {
     id: `preset-alignment-agent-${agentCount}`,
@@ -132,6 +219,18 @@ for (const role of Object.keys(allowedByRole)) {
       expected ? refusal === undefined : typeof refusal === 'string' && refusal.length > 0,
       String(refusal))
   }
+}
+
+// B11-1 closure: the exported allow-list is independently pinned in full, so
+// admitting any ninth name fails even when that name is absent from every
+// other check in this file.
+check('B11-1 the exported Reviewer allow-list equals its eight-name contract',
+  JSON.stringify(rolePolicy.REVIEW_TOOLS) === JSON.stringify(REVIEW_CONTRACT),
+  JSON.stringify(rolePolicy.REVIEW_TOOLS))
+for (const tool of OTHER_HOST_TOOLS.filter((name) => !BUNDLE.includes(name))) {
+  const refusal = mounted.reviewer.refusal(tool)
+  check(`B11-1 the Reviewer guard refuses non-contract host tool ${tool}`,
+    typeof refusal === 'string' && refusal.length > 0, String(refusal))
 }
 
 // B11-2: the refusals name the role and the boundary. These literals are the
@@ -214,6 +313,32 @@ check('B11-4 the shipped patch declares a persona for all four presets',
   && [...personas.values()].every((text) => text.startsWith('You are the Swarm ')),
   JSON.stringify([...personas.entries()]))
 
+// B11-3 wiring: the suite mounts the policy directly, so it also reads the
+// shipped patch to prove that each preset actually gets its own policy role.
+// A policy that is perfect in isolation but attached to the wrong preset is
+// not an aligned preset.
+const wiring = presetPolicyWiring(patch)
+for (const role of ['coordinator', 'developer', 'reviewer', 'tester']) {
+  const wiredRoles = wiring.get(role) ?? []
+  check(`B11-3 the shipped ${role} preset wires exactly one role policy to its own role`,
+    wiredRoles.length === 1 && wiredRoles[0] === role, JSON.stringify(wiredRoles))
+}
+
+// B11-4 closed world: each persona is its complete reviewed text, not a set
+// of substrings. Appending a contradictory permission sentence changes the
+// collapsed text and fails the matching role's check.
+const personaContract = {
+  coordinator: 'You are the Swarm Coordinator. Load the swarm-coordinator skill before planning work. Own the brief, role choice, integration, and final acceptance. Dispatch only with swarm_delegate_developer, swarm_delegate_reviewer, and swarm_delegate_tester. Independently verify an exact candidate commit SHA. Do not accept a failed, mismatched, or unverified required criterion. You may call every bundle primitive. You own the board (swarm_task), the review queue (swarm_review), the graph (swarm_graph) and child-lane control (swarm_child); only you and the Reviewer may use the first three.',
+  developer: 'You are the Swarm Developer. Load the swarm-developer skill before work. Implement only the assigned change in the assigned workspace and write scope, run relevant checks, and hand off the candidate commit SHA with actual results and gaps. Do not perform final acceptance of your own work. Your preset permits only swarm_skills among the bundle primitives and refuses swarm_child, swarm_worktree, swarm_review, swarm_graph and swarm_task.',
+  reviewer: 'You are the Swarm Reviewer. Load the swarm-reviewer skill before work. Review the exact candidate commit SHA and diff without editing the candidate or executing its code. Return a verdict, findings with severity and locations, and unverified criteria. Your only tools are read, grep, glob, skill, swarm_skills, swarm_task, swarm_graph and swarm_review. Your only write is your queue item under .agents/reviews/; return fixes to the Coordinator.',
+  tester: 'You are the Swarm Tester. Load the swarm-tester skill before work. Independently verify the assigned commit SHA in the assigned workspace. Report commands, results, and unverified behavior. Add tests only within the assigned test scope; do not change production code to make tests pass. Among the bundle primitives your preset permits only swarm_skills and refuses swarm_child, swarm_worktree, swarm_review, swarm_graph and swarm_task.',
+}
+for (const [role, expected] of Object.entries(personaContract)) {
+  const actual = personas.get(role) ?? ''
+  check(`B11-4 the ${role} persona is exactly its reviewed permission contract`,
+    actual === expected, actual)
+}
+
 const coordinatorPersona = personas.get('coordinator') ?? ''
 check('B11-4 the Coordinator persona may call every bundle primitive and names its four duties',
   coordinatorPersona.includes('You may call every bundle primitive.')
@@ -268,6 +393,22 @@ const reviewerRole = collapse(read('skills/roles/reviewer.md'))
 check('B11-4 the Reviewer role skill opens with the read-only boundary and its single allowed write',
   reviewerRole.includes('You provide a read-only review. Inspect the revision, its diff and contracts. Never edit the candidate, run its code or install dependencies. Your one write is the queue item under `.agents/reviews/`.'),
   reviewerRole)
+
+// The clauses above say what the reviewed skills must contain. These digests
+// pin the whole normalised text of each role skill, so a sentence appended
+// after the last checked clause cannot quietly contradict the boundary.
+// Whitespace is collapsed, so rewrapping alone does not change the digest.
+const reviewedRoleDigests = {
+  coordinator: '41cc0c8fd4f9fe3d3059c4c59dac90e3bf8b1c77947c9bb9517f7d10ae863381',
+  developer: '01c1c95b61a577ef61802e5baed1fc833b13c58c91f5a10bd6ec18c97efde5d9',
+  reviewer: 'edc821252b6750f795aabae43ddf1996f92da1ed0f6dd6bc2b7f9df98963ba8d',
+  tester: '3c53c6ee222a2cda2ecfa590915a4eabe88cde7d7eda2fe92b5235e7092bc1ad',
+}
+for (const [role, expected] of Object.entries(reviewedRoleDigests)) {
+  const digest = createHash('sha256').update(collapse(read(`skills/roles/${role}.md`))).digest('hex')
+  check(`B11-4 the ${role} role skill is exactly its reviewed permission text`,
+    digest === expected, digest)
+}
 
 const ceilings = {
   'skills/roles/coordinator.md': 4754,

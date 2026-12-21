@@ -1,7 +1,7 @@
 {
   "version": 1,
   "round": "preset-alignment",
-  "updatedBy": "Coordinator (B-1/B-2 round)",
+  "updatedBy": "Coordinator (B-1 material-finding fixes)",
   "updatedAt": "2026-12-21",
   "method": {
     "source": "test/lib/prompt-budget.mjs",
@@ -14,13 +14,13 @@
   },
   "corpus": {
     "files": 21,
-    "totalBytes": 162829,
+    "totalBytes": 162825,
     "perFileBytes": {
       "craft/craft-notice.md": 731,
       "prompt-overlay.md": 4989,
       "skills/roles/coordinator.md": 4754,
       "skills/roles/developer.md": 2730,
-      "skills/roles/reviewer.md": 2897,
+      "skills/roles/reviewer.md": 2893,
       "skills/roles/tester.md": 2683,
       "skills/swarm-engineering/developer.md": 7277,
       "skills/swarm-engineering/languages/go.md": 15414,
@@ -51,14 +51,14 @@
   },
   "shippedPromptFiles": {
     "files": 7,
-    "totalBytes": 27921,
+    "totalBytes": 27917,
     "perFileBytes": {
       "prompt-overlay.md": 4989,
       "swarm-prompt.md": 5950,
       "worker-prompt.md": 3918,
       "skills/roles/coordinator.md": 4754,
       "skills/roles/developer.md": 2730,
-      "skills/roles/reviewer.md": 2897,
+      "skills/roles/reviewer.md": 2893,
       "skills/roles/tester.md": 2683
     },
     "duplicatedParagraphs": {

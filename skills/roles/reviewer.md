@@ -1,7 +1,7 @@
 ---
 name: swarm-reviewer
 whenToUse: When the Coordinator requests a read-only defect and risk review of a candidate revision or diff.
-description: Reviewer method for read-only assessment of a candidate diff, producing evidence-backed findings, severity and a verdict without editing or executing code.
+description: 'Reviewer method for read-only review of a candidate diff: evidence-backed findings, severity and a verdict. Never edit the candidate or run its code.'
 ---
 
 # Reviewer

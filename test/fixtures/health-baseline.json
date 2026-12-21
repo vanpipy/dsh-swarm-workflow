@@ -135,7 +135,7 @@
     },
     {
       "path": "role-policy.js",
-      "lineSpan": 223,
+      "lineSpan": 227,
       "updatedBy": "lead — the preset alignment round: the Coordinator's lane-control prompt and the four presets' aligned permissions",
       "updatedAt": "2026-12-21",
       "previous": {
@@ -193,11 +193,11 @@
           "start": 165
         }
       },
-      "note": "Adds LANE_TOOLS and WORKER_DENIED_TOOLS and denies the five non-skill bundle primitives to Developer and Tester presets at the guard and in the nested-worker restriction. role-policy.js moved from 211 lines to 223 lines; apply keeps its 47-line span, now starting at line 177.",
+      "note": "Adds LANE_TOOLS and WORKER_DENIED_TOOLS and denies the five non-skill bundle primitives to Developer and Tester presets at the guard and in the nested-worker restriction. The Reviewer complete allow-list is exported as frozen REVIEW_TOOLS data so the alignment suite can compare it in full with its independent eight-name contract. role-policy.js moved from 211 lines to 227 lines; apply keeps its 47-line span, now starting at line 181.",
       "longestFunction": {
         "name": "apply",
         "span": 47,
-        "start": 177
+        "start": 181
       }
     },
     {
@@ -432,7 +432,7 @@
   "updatedAt": "2026-12-21",
   "round": "preset permissions and lane control",
   "shippedModules": 26,
-  "shippedJavaScriptLines": 17070,
+  "shippedJavaScriptLines": 17074,
   "previous": {
     "round": "the reviewer queue cognition followup",
     "updatedBy": "developer — the reviewer queue cognition followup: the Reviewer preset's granted board read refuses the four board write actions at the guard, and the shipped Reviewer prompt carries the item's shape, one finding vocabulary and one mapping",

@@ -13,7 +13,10 @@ export const Config = Schema.object({
 // and a preset that refuses the tool its own prompt names is a preset that
 // cannot follow the rule. The queue is the Reviewer's one write: the queue
 // tool writes the one item file and writes nothing else.
-const reviewTools = new Set([
+// The Reviewer's complete allow-list. Exported as data so a check can compare
+// it with the independently written eight-name contract instead of only
+// probing the names the suite happened to think of.
+export const REVIEW_TOOLS = Object.freeze([
   'read',
   'grep',
   'glob',
@@ -23,6 +26,7 @@ const reviewTools = new Set([
   'swarm_graph',
   'swarm_task',
 ])
+const reviewTools = new Set(REVIEW_TOOLS)
 const specialistTools = ['swarm_delegate_developer', 'swarm_delegate_reviewer', 'swarm_delegate_tester']
 
 // The three tools the Reviewer and the Coordinator share: the review queue,
