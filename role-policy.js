@@ -25,11 +25,23 @@ const reviewTools = new Set([
 ])
 const specialistTools = ['swarm_delegate_developer', 'swarm_delegate_reviewer', 'swarm_delegate_tester']
 
-// The three tools only the Reviewer preset gets: the review queue, the graph
-// read, and the board read. The queue writes the review item, the board
+// The three tools the Reviewer and the Coordinator share: the review queue,
+// the graph read, and the board. The queue writes the review item, the board
 // belongs to the Coordinator, and the graph is the Reviewer's own coverage
-// evidence. The other presets are denied all three.
+// evidence. The Developer and Tester presets are denied all three.
 export const QUEUE_TOOLS = ['swarm_review', 'swarm_graph', 'swarm_task']
+
+// Delegated lanes do not control other lanes and do not create lane
+// worktrees. The Coordinator's role skill teaches swarm_child; the Reviewer
+// never receives it because its allow-list is reviewTools.
+export const LANE_TOOLS = ['swarm_child', 'swarm_worktree']
+
+// Every bundle primitive a Developer or Tester preset is refused. The only
+// remaining primitive, swarm_skills, is named by the worker prompt's discovery
+// rule, so that is the one a lane may call itself. The four personas in
+// cordis.patch.yml state which bundle primitives each preset may use;
+// test/preset-alignment.test.mjs compares that prose with the guard's answers.
+export const WORKER_DENIED_TOOLS = [...LANE_TOOLS, ...QUEUE_TOOLS]
 
 // What the Reviewer's guard says when it refuses a tool. It names what the
 // preset may now do, including the one write the queue makes. The sentence
@@ -49,13 +61,13 @@ export const BOARD_WRITE_ACTIONS = ['claim', 'complete', 'release', 'set_depende
 export const BOARD_WRITE_DENIAL_MESSAGE = 'The Swarm Reviewer may not write the board (swarm_task): it refuses the claim, complete, release and set_dependencies actions, and the Coordinator closes every row it opened.'
 
 /**
- * The message a preset that is not the Reviewer shows when it refuses one of
- * the three queue tools.
+ * The message a Developer or Tester preset shows when it refuses one of the
+ * five bundle primitives its lane may not call.
  * @param {string} role - the role the preset serves.
  * @returns {string} the message.
  */
-export function queueDenialMessage(role) {
-  return `The Swarm ${role} may not use the review queue (swarm_review), the graph (swarm_graph) or the board (swarm_task); the Coordinator owns them.`
+export function workerDenialMessage(role) {
+  return `The Swarm ${role} may call only swarm_skills among the bundle primitives. It refuses swarm_child and swarm_worktree because a delegated lane does not control lanes or create lane worktrees; it refuses swarm_review, swarm_graph and swarm_task because the Coordinator owns them and the Reviewer shares them.`
 }
 
 /**
@@ -176,9 +188,9 @@ export function apply(ctx, { role }) {
         : undefined
     })
   } else if (role === 'developer' || role === 'tester') {
-    // The queue is the Reviewer's, and the board is the Coordinator's: a lane
-    // that is not the Reviewer gets neither.
-    ctx.tools.guard(({ name }) => QUEUE_TOOLS.includes(name) ? queueDenialMessage(role) : undefined)
+    // A delegated lane lists skills and does its own work. Lane control,
+    // worktrees, the queue, the graph and the board belong to its caller.
+    ctx.tools.guard(({ name }) => WORKER_DENIED_TOOLS.includes(name) ? workerDenialMessage(role) : undefined)
   }
 
   const masks = new Set()
@@ -199,7 +211,7 @@ export function apply(ctx, { role }) {
     } else if (agent.session.header.origin === 'subagent') {
       // A Host can separately expose fork or a generic inherited spawn.
       const deny = role === 'developer' || role === 'tester'
-        ? [...specialistTools, ...QUEUE_TOOLS]
+        ? [...specialistTools, ...WORKER_DENIED_TOOLS]
         : specialistTools
       dispose = tools.restrict({ deny })
     } else {

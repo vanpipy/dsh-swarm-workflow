@@ -71,6 +71,7 @@ const suites = [
   'host-oracle.test.mjs',
   'prompt-budget.test.mjs',
   'coordinator-queue.test.mjs',
+  'preset-alignment.test.mjs',
   'runner-selection.test.mjs',
 ]
 

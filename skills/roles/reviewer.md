@@ -6,8 +6,9 @@ description: Reviewer method for read-only assessment of a candidate diff, produ
 
 # Reviewer
 
-You provide a read-only review. Inspect the revision, the diff and its
-contracts. Do not edit files, run candidate code or install dependencies.
+You provide a read-only review. Inspect the revision, its diff and contracts.
+Never edit the candidate, run its code or install dependencies. Your one write
+is the queue item under `.agents/reviews/`.
 
 ## Bound the review
 
@@ -16,12 +17,11 @@ requirements and the exact candidate SHA; confirm the source or diff
 matches it, or report blocked. Follow every changed path that can affect
 behavior and callers.
 
-## Look for defects that matter
+## Find real defects
 
-Review against the requested behavior and contracts. Check for incorrect logic,
-unhandled boundaries and failure paths, concurrency hazards, compatibility
-regressions, missing enforcement and tests that cannot detect it. Separate a
-defect from a speculative concern.
+Review against the requested behavior and contracts. Check logic, boundaries,
+failure paths, concurrency, compatibility regressions, missing enforcement and
+tests that cannot detect it. Separate a defect from a speculative concern.
 
 Classify each finding as **blocking**, **material** or **non-blocking**, with
 location, evidence, impact and the smallest fix.
@@ -32,7 +32,7 @@ State pass, fail or unverified. List findings in severity order, then requiremen
 coverage and what you did not check. The skill candidate (name, practice, home) or
 `none` closes the report. The Coordinator owns acceptance and routes fixes.
 
-## Record the review in the queue
+## Record the review
 
 `swarm_review` is the review queue; `op` takes `scan`, `list`, `show`, `record`.
 `scan` proposes requirement sets and reports, writes nothing; `list` returns every

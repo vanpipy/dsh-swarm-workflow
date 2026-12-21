@@ -8,9 +8,8 @@
  * the Reviewer's allow-list — and the write tools still have to be out of it.
  *
  * The same round gives the Reviewer the review queue, the graph read and the
- * board read, and denies those three tools to the developer and the tester
- * presets: the queue is the Reviewer's one write, and the board belongs to the
- * Coordinator, which closes every row it opened.
+ * board read. The reviewer also owns one queue item; its opening states that
+ * write instead of claiming it never edits a file.
  *
  * The suite mounts the preset against a small fake host and reads the three
  * places the policy acts: the tool guard, the allow-list the agent scope is
@@ -210,12 +209,14 @@ for (const tool of rolePolicy.QUEUE_TOOLS) {
     JSON.stringify(allow))
 }
 
-// The other presets: the queue is the Reviewer's, the board the Coordinator's.
+// The other presets: only the worker's own skill-list and execution surfaces
+// remain; lane control, worktrees, the queue, the graph and the board are
+// refused. The shipped personas state this same set (preset-alignment suite).
 for (const role of ['developer', 'tester']) {
   const other = mountRole(role)
-  for (const tool of rolePolicy.QUEUE_TOOLS) {
+  for (const tool of rolePolicy.WORKER_DENIED_TOOLS) {
     check(`the ${role} preset refuses ${tool}`,
-      other.guard(tool) === rolePolicy.queueDenialMessage(role),
+      other.guard(tool) === rolePolicy.workerDenialMessage(role),
       String(other.guard(tool)))
   }
   check(`the ${role} preset still reads the tree`, other.guard('read') === undefined,
@@ -224,13 +225,13 @@ for (const role of ['developer', 'tester']) {
     String(other.guard('skill')))
 }
 
-// A nested worker of the other presets drops the same three tools from its
+// A nested worker of the other presets drops the same five primitives from its
 // own scope, not only at the guard.
 for (const role of ['developer', 'tester']) {
   const other = mountRole(role)
   const nested = await createAgent(other, 'subagent')
   const deny = nested.at(-1)?.deny ?? []
-  for (const tool of rolePolicy.QUEUE_TOOLS) {
+  for (const tool of rolePolicy.WORKER_DENIED_TOOLS) {
     check(`the ${role} worker scope drops ${tool}`, deny.includes(tool),
       JSON.stringify(deny))
   }
@@ -255,7 +256,9 @@ const shippedRules = [
   ['the reviewer role skill states that the review is read-only',
     'You provide a read-only review.'],
   ['the reviewer role skill keeps the read-only rule',
-    'Do not edit files, run candidate code or install dependencies'],
+    'Never edit the candidate, run its code or install dependencies'],
+  ['the reviewer role skill states its one queue-item write',
+    'Your one write is the queue item under `.agents/reviews/`.'],
   ['the reviewer role skill follows the skill discovery rule',
     "Use the worker handoff's skill discovery rule as you plan."],
   ['the reviewer role skill reads the brief and the exact candidate',

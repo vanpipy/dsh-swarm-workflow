@@ -105,15 +105,18 @@ check("C31-4 the README says what is preset-gated and that the primitives and sk
   `missing: ${gatingMissing.length}; old claim still present: ${readme.includes(gatingOld)}`)
 
 const reviewerSentences = [
+  'The Coordinator may call every bundle primitive.',
   "The Reviewer may read and search (`read`, `grep`, `glob`), load guidance (`skill`), list skills (`swarm_skills`), read the graph (`swarm_graph`), read the board (`swarm_task`), and record its review in the queue (`swarm_review`), whose one write is a single item file under `.agents/reviews/`.",
   "Its board writes (`claim`, `complete`, `release`, `set_dependencies`) are refused, and write tools are also disabled in its preset.",
-  'The Developer and Tester presets are denied `swarm_review`, `swarm_graph`, and `swarm_task`.',
+  'The Developer and Tester presets are denied `swarm_child`, `swarm_worktree`, `swarm_review`, `swarm_graph`, and `swarm_task`; among bundle primitives they may call only `swarm_skills`.',
+  'Nested worker Agents under those two presets are also denied the fixed specialist dispatch tools.',
 ]
 const reviewerOld = collapse('The Reviewer is restricted to read, search, skill loading, and the skill catalog it reads before it plans')
+const reviewerOldDeny = collapse('The Developer and Tester presets are denied `swarm_review`, `swarm_graph`, and `swarm_task`.')
 const reviewerMissing = reviewerSentences.filter((sentence) => !readme.includes(sentence))
 check("C31-4 the README lists the Reviewer's real tools, its one queue write and its refused board writes",
-  reviewerMissing.length === 0 && !readme.includes(reviewerOld),
-  `missing sentences: ${reviewerMissing.length}; old claim still present: ${readme.includes(reviewerOld)}`)
+  reviewerMissing.length === 0 && !readme.includes(reviewerOld) && !readme.includes(reviewerOldDeny),
+  `missing sentences: ${reviewerMissing.length}; old claims present: ${readme.includes(reviewerOld) || readme.includes(reviewerOldDeny)}`)
 
 const taskRow = collapse('| `swarm_task` | read and update the shared board: the Coordinator owns the writes and closes every row it opened; the Reviewer may read the board and reports its own row id | `agentTeams` |')
 const reviewRow = collapse("| `swarm_review` | read and update review queues under `.agents/reviews`: the Reviewer records its verdict and may not pass `accepted`; the Coordinator scans, shows, and records `accepted` | tool registry |")
@@ -122,6 +125,14 @@ const reviewRowOld = collapse('| `swarm_review` | read and update review queues 
 check("C31-4 the README primitives table says who updates the board and the review queue",
   readme.includes(taskRow) && readme.includes(reviewRow) && !readme.includes(taskRowOld) && !readme.includes(reviewRowOld),
   `swarm_task row present: ${readme.includes(taskRow)}; swarm_review row present: ${readme.includes(reviewRow)}; old rows present: ${readme.includes(taskRowOld) || readme.includes(reviewRowOld)}`)
+
+const worktreeRow = collapse('| `swarm_worktree` | create or enter a lane worktree; the Coordinator preset may call it, and Developer, Tester and Reviewer presets are refused | `worktrees` |')
+const childRow = collapse('| `swarm_child` | list, steer, or stop delegated children; the Coordinator preset controls lanes, and Developer, Tester and Reviewer presets are refused | `subagents` |')
+const worktreeRowOld = collapse('| `swarm_worktree` | create or enter a lane worktree | `worktrees` |')
+const childRowOld = collapse('| `swarm_child` | list, steer, or stop delegated children | `subagents` |')
+check('C31-4 the README names which presets may use child-lane control and lane worktrees',
+  readme.includes(worktreeRow) && readme.includes(childRow) && !readme.includes(worktreeRowOld) && !readme.includes(childRowOld),
+  `swarm_worktree row present: ${readme.includes(worktreeRow)}; swarm_child row present: ${readme.includes(childRow)}; old rows present: ${readme.includes(worktreeRowOld) || readme.includes(childRowOld)}`)
 
 // C31-7: one severity vocabulary, the three the queue accepts. "Out of scope"
 // stays as a scope statement and is not listed as a severity.

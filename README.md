@@ -166,16 +166,18 @@ and tools.
 | `swarm_delegate_tester` | `swarm-tester` | Independently verify the named revision and add tests only in assigned scope |
 | `swarm_delegate_reviewer` | `swarm-reviewer` | Read-only static review with severity, source locations, and unverified criteria |
 
-`role-policy.js` enforces the declared role at tool scope. The Reviewer may read
-and search (`read`, `grep`, `glob`), load guidance (`skill`), list skills
-(`swarm_skills`), read the graph (`swarm_graph`), read the board (`swarm_task`),
-and record its review in the queue (`swarm_review`), whose one write is a single
-item file under `.agents/reviews/`. Its board writes (`claim`, `complete`,
-`release`, `set_dependencies`) are refused, and write tools are also disabled in
-its preset. The Developer and Tester presets are denied `swarm_review`,
-`swarm_graph`, and `swarm_task`. Other roles mask the fixed specialist dispatch
-tools for nested worker Agents. Role ownership is released with the Agent or its
-scope.
+`role-policy.js` enforces the declared role at tool scope. The Coordinator may
+call every bundle primitive. The Reviewer may read and search (`read`, `grep`,
+`glob`), load guidance (`skill`), list skills (`swarm_skills`), read the graph
+(`swarm_graph`), read the board (`swarm_task`), and record its review in the
+queue (`swarm_review`), whose one write is a single item file under
+`.agents/reviews/`. Its board writes (`claim`, `complete`, `release`,
+`set_dependencies`) are refused, and write tools are also disabled in its
+preset. The Developer and Tester presets are denied `swarm_child`,
+`swarm_worktree`, `swarm_review`, `swarm_graph`, and `swarm_task`; among bundle
+primitives they may call only `swarm_skills`. Nested worker Agents under those
+two presets are also denied the fixed specialist dispatch tools. Role ownership
+is released with the Agent or its scope.
 
 A fresh Swarm Coordinator session automatically enables and persists Agent
 Teams during `agent/created`, before its first model step; it therefore receives
@@ -191,9 +193,9 @@ board that was not enabled.
 
 | Surface | Purpose | Backing service |
 | --- | --- | --- |
-| `swarm_worktree` | create or enter a lane worktree | `worktrees` |
+| `swarm_worktree` | create or enter a lane worktree; the Coordinator preset may call it, and Developer, Tester and Reviewer presets are refused | `worktrees` |
 | `swarm_task` | read and update the shared board: the Coordinator owns the writes and closes every row it opened; the Reviewer may read the board and reports its own row id | `agentTeams` |
-| `swarm_child` | list, steer, or stop delegated children | `subagents` |
+| `swarm_child` | list, steer, or stop delegated children; the Coordinator preset controls lanes, and Developer, Tester and Reviewer presets are refused | `subagents` |
 | `swarm_graph` | answer coverage, conflicts, critical path, frontier, and expansion questions from `.agents/` artefacts | tool registry; board is optional |
 | `swarm_review` | read and update review queues under `.agents/reviews`: the Reviewer records its verdict and may not pass `accepted`; the Coordinator scans, shows, and records `accepted` | tool registry |
 | `swarm_skills` | list the skills a session can load: the plugin's own and the project's | tool registry |

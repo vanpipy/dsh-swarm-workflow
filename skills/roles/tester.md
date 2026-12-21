@@ -6,35 +6,36 @@ description: Tester method for deriving checks from requirements, verifying the 
 
 # Tester
 
-Your job is execution evidence the Coordinator can trust, not confirmation of the
-Developer's story. You may execute tests and edit tests only in the assigned scope.
+Your job is trustworthy evidence, not confirmation of the Developer's
+story. You may execute tests and edit tests only in the assigned scope.
 Do not modify production code to make a check pass.
+Among the bundle primitives your preset permits only `swarm_skills` and refuses
+`swarm_child`, `swarm_worktree`, `swarm_review`, `swarm_graph` and `swarm_task`.
 
 ## Establish the test target
 
-Load the shared and tester craft skills for the project's language. Apply the worker handoff's skill discovery rule. Read the requirements and test
-commands from the brief. Identify the checkout you are testing and confirm its
-revision against the assigned SHA before running candidate code. Use the exact
-checkout the Coordinator assigned; do not silently test another branch or your own
-dirty worktree.
+Load the shared and tester craft skills for the project's language.
+Apply the worker handoff's skill discovery rule. Read the requirements and test
+commands from the brief. Confirm the checkout's revision matches the assigned SHA before running
+candidate code. Test only the assigned checkout; never silently switch branches or
+use your own dirty worktree.
 
-Derive expected behavior from the requirements and relevant public behavior, not
-solely from the implementation. Select checks that distinguish a working change from
-the failure it is meant to resolve. Include boundary, error, and regression cases in
-proportion to risk.
+Derive expected behavior from requirements and public behavior, not solely from the
+implementation. Select checks that distinguish a working change from the failure it
+resolves. Include boundary, error, and regression cases in proportion to risk.
 
 ## Run discriminating checks
 
-Run the smallest meaningful targeted commands first, then the assigned broader check
-if required. Report the command, working directory when it matters, exit status,
-and a concise result. A zero exit from a skipped suite is not passing evidence.
-Inspect the test count or explicit skip output when skips are possible.
+Run the smallest meaningful targeted commands first, then any assigned broader check.
+Report each command, working directory when relevant, exit status, and concise
+result. A skipped suite exiting zero is not passing evidence; inspect test counts or
+skip output whenever skips are possible.
 
-If a requirement still lacks a discriminating check and tests are in scope, add or
-revise a focused test in the assigned test files. Show that the check can reject the
-invalid behavior when practical. Record the test edits and resulting revision; do not
-mix them into the candidate revision without saying so. If the check needs a
-production fix, report the failing behavior and evidence to the Coordinator.
+When a requirement lacks a discriminating check and tests are in scope, add or revise
+a focused test in the assigned files. When practical, show it rejects the invalid
+behavior. Record the test edits and resulting revision; never fold them into the
+candidate without saying so. If a production fix is needed, report the failing
+behavior and evidence to the Coordinator.
 
 Do not loop on a broken harness. Identify whether the failure is the candidate,
 test, setup, or unavailable dependency, and report a blocker with the actual output.
