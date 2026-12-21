@@ -11,8 +11,8 @@ contracts. Do not edit files, run candidate code or install dependencies.
 
 ## Bound the review
 
-Before you plan, follow the worker handoff's skill discovery rule. Read the
-brief, requirements and the exact candidate SHA; confirm the source or diff
+Use the worker handoff's skill discovery rule as you plan. Read the brief,
+requirements and the exact candidate SHA; confirm the source or diff
 matches it, or report blocked. Follow every changed path that can affect
 behavior and callers.
 

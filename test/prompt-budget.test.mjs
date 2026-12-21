@@ -7,11 +7,12 @@
 //
 // The suite measures the corpus the repository ships and holds it to that
 // budget: a file that grows, a corpus that grows, or a duplicate that grows
-// fails. The suite also proves the check can fail: each of those three
-// faults is injected into a COPY of the corpus, outside the repository, and
-// the checker has to refuse the copy. The repository's own corpus is never
-// touched by an injection. The recorded duplicate groups are measurements to
-// keep equal, not just ceilings: a stale occurrence or byte count is refused.
+// fails. The suite also proves the check can fail: each fault is injected into
+// a COPY of the corpus, outside the repository, and the checker has to refuse
+// the copy. The repository's own corpus is never touched by an injection. The
+// recorded duplicate groups are measurements to keep equal, not just ceilings:
+// a stale occurrence or byte count is refused, and so is a recorded count
+// larger than the measurement.
 //
 // The existing prompt-dedup suite keeps its own rule: the three prompt
 // documents hold no duplicated paragraph. This suite adds to that rule, it
@@ -138,8 +139,10 @@ try {
     copiedFailures.some((failure) => failure.includes('the budget does not record it')),
     copiedFailures.join(' ; '))
 
-  // Fault D: the duplicated worker-handoff sentence is restored into two role
-  // files. The seven shipped files must hold no duplicated sentence.
+  // Fault D: the duplicated worker-handoff sentence is restored into the role
+  // files, including its original position directly under the Reviewer's
+  // heading. The heading is a boundary, so all three occurrences are counted
+  // and the seven shipped files must hold no duplicated sentence.
   const restoredRoot = join(scratch, 'restored')
   mkdirSync(restoredRoot, { recursive: true })
   copyCorpus(shippedRoot, restoredRoot, shipped.files)
@@ -148,12 +151,29 @@ try {
     const roleText = readFileSync(join(restoredRoot, roleFile), 'utf8')
     writeFileSync(join(restoredRoot, roleFile), `${roleText}\n${restoredSentence}\n`, 'utf8')
   }
+  const reviewerPath = join(restoredRoot, 'skills', 'roles', 'reviewer.md')
+  const reviewerText = readFileSync(reviewerPath, 'utf8')
+  writeFileSync(reviewerPath, reviewerText.replace(/## Bound the review\r?\n\r?\n/, `## Bound the review\n\n${restoredSentence} `), 'utf8')
   const restored = measure(restoredRoot)
   const restoredFailures = budgetFailures(restored, budget)
   check('a duplicated sentence restored into the seven shipped files is refused',
     restored.shippedSentences.length === 1
+    && restored.shippedSentences[0].occurrences === 3
+    && restored.shippedSentences[0].files.length === 3
+    && restored.shippedSentences[0].bytesAllOccurrences === 3 * Buffer.byteLength(restoredSentence, 'utf8')
     && restoredFailures.some((failure) => failure.includes('shipped duplicated sentences grew to')),
-    restoredFailures.join(' ; '))
+    `groups ${restored.shippedSentences.length}, occurrences ${restored.shippedSentences[0]?.occurrences ?? 0}; ${restoredFailures.join(' ; ')}`)
+
+  // The oracle itself: a heading line labels the sentence below it and is
+  // never glued to that sentence, so a duplicate written under a heading is
+  // still the same sentence as one written under prose.
+  const underHeading = sentences(`## Bound the review\n\n${restoredSentence} Read the brief.\n`)
+  const underProse = sentences(`Read the brief. ${restoredSentence}\n`)
+  check('a sentence written directly under a heading is measured without the heading',
+    underHeading.includes(restoredSentence)
+    && underHeading.every((sentence) => !sentence.includes('##'))
+    && underProse.includes(restoredSentence),
+    `under heading: ${JSON.stringify(underHeading)}`)
 
   // Fault E: a recorded duplicate group goes stale in its occurrence count.
   const staleCount = structuredClone(budget)
@@ -182,8 +202,8 @@ try {
   const looseCeiling = structuredClone(budget)
   looseCeiling.corpus.perFileBytes['swarm-prompt.md'] += 1
   const looseFailures = budgetFailures(shipped, looseCeiling)
-  // The exact corpus-side message: the shipped-file equality reports its own
-  // line for the same file, and that line must not stand in for this one.
+  // Only the corpus-side record is loosened here: the shipped record still
+  // equals the measurement, so only the corpus-side equality can catch this.
   const corpusMessage = 'swarm-prompt.md measures 5950 bytes, the budget records 5951'
   check('a recorded byte count that is larger than the measurement is refused',
     looseFailures.some((failure) => failure.includes(corpusMessage)),

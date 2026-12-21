@@ -2,8 +2,8 @@
  * Behavioural suite for the Reviewer preset's tool scope.
  *
  * The worker prompt tells every lane to list the skills that apply before it
- * plans, and the Reviewer preset says the same: "Before you plan, follow the
- * worker handoff's skill discovery rule." A preset that refuses the tool its
+ * plans, and the Reviewer preset points at the same rule: "Use the worker
+ * handoff's skill discovery rule as you plan." A preset that refuses the tool its
  * own prompt names cannot follow the rule, so the discovery tool has to be in
  * the Reviewer's allow-list — and the write tools still have to be out of it.
  *
@@ -257,7 +257,7 @@ const shippedRules = [
   ['the reviewer role skill keeps the read-only rule',
     'Do not edit files, run candidate code or install dependencies'],
   ['the reviewer role skill follows the skill discovery rule',
-    "Before you plan, follow the worker handoff's skill discovery rule."],
+    "Use the worker handoff's skill discovery rule as you plan."],
   ['the reviewer role skill reads the brief and the exact candidate',
     'Read the brief, requirements and the exact candidate SHA'],
   ['the reviewer role skill blocks a candidate it cannot confirm',

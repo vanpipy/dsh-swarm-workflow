@@ -18,10 +18,11 @@
  *     recorded values are the repository form;
  *   - a paragraph: a blank-line-separated block whose whitespace is collapsed,
  *     kept when the collapsed block is at least 100 characters;
- *   - a sentence: the text split on `/(?<=[.!?])\s+/` - a look-behind with NO
- *     capturing group, because a capturing group changes `String.split`'s
- *     output - whose whitespace is collapsed, kept when the collapsed sentence
- *     is at least 60 characters;
+ *   - a sentence: YAML front matter and markdown heading lines are metadata,
+ *     never part of the sentence that follows them; the remaining text is split on
+ *     `/(?<=[.!?])\s+/` - a look-behind with NO capturing group, because a
+ *     capturing group changes `String.split`'s output - whose whitespace is
+ *     collapsed, kept when the collapsed sentence is at least 60 characters;
  *   - a duplicate: the same normalised block in two different files;
  *   - the byte cost of a duplicated block: the bytes of the block's
  *     occurrences. The budget records BOTH accountings, because the budget of
@@ -143,7 +144,22 @@ export function paragraphs(text) {
  * @returns {string[]} the normalised sentences.
  */
 export function sentences(text) {
-  return text
+  const lines = text.replace(/\r\n/g, '\n').split('\n')
+  let first = 0
+  if (lines[0] === '---') {
+    const close = lines.indexOf('---', 1)
+    if (close !== -1) first = close + 1
+  }
+  const body = []
+  for (const line of lines.slice(first)) {
+    // Front matter and a heading label the text below them; neither is the
+    // start of that text. Dropping those lines makes them boundaries, so a
+    // sentence written directly under a heading is still measured whole.
+    if (/^ {0,3}#{1,6}(?:[ \t]|$)/.test(line)) continue
+    body.push(line)
+  }
+  return body
+    .join('\n')
     .split(SENTENCE_SPLIT)
     .map((sentence) => normalize(sentence))
     .filter((sentence) => sentence.length >= SENTENCE_MIN_LENGTH)

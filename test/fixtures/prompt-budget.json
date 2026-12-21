@@ -7,20 +7,20 @@
     "source": "test/lib/prompt-budget.mjs",
     "corpus": "the 21 files the corpus patterns name, measured in LF-normalised UTF-8 bytes",
     "paragraph": "a blank-line-separated block, whitespace collapsed, kept when the collapsed block is at least 100 characters",
-    "sentence": "the text split on /(?<=[.!?])\\s+/ - a look-behind with no capturing group - whitespace collapsed, kept when the collapsed sentence is at least 60 characters",
+    "sentence": "YAML front matter and markdown heading lines are metadata and boundaries, never part of the sentence that follows them; the remaining text is split on /(?<=[.!?])\\s+/ - a look-behind with no capturing group - whitespace collapsed, kept when the collapsed sentence is at least 60 characters",
     "duplicate": "the same normalised block in two different files",
     "byteCost": "the bytes of the normalised block: bytesAllOccurrences counts every occurrence of a duplicated block, bytesAfterFirst counts the occurrences after the first",
     "corpusRoot": "the DSH_PROMPT_CORPUS_ROOT environment seam, or the repository root when the seam is unset"
   },
   "corpus": {
     "files": 21,
-    "totalBytes": 162842,
+    "totalBytes": 162834,
     "perFileBytes": {
       "craft/craft-notice.md": 731,
       "prompt-overlay.md": 4989,
       "skills/roles/coordinator.md": 4754,
       "skills/roles/developer.md": 2732,
-      "skills/roles/reviewer.md": 2908,
+      "skills/roles/reviewer.md": 2900,
       "skills/roles/tester.md": 2683,
       "skills/swarm-engineering/developer.md": 7277,
       "skills/swarm-engineering/languages/go.md": 15414,
@@ -45,20 +45,20 @@
     },
     "duplicatedSentences": {
       "groups": 10,
-      "bytesAllOccurrences": 3424,
-      "bytesAfterFirst": 2437
+      "bytesAllOccurrences": 3319,
+      "bytesAfterFirst": 2353
     }
   },
   "shippedPromptFiles": {
     "files": 7,
-    "totalBytes": 27934,
+    "totalBytes": 27926,
     "perFileBytes": {
       "prompt-overlay.md": 4989,
       "swarm-prompt.md": 5950,
       "worker-prompt.md": 3918,
       "skills/roles/coordinator.md": 4754,
       "skills/roles/developer.md": 2732,
-      "skills/roles/reviewer.md": 2908,
+      "skills/roles/reviewer.md": 2900,
       "skills/roles/tester.md": 2683
     },
     "duplicatedParagraphs": {
@@ -98,6 +98,21 @@
       "occurrences": 2,
       "bytesAllOccurrences": 276,
       "bytesAfterFirst": 138
+    },
+    {
+      "kind": "sentence",
+      "key": "05a8ee6c",
+      "label": "The active role prompt and role skill own the **process** — what a lane does, wh",
+      "files": [
+        "skills/swarm-engineering/languages/go.md",
+        "skills/swarm-engineering/languages/java.md",
+        "skills/swarm-engineering/languages/python.md",
+        "skills/swarm-engineering/languages/rust.md",
+        "skills/swarm-engineering/languages/typescript.md"
+      ],
+      "occurrences": 5,
+      "bytesAllOccurrences": 870,
+      "bytesAfterFirst": 696
     },
     {
       "kind": "sentence",
@@ -151,21 +166,6 @@
       "occurrences": 2,
       "bytesAllOccurrences": 262,
       "bytesAfterFirst": 131
-    },
-    {
-      "kind": "sentence",
-      "key": "35502f8c",
-      "label": "How to use this file The active role prompt and role skill own the **process** —",
-      "files": [
-        "skills/swarm-engineering/languages/go.md",
-        "skills/swarm-engineering/languages/java.md",
-        "skills/swarm-engineering/languages/python.md",
-        "skills/swarm-engineering/languages/rust.md",
-        "skills/swarm-engineering/languages/typescript.md"
-      ],
-      "occurrences": 5,
-      "bytesAllOccurrences": 975,
-      "bytesAfterFirst": 780
     },
     {
       "kind": "sentence",
@@ -233,5 +233,5 @@
       "bytesAfterFirst": 306
     }
   ],
-  "note": "The recorded budget of the corpus the plugin ships. The corpus-wide figures (2 duplicated paragraphs over 1000 bytes, 10 duplicated sentences over 3424 bytes) count EVERY occurrence of a duplicated block; the seven shipped prompt files' figure (0 duplicated sentences: 0 bytes over every occurrence, 0 bytes after the first) counts both accountings. This file records both accountings for every group, and the checker holds every recorded number equal to the measurement (bytes, group counts, occurrences and byte costs of each duplicated group), so a grown corpus or a stale record fails. The bytes of a block are the bytes of its normalised (whitespace-collapsed) form, which is the form a duplicate is defined on. The existing prompt-dedup suite keeps its own rule: the three prompt documents hold no duplicated paragraph."
+  "note": "The recorded budget of the corpus the plugin ships. The corpus-wide figures (2 duplicated paragraphs over 1000 bytes, 10 duplicated sentences over 3319 bytes) count EVERY occurrence of a duplicated block; the seven shipped prompt files' figure (0 duplicated sentences: 0 bytes over every occurrence, 0 bytes after the first) counts both accountings. This file records both accountings for every group, and the checker holds every recorded number equal to the measurement (bytes, group counts, occurrences and byte costs of each duplicated group), so a grown corpus or a stale record fails. The bytes of a block are the bytes of its normalised (whitespace-collapsed) form, which is the form a duplicate is defined on. The existing prompt-dedup suite keeps its own rule: the three prompt documents hold no duplicated paragraph."
 }
