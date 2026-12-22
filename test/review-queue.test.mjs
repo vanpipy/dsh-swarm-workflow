@@ -30,6 +30,7 @@ import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 import { buildSwarmTools, SWARM_TOOL_NAMES, SWARM_TOOL_SERVICES } from '../index.js'
+import { claimAgentRole } from '../role-registry.js'
 import { deriveId } from '../tools/review/scan.mjs'
 import { repoFacts, stripRemote } from '../tools/review/repo.mjs'
 
@@ -68,6 +69,11 @@ async function checkThrows(name, run, needle) {
 }
 
 const agent = { id: 'session-lead' }
+const reviewer = { id: 'session-reviewer' }
+const releaseCoordinator = claimAgentRole(agent, 'coordinator')
+const releaseReviewer = claimAgentRole(reviewer, 'reviewer')
+const candidate = 'a'.repeat(40)
+const nextCandidate = 'b'.repeat(40)
 const signal = new AbortController().signal
 
 // The stubs of the services the other swarm tools wait for. The review queue
@@ -217,7 +223,9 @@ writeFileSync(join(swarm, 'reviews', 'beta.json'), `${JSON.stringify(queueItem('
 
 const tools = buildSwarmTools(hostCtx())
 const reviewTool = tool(tools, 'swarm_review')
-const run = (args) => reviewTool.execute(args, { agent, signal })
+const run = (args, actor = agent, cwd = workspace) => tool(buildSwarmTools(hostCtx({
+  workingDirectory: { ensure: async () => cwd },
+})), 'swarm_review').execute(args, { agent: actor, signal })
 const fullTools = buildSwarmTools(hostCtx({ worktrees: worktreesService, agentTeams: teamsService, subagents: subagentsService }))
 
 // --- RQ-5: the registration --------------------------------------------------
@@ -300,6 +308,7 @@ const recorded = await run({
   root: workspace,
   id: 'alpha',
   state: 'changes-requested',
+  subject: { kind: 'requirement-set', head: candidate },
   claims: [
     { id: 'AC-1', verdict: 'not-met', evidence: 'test/review-queue.test.mjs:1' },
     { id: 'AC-2', verdict: 'not-demonstrated', evidence: 'no check covers AC-2' },
@@ -337,7 +346,66 @@ check('the record writes nothing when it refuses', changedPaths(beforeEscape, af
   changedPaths(beforeEscape, afterEscape).join(','))
 check('the refused record left no file outside the queue',
   !fs.existsSync(join(swarm, 'escape.json')) && !fs.existsSync(join(workspace, 'escape.json')),
-  'an escape file exists')
+   'an escape file exists')
+
+const evidence = [{ id: 'AC-1', verdict: 'met', evidence: 'test/review-queue.test.mjs:1' }]
+const atRevision = (head) => ({ kind: 'requirement-set', head })
+const record = (id, state, args = {}) => ({ op: 'record', root: workspace, id, state, ...args })
+await checkThrows('recording evidence requires an exact SHA',
+  () => run(record('revision', 'in-review', { claims: evidence }), reviewer), 'full candidate commit SHA')
+await run(record('revision', 'in-review', { subject: atRevision(candidate), claims: evidence }), reviewer)
+const accept = record('revision', 'accepted', { subject: atRevision(candidate) })
+await checkThrows('Reviewer cannot accept a candidate', () => run(accept, reviewer), 'only permits the Swarm Coordinator')
+await checkThrows('an undeclared role cannot accept a candidate', () => run(accept, { id: 'standard' }), 'only permits the Swarm Coordinator')
+await checkThrows('an unscoped caller cannot record a review',
+  () => run(record('no-session', 'needs-review'), {}), 'requires a local session workspace')
+await checkThrows('Coordinator must accept the reviewed SHA, not a replacement',
+  () => run({ ...accept, subject: atRevision(nextCandidate) }), 'already in review')
+await checkThrows('acceptance cannot replace the existing evidence',
+  () => run({ ...accept, claims: [] }), 'cannot change evidence')
+const accepted = await run(accept)
+check('Coordinator accepts the reviewed SHA without losing its evidence',
+  accepted.item.state === 'accepted' && accepted.item.subject.head === candidate && accepted.item.claims.length === 1)
+const changed = await run(record('revision', 'in-review', { subject: atRevision(nextCandidate) }), reviewer)
+check('changing candidate replaces the old approval and does not inherit evidence',
+  changed.item.subject.head === nextCandidate && changed.item.state === 'in-review'
+  && changed.item.claims.length === 0 && changed.item.findings.length === 0)
+await checkThrows('a replacement revision cannot be accepted without fresh passing evidence',
+  () => run({ ...accept, subject: atRevision(nextCandidate) }), 'previously recorded passing evidence')
+await checkThrows('record refuses an explicit root outside the current session workspace',
+  () => run(record('wrong-root', 'needs-review'), agent, swarm), 'current session workspace')
+const damagedFile = join(swarm, 'reviews', 'alpha.json')
+const savedItem = readFileSync(damagedFile, 'utf8')
+writeFileSync(damagedFile, '{', 'utf8')
+for (const op of ['list', 'scan']) {
+  const partial = await run({ op, root: workspace })
+  check(`${op} identifies a damaged entry without failing the queue`,
+    partial.degraded && partial.degradedReason.includes('alpha.json')
+    && (op === 'list' ? partial.items.some((item) => item.id === 'revision')
+      : partial.proposals.every((proposal) => proposal.id !== 'alpha')))
+}
+writeFileSync(damagedFile, savedItem, 'utf8')
+const originalRename = fs.renameSync
+const beforeReplace = treeHashes(workspace)
+try {
+  fs.renameSync = () => { throw new Error('simulated atomic replacement failure') }
+  await checkThrows('atomic replacement reports the original failure',
+    () => run(record('alpha', 'needs-review')), 'simulated atomic replacement failure')
+} finally {
+  fs.renameSync = originalRename
+}
+check('failed replacement preserves the original item and cleans up the temporary file',
+  changedPaths(beforeReplace, treeHashes(workspace)).length === 0)
+
+const linkedWorkspace = join(workspace, 'linked-workspace')
+const emptyQueue = join(workspace, 'empty-queue')
+mkdirSync(join(linkedWorkspace, '.agents'), { recursive: true })
+mkdirSync(emptyQueue)
+fs.symlinkSync(emptyQueue, join(linkedWorkspace, '.agents', 'reviews'), process.platform === 'win32' ? 'junction' : 'dir')
+await checkThrows('record refuses a queue directory that is not an ordinary directory',
+  () => run({ op: 'record', id: 'linked', state: 'needs-review' }, agent, linkedWorkspace), 'refuses a link')
+check('a rejected linked directory receives no writes', readdirSync(emptyQueue).length === 0)
+fs.unlinkSync(join(linkedWorkspace, '.agents', 'reviews'))
 
 const beforeBadState = treeHashes(workspace)
 await checkThrows('the record refuses a state it does not know',
@@ -400,8 +468,9 @@ if (!gitAvailable) {
 } else {
   const facts = repoFacts(repoDir)
 
+  const canonicalRepo = fs.realpathSync.native(repoDir).split('\\').join('/')
   check('the facts name the directory of the repository',
-    facts.repo === repoDir.split('\\').join('/'), facts.repo)
+    facts.repo === canonicalRepo, facts.repo)
   check('the facts name the branch the work is on',
     facts.branch === 'feature/x', facts.branch)
   check('the facts name the upstream branch the work is based on',
@@ -430,12 +499,12 @@ if (!gitAvailable) {
     state: 'in-review',
     subject: { kind: 'requirement-set', path: '.agents/requirements/gamma.md' },
     session: 'session-reviewer',
-  })
+  }, agent, repoDir)
   const afterFacts = treeHashes(join(repoDir, '.agents'))
   const factItem = JSON.parse(readFileSync(join(repoDir, '.agents', 'reviews', 'gamma.json'), 'utf8'))
 
   check('the record writes the directory of the repository into the item',
-    factItem.subject?.repo === repoDir.split('\\').join('/'), factItem.subject?.repo)
+    factItem.subject?.repo === canonicalRepo, factItem.subject?.repo)
   check('the record writes the feature branch into the item',
     factItem.subject?.branch === 'feature/x', factItem.subject?.branch)
   check('the record writes the upstream branch into the item',
@@ -456,7 +525,7 @@ if (!gitAvailable) {
       branch: 'caller-branch',
       upstream: 'caller-upstream',
     },
-  })
+  }, agent, repoDir)
   const callerItem = JSON.parse(readFileSync(join(repoDir, '.agents', 'reviews', 'delta.json'), 'utf8'))
 
   check("the caller's repository wins over the derived one",
@@ -480,6 +549,8 @@ if (!gitAvailable) {
     gitOwners.map((entry) => entry.name).join(','))
 }
 
+releaseCoordinator()
+releaseReviewer()
 rmSync(gitWorkspace, { recursive: true, force: true })
 rmSync(workspace, { recursive: true, force: true })
 

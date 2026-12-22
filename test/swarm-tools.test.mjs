@@ -991,18 +991,16 @@ check('no shipped text claims that this plugin ships a language-server tool',
 
 // --- the workspace the review tool reads ---------------------------------------
 
-// The shared workspace-root helper serves one caller: the review tool, whose
-// schema names the argument `root`. The helper's refusal must name that
-// argument, and the tool's answer must not change: the root the caller names
-// wins, and the session's own working directory is the fallback.
+// For reads, an explicit root wins; otherwise use the Host workspace.
 const namedWorkspace = mkdtempSync(join(tmpdir(), 'swarm-review-named-'))
 const sessionWorkspace = mkdtempSync(join(tmpdir(), 'swarm-review-session-'))
 for (const workspace of [namedWorkspace, sessionWorkspace]) {
   mkdirSync(join(workspace, '.agents', 'reviews'), { recursive: true })
 }
+let workspaceLookups = 0
 const reviewTools = buildSwarmTools(hostCtx({
   tools: { register: () => () => {} },
-  workingDirectory: { ensure: async () => sessionWorkspace },
+  workingDirectory: { ensure: async () => { workspaceLookups += 1; return sessionWorkspace } },
 }))
 const namedAnswer = await tool(reviewTools, 'swarm_review').execute({ op: 'list', root: namedWorkspace }, { agent, signal })
 check('the review tool reads the workspace the caller named',
@@ -1013,19 +1011,10 @@ check('the review tool reads the session workspace when the caller names no root
   sessionAnswer.root === resolve(sessionWorkspace),
   sessionAnswer.root)
 
-// The refusal names the argument the only caller declares. The helper takes
-// the name of that argument as a parameter, so the message cannot name one the
-// caller cannot pass.
-const indexSource = readFileSync(join(ROOT, 'index.js'), 'utf8')
-const helper = /async function resolveWorkspaceRoot\([\s\S]*?\n}/.exec(indexSource)
-const refusal = helper === null ? '' : /throw new Error\(([^)]*)\)/.exec(helper[0])
-check('the workspace-root refusal names the argument the review tool declares',
-  refusal !== null && refusal[1].includes('${rootArgument}') && !refusal[1].includes('workspace_root'),
-  refusal === null ? 'the helper was not found' : refusal[1])
-const reviewCall = /resolveWorkspaceRoot\(ctx, args, exec, '(\w+)'\)/.exec(indexSource)
-check('the review tool passes the argument its own schema declares',
-  reviewCall !== null && reviewCall[1] === 'root',
-  reviewCall === null ? 'the call was not found' : reviewCall[1])
+check('only the review read without an explicit root needs the Host workspace', workspaceLookups === 1)
+await checkThrows('an explicit root cannot move the review write workspace',
+  () => tool(reviewTools, 'swarm_review').execute({ op: 'record', root: namedWorkspace, id: 'alpha', state: 'needs-review' }, { agent, signal }),
+  'current session workspace')
 
 // --- the report -------------------------------------------------------------
 

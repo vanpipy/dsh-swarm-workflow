@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "round": "preset-alignment",
-  "updatedBy": "Coordinator (B-1 material-finding fixes)",
-  "updatedAt": "2026-12-21",
+  "round": "review-queue-audit-fixes",
+  "updatedBy": "Coordinator (Reviewer candidate SHA guidance, 2893 to 2897 bytes)",
+  "updatedAt": "2026-12-22",
   "method": {
     "source": "test/lib/prompt-budget.mjs",
     "corpus": "the 21 files the corpus patterns name, measured in LF-normalised UTF-8 bytes",
@@ -14,13 +14,13 @@
   },
   "corpus": {
     "files": 21,
-    "totalBytes": 162825,
+    "totalBytes": 162829,
     "perFileBytes": {
       "craft/craft-notice.md": 731,
       "prompt-overlay.md": 4989,
       "skills/roles/coordinator.md": 4754,
       "skills/roles/developer.md": 2730,
-      "skills/roles/reviewer.md": 2893,
+      "skills/roles/reviewer.md": 2897,
       "skills/roles/tester.md": 2683,
       "skills/swarm-engineering/developer.md": 7277,
       "skills/swarm-engineering/languages/go.md": 15414,
@@ -51,14 +51,14 @@
   },
   "shippedPromptFiles": {
     "files": 7,
-    "totalBytes": 27917,
+    "totalBytes": 27921,
     "perFileBytes": {
       "prompt-overlay.md": 4989,
       "swarm-prompt.md": 5950,
       "worker-prompt.md": 3918,
       "skills/roles/coordinator.md": 4754,
       "skills/roles/developer.md": 2730,
-      "skills/roles/reviewer.md": 2893,
+      "skills/roles/reviewer.md": 2897,
       "skills/roles/tester.md": 2683
     },
     "duplicatedParagraphs": {

@@ -47,7 +47,7 @@ Give each finding an id, a summary, one of three severities and a boolean `open`
 default true. A new item's `title` is the proposal's title, else its id; its `subject`
 is kind `requirement-set` for a requirement-set proposal, else `reviewer-report`, with
 `path` from the requirement set or report, `repo`, `branch`, `upstream` the
-repository's, `base`, `head` null; its `provenance` is the proposal's requirement set and
+repository's, `base`, `head` full SHA; its `provenance` is the proposal's requirement set and
 report, an `updatedAt` stamp, an empty `session`. Pass `in-review` when done,
 `changes-requested` for a blocking or material finding; `accepted` is the Coordinator's,
 never `needs-review` or `stale`.

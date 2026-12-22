@@ -2370,7 +2370,7 @@ export function buildSwarmToolDefinitions(ctx) {
           state: {
             type: 'string',
             enum: ['needs-review', 'in-review', 'changes-requested', 'accepted', 'stale'],
-            description: 'The state the item moves to. op=record needs it.',
+            description: 'The state the item moves to. op=record needs it. Only the Swarm Coordinator may record accepted.',
           },
           claims: {
             type: 'array',
@@ -2427,7 +2427,7 @@ export function buildSwarmToolDefinitions(ctx) {
               branch: { type: 'string', description: 'The feature branch the work is on.' },
               upstream: { type: 'string', description: 'The branch the feature branch is based on, such as main.' },
               base: { type: 'string', description: 'The base revision of the work.' },
-              head: { type: 'string', description: 'The head revision of the work.' },
+              head: { type: 'string', description: 'Full candidate commit SHA, required when recording evidence or accepting a review.' },
             },
             required: ['kind'],
             additionalProperties: false,
@@ -2512,6 +2512,7 @@ export function buildSwarmToolDefinitions(ctx) {
         },
         render: (args, value) => {
           const lines = [`swarm_review ${value.op} — ${value.root}`]
+          if (value.degraded) lines.push(`  incomplete queue: ${value.degradedReason}`)
           if (value.op === 'scan') {
             const ids = value.proposals.map((proposal) => proposal.id)
             lines.push(`  ${value.proposals.length} proposal(s): ${ids.length === 0 ? 'none' : ids.join(', ')}`)
@@ -2536,24 +2537,24 @@ export function buildSwarmToolDefinitions(ctx) {
       execute: async (args, exec) => {
         const review = await loadReview()
         const op = typeof args?.op === 'string' ? args.op : ''
-        let sessionRoot = ''
-        try {
-          sessionRoot = await resolveWorkspaceRoot(ctx, args, exec, 'root')
-        } catch {
-          // A host without a working directory still gets the queue: the root
-          // the caller named is enough, and the walk-up needs only a place to
-          // start from.
-          sessionRoot = ''
+        const agent = callingAgent(exec)
+        if (op === 'record' && args?.state === 'accepted' && claimedAgentRole(agent) !== 'coordinator') {
+          throw new Error('swarm_review only permits the Swarm Coordinator to accept a review')
         }
-        const { root } = review.resolveReviewRoot(args?.root, sessionRoot)
-        if (op === 'scan') {
-          const queued = review.listItems(root).map((item) => item.id)
-          const proposals = review.scanProposals(root, queued)
-          return { op, root, proposals, repository: review.repoFacts(root), degraded: false, degradedReason: '' }
+        if (op === 'record' && agent?.session != null && optionalService(ctx, 'workingDirectory')?.host?.(agent.session) != null) {
+          throw new Error('swarm_review record requires a local session workspace from the Host')
         }
-        if (op === 'list') {
-          const items = review.listItems(root)
-          return { op, root, items, counts: review.countByState(items), total: items.length, degraded: false, degradedReason: '' }
+        const sessionRoot = op === 'record' || !args?.root ? await sessionWorkingDirectory(ctx, exec) : undefined
+        const root = op === 'record'
+          ? review.resolveReviewWriteRoot(args?.root, sessionRoot)
+          : review.resolveReviewRoot(args?.root, sessionRoot).root
+        if (op === 'scan' || op === 'list') {
+          const { items, ids, errors } = review.listItems(root)
+          const status = { degraded: errors.length > 0, degradedReason: errors.join('; ') }
+          if (op === 'scan') {
+            return { op, root, proposals: review.scanProposals(root, ids), repository: review.repoFacts(root), ...status }
+          }
+          return { op, root, items, counts: review.countByState(items), total: items.length, ...status }
         }
         if (op === 'show') {
           const item = review.readItem(root, args?.id)
@@ -2734,34 +2735,6 @@ export function buildSwarmToolDefinitions(ctx) {
   ]
 
   return definitions
-}
-
-/**
- * The workspace a workspace-scoped tool call runs in.
- *
- * The session's own working directory is used when the caller does not name
- * one: a lane that is working in a workspace means that workspace. A caller
- * that names one gets the one it named. The argument that names it belongs to
- * the caller's own schema, so the refusal names that argument and not one the
- * caller cannot pass.
- * @param {object} ctx - the plugin context.
- * @param {object} args - the tool arguments.
- * @param {object} exec - the tool run context.
- * @param {string} [rootArgument] - the argument that names the workspace root.
- * @returns {Promise<string>} the workspace root.
- */
-async function resolveWorkspaceRoot(ctx, args, exec, rootArgument = 'workspace_root') {
-  const requested = typeof args?.[rootArgument] === 'string' ? args[rootArgument].trim() : ''
-  if (requested.length > 0) return resolvePath(requested)
-  const service = optionalService(ctx, 'workingDirectory')
-  if (service !== undefined && typeof service.ensure === 'function') {
-    const agent = callingAgent(exec)
-    if (agent !== undefined) {
-      const root = await service.ensure(agent, exec?.signal)
-      if (typeof root === 'string' && root.trim().length > 0) return root.trim()
-    }
-  }
-  throw new Error(`This call needs a workspace root: pass ${rootArgument}, or run the call from a session that has a working directory.`)
 }
 
 /**

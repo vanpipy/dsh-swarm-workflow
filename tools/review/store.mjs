@@ -8,6 +8,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { randomUUID } from 'node:crypto'
 
 import { normalizeItem, STATES } from './item.mjs'
 import { repoFacts } from './repo.mjs'
@@ -24,6 +25,53 @@ export const MAX_PARENTS = 5
 
 /** the shape an id may take: the base name of the item's own file */
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
+const COMMIT_PATTERN = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i
+
+function statIfPresent(file) {
+  try {
+    return fs.lstatSync(file)
+  } catch (error) {
+    if (error?.code === 'ENOENT') return undefined
+    throw error
+  }
+}
+
+function checkedEntry(file, directory) {
+  const stat = statIfPresent(file)
+  if (stat && (stat.isSymbolicLink() || !(directory ? stat.isDirectory() : stat.isFile()))) {
+    throw new Error(`swarm_review refuses a link or unexpected file type at ${file}`)
+  }
+  return stat
+}
+
+function checkedQueueDir(root, create = false) {
+  const agents = path.join(root, SWARM_DIR)
+  if (!checkedEntry(agents, true)) return undefined
+  const dir = path.join(root, REVIEWS_DIR)
+  if (checkedEntry(dir, true)) return dir
+  if (!create) return undefined
+  fs.mkdirSync(dir)
+  checkedEntry(dir, true)
+  return dir
+}
+
+/** Recordings never walk up or let a tool argument move the Host workspace. */
+export function resolveReviewWriteRoot(explicit, sessionRoot) {
+  if (typeof sessionRoot !== 'string' || !path.isAbsolute(sessionRoot)) {
+    throw new Error('swarm_review record requires a local session workspace from the Host')
+  }
+  const root = fs.realpathSync.native(sessionRoot)
+  if (typeof explicit === 'string' && explicit.trim() !== '') {
+    const requested = path.resolve(explicit.trim())
+    if (path.relative(path.resolve(sessionRoot), requested) !== '' && path.relative(root, requested) !== '') {
+      throw new Error('swarm_review record root must be the current session workspace')
+    }
+  }
+  if (!checkedEntry(path.join(root, SWARM_DIR), true)) {
+    throw new Error(`swarm_review refuses the workspace ${root}: it holds no ${SWARM_DIR}/ directory`)
+  }
+  return root
+}
 
 /**
  * Does a directory hold a `.agents/` directory?
@@ -125,7 +173,7 @@ function readItemFile(file, id) {
  */
 export function readItem(root, id) {
   const file = itemPath(root, id)
-  if (!fs.existsSync(file)) return null
+  if (!checkedQueueDir(root) || !checkedEntry(file, false)) return null
   return readItemFile(file, path.basename(file, '.json'))
 }
 
@@ -133,15 +181,23 @@ export function readItem(root, id) {
  * Every item in the queue, ordered by id.
  *
  * @param {string} root - the workspace root.
- * @returns {object[]} the items.
+ * @returns {{items: object[], ids: string[], errors: string[]}} the readable items, occupied ids, and diagnostics.
  */
 export function listItems(root) {
-  const dir = path.resolve(root, REVIEWS_DIR)
-  if (!fs.existsSync(dir)) return []
-  return fs.readdirSync(dir)
-    .filter((name) => name.endsWith('.json'))
-    .sort()
-    .map((name) => readItemFile(path.join(dir, name), name.slice(0, -'.json'.length)))
+  const result = { items: [], ids: [], errors: [] }
+  const dir = checkedQueueDir(root)
+  if (!dir) return result
+  for (const name of fs.readdirSync(dir).filter((entry) => entry.endsWith('.json')).sort()) {
+    const id = name.slice(0, -'.json'.length)
+    result.ids.push(id)
+    try {
+      const item = readItem(root, id)
+      if (item) result.items.push(item)
+    } catch (error) {
+      result.errors.push(`${name}: ${error.message}`)
+    }
+  }
+  return result
 }
 
 /**
@@ -156,8 +212,25 @@ export function listItems(root) {
  */
 export function writeItem(root, item) {
   const file = itemPath(root, item.id)
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  fs.writeFileSync(file, `${JSON.stringify(item, null, 2)}\n`, 'utf8')
+  const dir = checkedQueueDir(root, true)
+  if (!dir) throw new Error(`swarm_review cannot write without ${SWARM_DIR}/ in ${root}`)
+  checkedEntry(file, false)
+  const temporary = path.join(dir, `.review-${randomUUID()}.tmp`)
+  const fd = fs.openSync(temporary, 'wx', 0o600)
+  try {
+    try {
+      fs.writeFileSync(fd, `${JSON.stringify(item, null, 2)}\n`, 'utf8')
+      fs.fsyncSync(fd)
+    } finally {
+      fs.closeSync(fd)
+    }
+    checkedQueueDir(root)
+    checkedEntry(file, false)
+    fs.renameSync(temporary, file)
+  } catch (error) {
+    fs.rmSync(temporary, { force: true })
+    throw error
+  }
   return file
 }
 
@@ -275,12 +348,34 @@ export function recordReview(root, request) {
     kind: requirementSet === '' ? 'reviewer-report' : 'requirement-set',
     path: requirementSet === '' ? report : requirementSet,
   }
+  const suppliedHead = subject?.head
+  if (suppliedHead != null && (typeof suppliedHead !== 'string' || !COMMIT_PATTERN.test(suppliedHead))) {
+    throw new Error('swarm_review record requires a full candidate commit SHA in subject.head')
+  }
+  const head = typeof suppliedHead === 'string' ? suppliedHead.toLowerCase() : undefined
+  const oldHead = existing?.subject?.head?.toLowerCase()
+  const sameRevision = head !== undefined && head === oldHead
+  if (state === 'accepted' && (!sameRevision || !['in-review', 'accepted'].includes(existing.state))) {
+    throw new Error('swarm_review acceptance requires the exact full SHA of the candidate already in review')
+  }
+  if (state === 'accepted' && !existing.claims.some((claim) => claim.verdict === 'met')) {
+    throw new Error('swarm_review acceptance requires previously recorded passing evidence for this candidate')
+  }
+  if (state === 'accepted' && (claims !== undefined || findings !== undefined
+    || existing.claims.some(({ verdict }) => verdict === 'not-met' || verdict === 'not-demonstrated')
+    || existing.findings.some(({ open, severity }) => open && severity !== 'non-blocking'))) {
+    throw new Error('swarm_review acceptance cannot change evidence or accept unresolved criteria or findings')
+  }
+  if (head === undefined && (claims?.length || findings?.length)) {
+    throw new Error('swarm_review recording evidence requires the full candidate commit SHA in subject.head')
+  }
+  const keepEvidence = head === undefined || sameRevision
   const merged = {
     title: title ?? existing?.title ?? proposal?.title ?? id,
-    subject: subjectWithFacts(root, chosen, existing),
+    subject: subjectWithFacts(root, head === undefined ? chosen : { ...chosen, head }, existing),
     state,
-    claims: claims ?? existing?.claims ?? [],
-    findings: findings ?? existing?.findings ?? [],
+    claims: claims ?? (keepEvidence ? existing?.claims : undefined) ?? [],
+    findings: findings ?? (keepEvidence ? existing?.findings : undefined) ?? [],
     provenance: {
       requirementSet,
       report,

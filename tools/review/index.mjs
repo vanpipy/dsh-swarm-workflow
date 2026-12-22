@@ -47,6 +47,7 @@ export {
   readItem,
   recordReview,
   resolveReviewRoot,
+  resolveReviewWriteRoot,
   writeItem,
 } from './store.mjs'
 

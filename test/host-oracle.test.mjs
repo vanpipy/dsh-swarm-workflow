@@ -47,7 +47,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { apply } from '../index.js'
+import { apply, buildSwarmToolDefinitions } from '../index.js'
 import { STATES } from '../tools/review/item.mjs'
 import { inspectDefinitions, openHostOracle, ORACLE_ABSENT, ORACLE_OK, valueViolations } from './lib/host-oracle.mjs'
 
@@ -582,15 +582,19 @@ try {
     } else {
       const emptyQueue = await reviewDefinition.execute({ op: 'list', root: answerRoot }, {})
       const scanAnswer = await reviewDefinition.execute({ op: 'scan', root: answerRoot }, {})
-      const recorded = await reviewDefinition.execute({
+      const writableReview = buildSwarmToolDefinitions({
+        workingDirectory: { ensure: async () => answerRoot },
+      }).find(({ name }) => name === 'swarm_review')
+      const recorded = await writableReview.execute({
         op: 'record',
         root: answerRoot,
         id: 'oracle-item',
         title: 'The oracle item',
         state: 'needs-review',
+        subject: { kind: 'requirement-set', head: 'a'.repeat(40) },
         claims: [{ id: 'oracle-claim', verdict: 'met', evidence: 'the oracle wrote it' }],
         findings: [],
-      }, {})
+      }, { agent: { id: 'oracle-review-session' } })
       nonEmptyQueueAnswer = await reviewDefinition.execute({ op: 'list', root: answerRoot }, {})
       answers.push(['the empty queue', emptyQueue])
       answers.push(['the queue that holds one item', nonEmptyQueueAnswer])

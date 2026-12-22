@@ -201,6 +201,13 @@ board that was not enabled.
 | `swarm_skills` | list the skills a session can load: the plugin's own and the project's | tool registry |
 | `/swarm` | print the live capability block and available role/craft skill paths | command registry |
 
+Queue writes are restricted to the current local session workspace. When recording
+evidence, pass the full candidate commit SHA as `subject.head`. A different SHA
+does not inherit the previous candidate's claims or findings. To accept an item,
+the Swarm Coordinator must pass the same full SHA with previously recorded passing
+evidence. Legacy approvals were not subject to these checks and should be reviewed
+again before relying on them. `list` and `scan` report damaged items separately.
+
 Primitives wait for their services and register when a provider becomes
 available. A missing service removes only its own primitive. The capability
 block appended to prompts is generated from the live registry, including an

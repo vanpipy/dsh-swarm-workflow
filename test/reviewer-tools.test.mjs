@@ -341,8 +341,8 @@ for (const [name, fragment] of shippedRules) {
 
 // The subject carries its own fields, and the shipped prompt names them.
 check('the reviewer role skill names the subject fields',
-  flat.includes("with `path` from the requirement set or report, `repo`, `branch`, `upstream` the repository's, `base`, `head` null"),
-  "with `path` from the requirement set or report, `repo`, `branch`, `upstream` the repository's, `base`, `head` null")
+  flat.includes("with `path` from the requirement set or report, `repo`, `branch`, `upstream` the repository's, `base`, `head` full SHA"),
+  'the subject includes the full candidate commit SHA')
 
 // The trigger line in the frontmatter says when the skill applies, so a
 // reworded trigger is visible here too.

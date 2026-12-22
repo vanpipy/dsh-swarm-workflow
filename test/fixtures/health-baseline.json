@@ -69,10 +69,10 @@
     },
     {
       "path": "index.js",
-      "lineSpan": 3174,
+      "lineSpan": 3147,
       "longestFunction": {
         "name": "buildSwarmToolDefinitions",
-        "span": 1166,
+        "span": 1163,
         "start": 1587
       },
       "updatedBy": "developer — the swarm_review output schema round: the item schema key declared and the counts node written one property per line",
@@ -299,7 +299,7 @@
     },
     {
       "path": "tools/review/index.mjs",
-      "lineSpan": 57,
+      "lineSpan": 58,
       "longestFunction": null
     },
     {
@@ -331,11 +331,11 @@
     },
     {
       "path": "tools/review/store.mjs",
-      "lineSpan": 294,
+      "lineSpan": 389,
       "longestFunction": {
-        "name": "subjectWithFacts",
-        "span": 46,
-        "start": 222
+        "name": "recordReview",
+        "span": 49,
+        "start": 341
       }
     },
     {
@@ -428,11 +428,12 @@
       }
     }
   ],
-  "updatedBy": "lead — the preset alignment round: the Coordinator's lane-control prompt and the four presets' aligned permissions",
-  "updatedAt": "2026-12-21",
-  "round": "preset permissions and lane control",
+  "updatedBy": "lead — review queue audit fixes",
+  "updatedAt": "2026-12-22",
+  "round": "review queue audit fixes",
   "shippedModules": 26,
-  "shippedJavaScriptLines": 17074,
+  "shippedJavaScriptLines": 17143,
+  "reviewQueueAuditNote": "The previous preset alignment round recorded 17074 lines in 26 modules. The queue audit adds workspace and link checks, atomic replacement, partial reads and revision-bound evidence: index.js 3174 to 3147 lines (tool definition span 1166 to 1163), tools/review/index.mjs 57 to 58, and tools/review/store.mjs 294 to 389 (longest function 46 to 49).",
   "previous": {
     "round": "the reviewer queue cognition followup",
     "updatedBy": "developer — the reviewer queue cognition followup: the Reviewer preset's granted board read refuses the four board write actions at the guard, and the shipped Reviewer prompt carries the item's shape, one finding vocabulary and one mapping",
