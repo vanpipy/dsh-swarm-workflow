@@ -46,6 +46,7 @@ export {
   listItems,
   readItem,
   recordReview,
+  recordTestEvidence,
   resolveReviewRoot,
   resolveReviewWriteRoot,
   writeItem,

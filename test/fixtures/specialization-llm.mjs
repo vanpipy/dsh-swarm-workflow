@@ -1,13 +1,32 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { getSpecialistAssignment } from '../../specialist-dispatch.js'
 
 const resolve = createRequire(join(process.env.DSH_INSTALL_DIR, 'package.json')).resolve
 const { LlmAdapter } = await import(pathToFileURL(resolve('@deepseek-ai/dsh-llm')).href)
 const shell = process.platform === 'win32' ? 'pwsh' : 'bash'
 const specialized = ['developer', 'reviewer', 'tester'].map(role => `swarm_delegate_${role}`)
-const candidateText = 'specialization candidate evidence'
+const base = process.env.SWARM_FIXTURE_BASE
+const candidate = process.env.SWARM_FIXTURE_CANDIDATE
+const reviewId = 'fixture-review'
+const fixturePath = name => join(process.env.SWARM_FIXTURE_ROOT, ...(
+  ['review-tree', 'test-tree'].includes(name) ? ['coordinator', name] : [name]
+))
+const canonical = path => realpathSync.native(path)
+const rejects = [
+  [{ workspace: 'developer-tree', sha: base }, /absolute local Git worktree/],
+  [{ workspace: fixturePath('missing-tree'), sha: base }, /does not resolve/],
+  [{ workspace: fixturePath('foreign-tree'), sha: base }, /same Git repository/],
+  [{ workspace: fixturePath('dirty-tree'), sha: base }, /clean Git worktree/],
+  [{ workspace: fixturePath('developer-tree'), sha: 'a'.repeat(40) }, /not the requested candidate SHA/],
+  [{ workspace: fixturePath('developer-tree'), sha: base.slice(0, 12) }, /full checked-out Git commit SHA/],
+  [{ workspace: fixturePath('developer-tree') }, /sha/i],
+  [{ workspace: fixturePath('developer-tree'), sha: candidate, review_id: 'missing-item' }, /does not exist in the Coordinator's queue/],
+]
 let sequence = 0
 
 function reply(blocks) {
@@ -39,11 +58,15 @@ function textOf(message) {
   return message.content.filter(block => block.type === 'text').map(block => block.text).join('')
 }
 
-function dispatch(role, prompt) {
-  return call(`swarm_delegate_${role}`, { name: role, description: `Verify ${role} role handoff`, prompt })
+function dispatch(role, prompt, options = {}) {
+  return call(`swarm_delegate_${role}`, { name: role, description: `Verify ${role} role handoff`, prompt, ...options })
 }
 
-function lead(messages, tools, calls, last, result) {
+function queueCall(op, sha, fields = {}) {
+  return call('swarm_review', { op, id: reviewId, subject: { kind: 'requirement-set', head: sha }, ...fields })
+}
+
+function lead(messages, tools, calls, last, result, toolError) {
   for (const name of specialized) assert.ok(tools.includes(name), `${name} missing in Coordinator`)
   assert.ok(!tools.includes('team_task_create'), 'The fixture must not enable Teams')
   const notices = messages.filter(message => message.source?.kind === 'subagent-settled').map(textOf).join('\n')
@@ -53,21 +76,55 @@ function lead(messages, tools, calls, last, result) {
   if (last === 'probe_missing_preset') {
     assert.match(result, /swarm-missing/)
     assert.doesNotMatch(result, /started subagent/)
-    return dispatch('developer', 'DO_DEVELOP')
   }
+  const invalidCalls = calls.filter(call => call.name === 'swarm_delegate_reviewer' && JSON.parse(call.arguments).prompt === 'NEVER_START')
+  if (calls.at(-1) === invalidCalls.at(-1)) {
+    assert.equal(toolError, true, result)
+    assert.match(result, rejects[invalidCalls.length - 1][1])
+    assert.doesNotMatch(result, /started subagent/)
+  }
+  if (invalidCalls.length < rejects.length) return dispatch('reviewer', 'NEVER_START', rejects[invalidCalls.length][0])
   const already = name => calls.some(call => call.name === name)
+  const queueState = state => calls.some(call => call.name === 'swarm_review' && JSON.parse(call.arguments).state === state)
   const prepared = dir => calls.some(call => call.name === shell && JSON.parse(call.arguments).command.includes(`--detach ${dir} `))
-  if (sha && !already('swarm_delegate_reviewer')) {
-    if (!prepared('review-tree')) return command(`git worktree add --detach review-tree ${sha}`)
+  if (!already('swarm_delegate_developer')) return dispatch('developer', 'DO_DEVELOP', { workspace: fixturePath('developer-tree') })
+  if (last === 'swarm_delegate_developer') checkReceipt(result, 'developer', 'developer-tree', candidate)
+  const reviewRequests = calls.filter(call => call.name === 'swarm_delegate_reviewer')
+  if (sha && !reviewRequests.some(call => JSON.parse(call.arguments).prompt.startsWith('DO_REVIEW '))) {
+    assert.equal(sha, candidate)
+    if (!already('write')) return call('write', {
+      file_path: `.agents/requirements/${reviewId}.acceptance.json`,
+      content: JSON.stringify({ schema: 'swarm.acceptance/1', criteria: [{ id: 'AC-1', roles: ['reviewer', 'tester'] }] }),
+    })
+    if (!queueState('in-review')) {
+      assert.notEqual(toolError, true, result)
+      return queueCall('record', sha, { state: 'in-review' })
+    }
+    if (!reviewRequests.some(call => JSON.parse(call.arguments).prompt === 'WRONG_QUEUE_SHA')) {
+      assert.notEqual(toolError, true, result)
+      assert.match(result, /wrote/)
+      return dispatch('reviewer', 'WRONG_QUEUE_SHA', { workspace: fixturePath('base-tree'), sha: base, review_id: reviewId })
+    }
+    if (!prepared('review-tree')) {
+      assert.equal(toolError, true, result)
+      assert.match(result, /reopen it for this candidate before dispatch/)
+      assert.doesNotMatch(result, /started subagent/)
+      return command(`git worktree add --detach review-tree ${sha}`)
+    }
     assert.match(result, /HEAD is now at/)
-    return dispatch('reviewer', `DO_REVIEW ${sha}`)
+    return dispatch('reviewer', `DO_REVIEW ${sha}`, { workspace: fixturePath('review-tree'), sha, review_id: reviewId })
   }
+  if (last === 'swarm_delegate_reviewer') checkReceipt(result, 'reviewer', 'review-tree', sha)
   if (notices.includes(`REVIEW_PASSED ${sha}`) && !already('swarm_delegate_tester')) {
     if (!prepared('test-tree')) return command(`git worktree add --detach test-tree ${sha}`)
     assert.match(result, /HEAD is now at/)
-    return dispatch('tester', `DO_TEST ${sha}`)
+    return dispatch('tester', `DO_TEST ${sha}`, { workspace: fixturePath('test-tree'), sha, review_id: reviewId })
   }
+  if (last === 'swarm_delegate_tester') checkReceipt(result, 'tester', 'test-tree', sha)
   if (notices.includes(`TEST_FAILED ${sha}`) && !already('subagent')) {
+    if (!queueState('accepted')) return queueCall('record', sha, { state: 'accepted' })
+    assert.equal(toolError, true, result)
+    assert.match(result, /AC-1 \(tester\)/i)
     return call('subagent', { prompt: 'DO_GENERIC', name: 'generic', description: 'Check ordinary worker route' })
   }
   if (notices.includes('GENERIC_PASSED') && !already('probe_coordinator_child')) {
@@ -80,13 +137,20 @@ function lead(messages, tools, calls, last, result) {
   return answer('Waiting for role completion.')
 }
 
-function develop(calls, last, result) {
-  if (!last) return call('write', { file_path: 'candidate.txt', content: candidateText })
-  if (last === 'write') return command('git add -- candidate.txt')
-  if (calls.length === 2) return command('git -c user.name=Fixture -c user.email=fixture@example.invalid commit -m Candidate')
-  if (calls.length === 3) return command('git rev-parse HEAD')
+function checkReceipt(result, role, directory, sha) {
+  assert.ok(result.startsWith(`started subagent ${role}\n`), result)
+  assert.ok(result.includes(`Swarm checkout: ${JSON.stringify(canonical(fixturePath(directory)))}`), result)
+  assert.ok(result.includes(`Checked-out SHA: ${sha}`), result)
+  assert.ok(result.includes(`Coordinator review queue root: ${JSON.stringify(canonical(fixturePath('coordinator')))}`), result)
+  if (role !== 'developer') assert.ok(result.includes(`Bound review queue item ID: ${reviewId}`), result)
+}
+
+function develop(last, result, toolError) {
+  if (!last) return call('write', { file_path: 'developer-proof.txt', content: 'specialization developer ran here' })
+  assert.notEqual(toolError, true, result)
+  if (last === 'write') return command('git rev-parse HEAD')
   const sha = result.match(/\b[a-f0-9]{40,64}\b/)?.[0]
-  assert.ok(sha, result)
+  assert.equal(sha, candidate, result)
   return answer(`CANDIDATE ${sha}`)
 }
 
@@ -98,33 +162,47 @@ function review(tools, calls, last, result, sha, toolError) {
   // nothing that writes outside the queue.
   assert.ok(tools.includes('swarm_skills'), tools.join(', '))
   assert.ok(tools.every(tool => ['read', 'glob', 'grep', 'skill', 'swarm_skills', 'swarm_review', 'swarm_graph', 'swarm_task'].includes(tool)), tools.join(', '))
-  if (!last) return call('read', { file_path: 'review-tree/candidate.txt' })
+  if (!last) return call('read', { file_path: 'candidate.txt' })
   if (last === 'read') {
     assert.notEqual(toolError, true)
     assert.match(result, /specialization candidate evidence/)
     return call('write', { file_path: 'forbidden.txt', content: 'never written' })
   }
+  if (last === 'swarm_review') {
+    assert.notEqual(toolError, true, result)
+    assert.match(result, /wrote/)
+    return answer(`REVIEW_PASSED ${sha}`)
+  }
   assert.equal(toolError, true, result)
   assert.match(result, /unknown|not found|not available|Swarm Reviewer/i)
   if (calls.length === 2) return command('git status --short')
   if (calls.length === 3) return dispatch('developer', 'NEVER_START')
-  return answer(`REVIEW_PASSED ${sha}`)
+  return queueCall('record', sha, { state: 'in-review', claims: [
+    { id: 'AC-1', verdict: 'met', evidence: 'Git candidate.txt read from pinned Reviewer worktree' },
+  ] })
 }
 
-function testCandidate(calls, last, result, sha) {
-  if (!last) return command('git -C test-tree rev-parse HEAD')
+function testCandidate(calls, last, result, sha, toolError) {
+  assert.notEqual(toolError, true, result)
+  if (!last) return command('git rev-parse HEAD')
   if (calls.length === 1) {
     assert.ok(result.includes(sha), result)
-    return command('git diff --no-index --exit-code -- test-tree/candidate.txt expected-pass.txt')
+    return command('git diff --no-index --exit-code -- candidate.txt expected-pass.txt')
   }
   if (calls.length === 2) {
     assert.doesNotMatch(result, /exit code: [1-9]/i)
     assert.doesNotMatch(result, /^diff --git/m)
-    return command('git diff --no-index --exit-code -- test-tree/candidate.txt expected-fail.txt')
+    return command('git diff --no-index --exit-code -- candidate.txt expected-fail.txt')
+  }
+  if (last === 'swarm_review') {
+    assert.match(result, /wrote/)
+    return answer(`TEST_FAILED ${sha}`)
   }
   assert.match(result, /exit code: 1\b/i)
   assert.match(result, /different expectation/)
-  return answer(`TEST_FAILED ${sha}`)
+  return queueCall('attest', sha, { claims: [
+    { id: 'AC-1', verdict: 'not-met', evidence: 'git diff --no-index --exit-code: exit 1 against required expectation' },
+  ] })
 }
 
 class FixtureAdapter extends LlmAdapter {
@@ -141,7 +219,8 @@ class FixtureAdapter extends LlmAdapter {
     if (!declarations) return answer('Specialization fixture')
     const tools = declarations.map(({ name }) => name)
     const input = messages.find(message => message.role === 'user' && ['user', 'agent-message'].includes(message.source?.kind))
-    const task = input?.content.find(block => block.type === 'text' && /^(DO_|SPECIALIZATION_ROOT_ONLY)/.test(block.text))?.text ?? ''
+    const initialText = input?.content.find(block => block.type === 'text' && /^(DO_|SPECIALIZATION_ROOT_ONLY)/.test(block.text))?.text ?? ''
+    const task = initialText.split('\n')[0]
     const calls = messages.filter(message => message.role === 'assistant')
       .flatMap(message => message.content.filter(block => block.type === 'tool-call'))
     const last = calls.at(-1)?.name
@@ -150,13 +229,17 @@ class FixtureAdapter extends LlmAdapter {
     const sha = task.split(' ')[1]
     let response
     if (task === 'SPECIALIZATION_ROOT_ONLY') {
-      response = lead(messages, tools, calls, last, result)
+      response = lead(messages, tools, calls, last, result, toolResult?.isError)
     } else {
       assert.ok(messages.every(message => !textOf(message).includes('SPECIALIZATION_ROOT_ONLY')), 'Child inherited parent chat')
       assert.ok(specialized.every(name => !tools.includes(name)), 'Child can see a specialized entry')
-      if (task === 'DO_DEVELOP') response = develop(calls, last, result)
+      if (/^DO_(DEVELOP|REVIEW|TEST)/.test(task)) {
+        assert.ok(initialText.includes(`Coordinator review queue root: ${JSON.stringify(canonical(fixturePath('coordinator')))}`))
+        if (task !== 'DO_DEVELOP') assert.ok(initialText.includes(`Bound review queue item ID: ${reviewId}`))
+      }
+      if (task === 'DO_DEVELOP') response = develop(last, result, toolResult?.isError)
       else if (task.startsWith('DO_REVIEW ')) response = review(tools, calls, last, result, sha, toolResult?.isError)
-      else if (task.startsWith('DO_TEST ')) response = testCandidate(calls, last, result, sha)
+      else if (task.startsWith('DO_TEST ')) response = testCandidate(calls, last, result, sha, toolResult?.isError)
       else if (task === 'DO_GENERIC') response = answer('GENERIC_PASSED')
       else if (task === 'DO_COORDINATOR_CHILD') {
         if (!last) return dispatch('reviewer', 'NEVER_START')
@@ -171,7 +254,7 @@ class FixtureAdapter extends LlmAdapter {
 }
 
 export const name = 'specialization-test-llm'
-export const inject = ['llm', 'tools', 'agentPresets']
+export const inject = ['llm', 'tools', 'agentPresets', 'workingDirectory']
 
 export function apply(ctx) {
   const expected = ['swarm-developer', 'swarm-reviewer', 'swarm-tester', 'standard', 'swarm-coordinator']
@@ -179,6 +262,18 @@ export function apply(ctx) {
     if (agent.session.header.origin === 'subagent') {
       const preset = ctx.agentPresets.composedPreset(agent.ctx)
       assert.equal(preset, expected.shift(), 'Unexpected child preset')
+      const role = preset.replace(/^swarm-/, '')
+      if (['developer', 'reviewer', 'tester'].includes(role)) {
+        const directory = { developer: 'developer-tree', reviewer: 'review-tree', tester: 'test-tree' }[role]
+        const workspace = canonical(fixturePath(directory))
+        assert.equal(ctx.workingDirectory.get(agent.session), workspace, 'Host child working directory')
+        const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: workspace, encoding: 'utf8' }).trim()
+        assert.deepEqual(getSpecialistAssignment(agent), {
+          role, parentId: agent.session.header.parentSession, workspace, sha,
+          queueRoot: canonical(fixturePath('coordinator')),
+          ...(role === 'developer' ? {} : { reviewId }),
+        })
+      }
       if (preset === 'swarm-reviewer') await checkReviewerGuard(agent)
     } else {
       assert.ok(specialized.every(name => !ctx.tools.get(name, agent)), 'Default composition exposes role dispatch')

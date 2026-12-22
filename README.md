@@ -173,9 +173,9 @@ call every bundle primitive. The Reviewer may read and search (`read`, `grep`,
 queue (`swarm_review`), whose one write is a single item file under
 `.agents/reviews/`. Its board writes (`claim`, `complete`, `release`,
 `set_dependencies`) are refused, and write tools are also disabled in its
-preset. The Developer and Tester presets are denied `swarm_child`,
-`swarm_worktree`, `swarm_review`, `swarm_graph`, and `swarm_task`; among bundle
-primitives they may call only `swarm_skills`. Nested worker Agents under those
+preset. The Developer may only use `swarm_skills` among bundle primitives. The
+Tester can also submit its own structured claims with `swarm_review` `op=attest`;
+it cannot read the queue or change a review or its state. Nested worker Agents under those
 two presets are also denied the fixed specialist dispatch tools. Role ownership
 is released with the Agent or its scope.
 
@@ -197,16 +197,41 @@ board that was not enabled.
 | `swarm_task` | read and update the shared board: the Coordinator owns the writes and closes every row it opened; the Reviewer may read the board and reports its own row id | `agentTeams` |
 | `swarm_child` | list, steer, or stop delegated children; the Coordinator preset controls lanes, and Developer, Tester and Reviewer presets are refused | `subagents` |
 | `swarm_graph` | answer coverage, conflicts, critical path, frontier, and expansion questions from `.agents/` artefacts | tool registry; board is optional |
-| `swarm_review` | read and update review queues under `.agents/reviews`: the Reviewer records its verdict and may not pass `accepted`; the Coordinator scans, shows, and records `accepted` | tool registry |
+| `swarm_review` | read and update review queues under `.agents/reviews`: Reviewer records its verdict, Tester attests its own test results, and only Coordinator can accept | tool registry |
 | `swarm_skills` | list the skills a session can load: the plugin's own and the project's | tool registry |
 | `/swarm` | print the live capability block and available role/craft skill paths | command registry |
 
-Queue writes are restricted to the current local session workspace. When recording
-evidence, pass the full candidate commit SHA as `subject.head`. A different SHA
-does not inherit the previous candidate's claims or findings. To accept an item,
-the Swarm Coordinator must pass the same full SHA with previously recorded passing
-evidence. Legacy approvals were not subject to these checks and should be reviewed
-again before relying on them. `list` and `scan` report damaged items separately.
+Specialist dispatch requires `workspace`, the absolute root of a local Git checkout
+in the Coordinator's repository. Reviewer and Tester also require `sha`, the full
+checked-out commit SHA, and a clean checkout. The Host starts the child in that
+workspace. Pass `review_id` to bind the specialist to an item already opened by
+the Coordinator at that SHA. Its queue is in the Coordinator workspace at dispatch,
+not the candidate worktree; the child can only submit evidence for that bound item.
+For direct sessions, queue writes still use their own local session workspace.
+
+For queue-based acceptance, create `.agents/requirements/<id>.acceptance.json` in
+the queue workspace before dispatch. It is the required-criterion list, independent
+of the claims a worker returns. Give every required criterion its evidence roles:
+
+```json
+{
+  "schema": "swarm.acceptance/1",
+  "criteria": [
+    {"id": "AC-1", "roles": ["reviewer", "tester"]},
+    {"id": "AC-2", "roles": ["tester"]}
+  ]
+}
+```
+
+The Coordinator opens the item with `record` (`in-review`) and `subject.head`.
+Reviewer writes its own claims and findings with `record`; Tester submits its
+claims independently with `attest` and cannot change review state. Every required
+role must record a `met` claim with nonblank evidence for each assigned criterion
+at that SHA. The Coordinator then uses `record` (`accepted`) without replacing
+evidence. A new SHA clears both roles' evidence; changing the policy requires fresh
+evidence. Approvals that no longer pass this gate, including historical approvals
+without role evidence, are displayed as `stale` without rewriting them. `list`
+and `scan` report damaged items separately.
 
 Primitives wait for their services and register when a provider becomes
 available. A missing service removes only its own primitive. The capability

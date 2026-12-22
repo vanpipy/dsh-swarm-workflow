@@ -40,6 +40,10 @@ item and counts per state; `show` returns one item with its claims and findings;
 `record` writes claims, findings and state into that item. Take the id from `scan`
 or `list`.
 
+If dispatch supplies a queue root and item ID, use that item and pass the queue
+root for reads. Record it with the assigned SHA. Without a queue assignment, send
+the verdict to the Coordinator rather than writing from a delegated worktree.
+
 Record one claim per criterion with its `id` (the requirement id), `verdict` and
 `evidence`: `met` for a pass, `not-met` for a fail, `not-demonstrated` for unverified,
 `not-in-scope` for a criterion outside the candidate, a claim that produces no finding.

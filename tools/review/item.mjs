@@ -135,6 +135,19 @@ export function normalizeItem(raw, id) {
   const claims = Array.isArray(item.claims) ? item.claims.map((claim) => normalizeClaim(claim)) : []
   const findings = Array.isArray(item.findings) ? item.findings.map((finding) => normalizeFinding(finding)) : []
   const title = typeof item.title === 'string' && item.title.trim() !== '' ? item.title.trim() : id
+  const roleEvidence = {}
+  for (const role of ['reviewer', 'tester']) {
+    const entry = item.roleEvidence?.[role]
+    if (typeof entry?.session !== 'string' || typeof entry.head !== 'string'
+      || typeof entry.policy !== 'string' || !Array.isArray(entry.claims)) continue
+    roleEvidence[role] = {
+      session: entry.session,
+      head: entry.head,
+      policy: entry.policy,
+      claims: entry.claims.map(normalizeClaim),
+      findings: Array.isArray(entry.findings) ? entry.findings.map(normalizeFinding) : [],
+    }
+  }
   return {
     schema: SCHEMA,
     id,
@@ -143,6 +156,7 @@ export function normalizeItem(raw, id) {
     state: oneOf('the item state', item.state, STATES),
     claims,
     findings,
+    ...(Object.keys(roleEvidence).length > 0 ? { roleEvidence } : {}),
     provenance: normalizeProvenance(item.provenance),
   }
 }

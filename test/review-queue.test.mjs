@@ -32,6 +32,7 @@ import { fileURLToPath } from 'node:url'
 import { buildSwarmTools, SWARM_TOOL_NAMES, SWARM_TOOL_SERVICES } from '../index.js'
 import { claimAgentRole } from '../role-registry.js'
 import { deriveId } from '../tools/review/scan.mjs'
+import { readAcceptancePolicy } from '../tools/review/acceptance.mjs'
 import { repoFacts, stripRemote } from '../tools/review/repo.mjs'
 
 const bundleDir = fileURLToPath(new URL('..', import.meta.url))
@@ -70,8 +71,10 @@ async function checkThrows(name, run, needle) {
 
 const agent = { id: 'session-lead' }
 const reviewer = { id: 'session-reviewer' }
+const tester = { id: 'session-tester' }
 const releaseCoordinator = claimAgentRole(agent, 'coordinator')
 const releaseReviewer = claimAgentRole(reviewer, 'reviewer')
+const releaseTester = claimAgentRole(tester, 'tester')
 const candidate = 'a'.repeat(40)
 const nextCandidate = 'b'.repeat(40)
 const signal = new AbortController().signal
@@ -239,8 +242,8 @@ check('the review tool is built on a host that has every service',
   fullTools.some((entry) => entry.name === 'swarm_review'))
 check('the tool is built on a host with the tool registry alone',
   buildSwarmTools(hostCtx({})).some((entry) => entry.name === 'swarm_review'))
-check('the op enum carries the four operations',
-  JSON.stringify(reviewTool.parameters?.properties?.op?.enum) === JSON.stringify(['scan', 'list', 'show', 'record']),
+check('the op enum carries the queue operations including Tester attestation',
+   JSON.stringify(reviewTool.parameters?.properties?.op?.enum) === JSON.stringify(['scan', 'list', 'show', 'record', 'attest']),
   JSON.stringify(reviewTool.parameters?.properties?.op?.enum))
 check('the tool declares an output schema', reviewTool.output?.schema?.type === 'object')
 check('the tool can render its answer', typeof reviewTool.output?.render === 'function')
@@ -281,10 +284,10 @@ check('the list returns every item in the queue',
   list.total === 3 && JSON.stringify((list.items ?? []).map((item) => item.id)) === JSON.stringify(['alpha', 'beta', 'gamma']),
   `${list.total}: ${JSON.stringify((list.items ?? []).map((item) => item.id))}`)
 check('the list counts the items per state',
-  list.counts?.['needs-review'] === 1 && list.counts?.['in-review'] === 1 && list.counts?.['accepted'] === 1,
+   list.counts?.['needs-review'] === 1 && list.counts?.['in-review'] === 1 && list.counts?.['stale'] === 1,
   JSON.stringify(list.counts))
 check('the list counts every state, so the counts have a denominator',
-  list.counts?.['changes-requested'] === 0 && list.counts?.['stale'] === 0, JSON.stringify(list.counts))
+   list.counts?.['changes-requested'] === 0 && list.counts?.['accepted'] === 0, JSON.stringify(list.counts))
 check('the scan no longer proposes an item the queue holds',
   JSON.stringify((await run({ op: 'scan', root: workspace })).proposals.map((proposal) => proposal.id)) === JSON.stringify([]),
   JSON.stringify((await run({ op: 'scan', root: workspace })).proposals.map((proposal) => proposal.id)))
@@ -349,12 +352,33 @@ check('the refused record left no file outside the queue',
    'an escape file exists')
 
 const evidence = [{ id: 'AC-1', verdict: 'met', evidence: 'test/review-queue.test.mjs:1' }]
+const second = { id: 'AC-2', verdict: 'met', evidence: 'assertion for AC-2 passed' }
 const atRevision = (head) => ({ kind: 'requirement-set', head })
 const record = (id, state, args = {}) => ({ op: 'record', root: workspace, id, state, ...args })
+const policyFile = join(swarm, 'requirements', 'revision.acceptance.json')
+const policy = {
+  schema: 'swarm.acceptance/1',
+  criteria: [{ id: 'AC-1', roles: ['reviewer', 'tester'] }, { id: 'AC-2', roles: ['reviewer'] }],
+}
+writeFileSync(policyFile, JSON.stringify(policy))
+check('the required criterion set preserves required roles',
+    JSON.stringify(readAcceptancePolicy(workspace, 'revision').criteria) === JSON.stringify(policy.criteria))
 await checkThrows('recording evidence requires an exact SHA',
   () => run(record('revision', 'in-review', { claims: evidence }), reviewer), 'full candidate commit SHA')
+await checkThrows('Reviewer evidence must contain more than whitespace',
+  () => run(record('revision', 'in-review', { subject: atRevision(candidate), claims: [{ ...evidence[0], evidence: '  ' }] }), reviewer), 'nonblank reviewer evidence')
 await run(record('revision', 'in-review', { subject: atRevision(candidate), claims: evidence }), reviewer)
 const accept = record('revision', 'accepted', { subject: atRevision(candidate) })
+const attest = (head, claims) => ({ op: 'attest', id: 'revision', subject: atRevision(head), claims })
+await checkThrows('acceptance denies a missing required criterion', () => run(accept), 'AC-2 (reviewer)')
+await checkThrows('Coordinator cannot author Tester evidence', () => run(attest(candidate, evidence)), 'requires a Swarm Tester')
+await checkThrows('Tester cannot record Reviewer evidence',
+  () => run(record('revision', 'in-review', { subject: atRevision(candidate), claims: evidence }), tester), 'only permits attest')
+await checkThrows('Tester cannot attest a different revision', () => run(attest(nextCandidate, evidence), tester), 'exact full SHA')
+await run(record('revision', 'in-review', { subject: atRevision(candidate), claims: [...evidence, second] }), reviewer)
+await run(attest(candidate, [{ ...evidence[0], verdict: 'not-met', evidence: 'test command exited 1' }]), tester)
+await checkThrows('Reviewer pass cannot mask a failed required Tester check', () => run(accept), 'AC-1 (tester)')
+await run(attest(candidate, evidence), tester)
 await checkThrows('Reviewer cannot accept a candidate', () => run(accept, reviewer), 'only permits the Swarm Coordinator')
 await checkThrows('an undeclared role cannot accept a candidate', () => run(accept, { id: 'standard' }), 'only permits the Swarm Coordinator')
 await checkThrows('an unscoped caller cannot record a review',
@@ -365,13 +389,18 @@ await checkThrows('acceptance cannot replace the existing evidence',
   () => run({ ...accept, claims: [] }), 'cannot change evidence')
 const accepted = await run(accept)
 check('Coordinator accepts the reviewed SHA without losing its evidence',
-  accepted.item.state === 'accepted' && accepted.item.subject.head === candidate && accepted.item.claims.length === 1)
+   accepted.item.state === 'accepted' && accepted.item.subject.head === candidate && accepted.item.claims.length === 2
+   && accepted.item.roleEvidence.tester.session === tester.id && accepted.item.roleEvidence.reviewer.session === reviewer.id)
+writeFileSync(policyFile, JSON.stringify({ ...policy, criteria: [...policy.criteria, { id: 'AC-3', roles: ['tester'] }] }))
+const staleApproval = await run({ op: 'show', id: 'revision', root: workspace })
+check('changing the requirement policy makes a previous approval stale', staleApproval.item.state === 'stale'
+  && staleApproval.item.acceptanceReason?.includes('AC-3 (tester)'))
 const changed = await run(record('revision', 'in-review', { subject: atRevision(nextCandidate) }), reviewer)
 check('changing candidate replaces the old approval and does not inherit evidence',
   changed.item.subject.head === nextCandidate && changed.item.state === 'in-review'
-  && changed.item.claims.length === 0 && changed.item.findings.length === 0)
+   && changed.item.claims.length === 0 && changed.item.findings.length === 0 && changed.item.roleEvidence === undefined)
 await checkThrows('a replacement revision cannot be accepted without fresh passing evidence',
-  () => run({ ...accept, subject: atRevision(nextCandidate) }), 'previously recorded passing evidence')
+   () => run({ ...accept, subject: atRevision(nextCandidate) }), 'lacks passing evidence')
 await checkThrows('record refuses an explicit root outside the current session workspace',
   () => run(record('wrong-root', 'needs-review'), agent, swarm), 'current session workspace')
 const damagedFile = join(swarm, 'reviews', 'alpha.json')
@@ -551,6 +580,7 @@ if (!gitAvailable) {
 
 releaseCoordinator()
 releaseReviewer()
+releaseTester()
 rmSync(gitWorkspace, { recursive: true, force: true })
 rmSync(workspace, { recursive: true, force: true })
 

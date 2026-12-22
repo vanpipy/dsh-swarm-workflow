@@ -84,7 +84,7 @@ export function workerDenialMessage(role) {
  * @param {unknown} args - the arguments of the call.
  * @returns {string | undefined} the action, when the call names one.
  */
-function boardAction(args) {
+function stringArgument(args, key) {
   let parsed = args
   if (typeof parsed === 'string') {
     try {
@@ -94,8 +94,8 @@ function boardAction(args) {
     }
   }
   if (parsed === null || typeof parsed !== 'object') return undefined
-  const action = parsed.action
-  return typeof action === 'string' ? action : undefined
+  const value = parsed[key]
+  return typeof value === 'string' ? value : undefined
 }
 
 /**
@@ -186,7 +186,7 @@ export function apply(ctx, { role }) {
       const name = execution?.name
       if (!reviewTools.has(name)) return REVIEW_GUARD_MESSAGE
       if (name !== 'swarm_task') return undefined
-      const action = boardAction(execution?.arguments)
+      const action = stringArgument(execution?.arguments, 'action')
       return action !== undefined && BOARD_WRITE_ACTIONS.includes(action)
         ? BOARD_WRITE_DENIAL_MESSAGE
         : undefined
@@ -194,7 +194,10 @@ export function apply(ctx, { role }) {
   } else if (role === 'developer' || role === 'tester') {
     // A delegated lane lists skills and does its own work. Lane control,
     // worktrees, the queue, the graph and the board belong to its caller.
-    ctx.tools.guard(({ name }) => WORKER_DENIED_TOOLS.includes(name) ? workerDenialMessage(role) : undefined)
+    ctx.tools.guard(({ name, arguments: args }) => {
+      if (role === 'tester' && name === 'swarm_review' && stringArgument(args, 'op') === 'attest') return undefined
+      return WORKER_DENIED_TOOLS.includes(name) ? workerDenialMessage(role) : undefined
+    })
   }
 
   const masks = new Set()
@@ -215,7 +218,7 @@ export function apply(ctx, { role }) {
     } else if (agent.session.header.origin === 'subagent') {
       // A Host can separately expose fork or a generic inherited spawn.
       const deny = role === 'developer' || role === 'tester'
-        ? [...specialistTools, ...WORKER_DENIED_TOOLS]
+        ? [...specialistTools, ...WORKER_DENIED_TOOLS.filter((tool) => role !== 'tester' || tool !== 'swarm_review')]
         : specialistTools
       dispose = tools.restrict({ deny })
     } else {

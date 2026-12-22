@@ -232,8 +232,13 @@ for (const role of ['developer', 'tester']) {
   const nested = await createAgent(other, 'subagent')
   const deny = nested.at(-1)?.deny ?? []
   for (const tool of rolePolicy.WORKER_DENIED_TOOLS) {
-    check(`the ${role} worker scope drops ${tool}`, deny.includes(tool),
+    const availableForAttest = role === 'tester' && tool === 'swarm_review'
+    check(`the ${role} worker scope ${availableForAttest ? 'retains' : 'drops'} ${tool}`, deny.includes(tool) !== availableForAttest,
       JSON.stringify(deny))
+  }
+  if (role === 'tester') {
+    check('Tester guard only allows attest on the queue tool', other.guard('swarm_review', { op: 'attest' }) === undefined
+      && other.guard('swarm_review', { op: 'record' }) !== undefined && other.guard('swarm_review', { op: 'show' }) !== undefined)
   }
 }
 

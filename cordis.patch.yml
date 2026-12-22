@@ -19,7 +19,7 @@
                 Do not accept a failed, mismatched, or unverified required criterion.
                 You may call every bundle primitive. You own the board (swarm_task), the review
                 queue (swarm_review), the graph (swarm_graph) and child-lane control (swarm_child);
-                only you and the Reviewer may use the first three.
+                the Reviewer shares board reads, graph and queue access, and the Tester may only attest in the queue.
           - id: tool-fs
             name: '@deepseek-ai/dsh-tool-fs'
           - id: tool-fs-search
@@ -45,27 +45,8 @@
               toolName: subagent
               agentPreset: standard
               maxDepth: 1
-          - id: delegate-developer
-            name: '@deepseek-ai/dsh-tool-subagent'
-            config:
-              provider: spawn
-              toolName: swarm_delegate_developer
-              agentPreset: swarm-developer
-              maxDepth: 1
-          - id: delegate-reviewer
-            name: '@deepseek-ai/dsh-tool-subagent'
-            config:
-              provider: spawn
-              toolName: swarm_delegate_reviewer
-              agentPreset: swarm-reviewer
-              maxDepth: 1
-          - id: delegate-tester
-            name: '@deepseek-ai/dsh-tool-subagent'
-            config:
-              provider: spawn
-              toolName: swarm_delegate_tester
-              agentPreset: swarm-tester
-              maxDepth: 1
+          - id: specialist-dispatch
+            name: 'dsh-swarm-workflow/specialist-dispatch'
     - id: preset-swarm-developer
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -146,8 +127,8 @@
                 Independently verify the assigned commit SHA in the assigned workspace.
                 Report commands, results, and unverified behavior. Add tests only within
                 the assigned test scope; do not change production code to make tests pass.
-                Among the bundle primitives your preset permits only swarm_skills and refuses
-                swarm_child, swarm_worktree, swarm_review, swarm_graph and swarm_task.
+                Among the bundle primitives your preset permits swarm_skills and swarm_review attest only,
+                and refuses swarm_child, swarm_worktree, swarm_graph and swarm_task.
           - id: tool-fs
             name: '@deepseek-ai/dsh-tool-fs'
           - id: tool-fs-search

@@ -7,7 +7,7 @@
  * on-demand role skills, contributes host-backed primitives, and delivers
  * routed craft guidance on the request path.
  */
-import { readFileSync, statSync } from 'node:fs'
+import { readFileSync, realpathSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve as resolvePath } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -2348,6 +2348,7 @@ export function buildSwarmToolDefinitions(ctx) {
         'op=list returns every item with the count per state. ' +
         'op=show returns one item with its claims and its findings. ' +
         'op=record writes the claims, the findings and the new state into that one item file under .agents/reviews/. ' +
+        'op=attest lets a Swarm Tester record claims for an existing candidate without changing Reviewer evidence. ' +
         'A recording carries the repository facts of the work: the directory, the branch and the branch it is based on. ' +
         'The caller may name them; the ones it leaves out are read from the repository. ' +
         'The tool takes an optional root; without one it walks up from the session working directory to the workspace that holds .agents/.',
@@ -2356,7 +2357,7 @@ export function buildSwarmToolDefinitions(ctx) {
         properties: {
           op: {
             type: 'string',
-            enum: ['scan', 'list', 'show', 'record'],
+            enum: ['scan', 'list', 'show', 'record', 'attest'],
             description: 'Which question to ask the queue.',
           },
           root: {
@@ -2365,7 +2366,7 @@ export function buildSwarmToolDefinitions(ctx) {
           },
           id: {
             type: 'string',
-            description: 'The id of the item, which is the base name of its file under .agents/reviews/. op=show and op=record need it.',
+            description: 'The id of the item, which is the base name of its file under .agents/reviews/. show, record and attest need it.',
           },
           state: {
             type: 'string',
@@ -2374,7 +2375,7 @@ export function buildSwarmToolDefinitions(ctx) {
           },
           claims: {
             type: 'array',
-            description: 'The claims the reviewer makes about the criteria of the requirement set.',
+            description: 'The claims the Reviewer or Tester makes about the criteria of the requirement set.',
             items: {
               type: 'object',
               properties: {
@@ -2479,6 +2480,8 @@ export function buildSwarmToolDefinitions(ctx) {
                   subject: { type: 'object' },
                   claims: { type: 'array' },
                   findings: { type: 'array' },
+                  roleEvidence: { type: 'object' },
+                  acceptanceReason: { type: 'string' },
                   provenance: { type: 'object' },
                 },
                 required: ['id', 'state'],
@@ -2527,8 +2530,12 @@ export function buildSwarmToolDefinitions(ctx) {
           }
           if (value.op === 'show') {
             lines.push(`  ${value.item.id} — ${value.item.state} — ${value.item.claims.length} claim(s), ${value.item.findings.length} finding(s)`)
+            if (value.item.acceptanceReason) lines.push(`  ${value.item.acceptanceReason}`)
+            for (const [role, entry] of Object.entries(value.item.roleEvidence ?? {})) {
+              lines.push(`  ${role} at ${entry.head}: ${entry.claims.map(({ id, verdict }) => `${id}=${verdict}`).join(', ') || 'no claims'}`)
+            }
           }
-          if (value.op === 'record') {
+          if (value.op === 'record' || value.op === 'attest') {
             lines.push(`  wrote ${value.written}`)
           }
           return [textBlock(lines.join('\n'))]
@@ -2538,15 +2545,37 @@ export function buildSwarmToolDefinitions(ctx) {
         const review = await loadReview()
         const op = typeof args?.op === 'string' ? args.op : ''
         const agent = callingAgent(exec)
-        if (op === 'record' && args?.state === 'accepted' && claimedAgentRole(agent) !== 'coordinator') {
+        const presets = optionalService(ctx, 'agentPresets')
+        const currentPreset = agent?.ctx ? presets?.composedPreset?.(agent.ctx) : undefined
+        const role = currentPreset === undefined ? claimedAgentRole(agent)
+          : SWARM_ROLES.find((candidate) => currentPreset === `swarm-${candidate}`)
+        const writing = op === 'record' || op === 'attest'
+        if (role === 'tester' && op !== 'attest') throw new Error('swarm_review only permits attest for a Swarm Tester')
+        if (op === 'record' && args?.state === 'accepted'
+          && (role !== 'coordinator' || agent?.session?.header?.origin === 'subagent')) {
           throw new Error('swarm_review only permits the Swarm Coordinator to accept a review')
         }
-        if (op === 'record' && agent?.session != null && optionalService(ctx, 'workingDirectory')?.host?.(agent.session) != null) {
+        if (op === 'attest' && (role !== 'tester' || args.state !== undefined || args.findings !== undefined)) {
+          throw new Error('swarm_review attest requires a Swarm Tester and does not accept state or findings')
+        }
+        if (writing && agent?.session != null && optionalService(ctx, 'workingDirectory')?.host?.(agent.session) != null) {
           throw new Error('swarm_review record requires a local session workspace from the Host')
         }
-        const sessionRoot = op === 'record' || !args?.root ? await sessionWorkingDirectory(ctx, exec) : undefined
-        const root = op === 'record'
-          ? review.resolveReviewWriteRoot(args?.root, sessionRoot)
+        const sessionRoot = writing || !args?.root ? await sessionWorkingDirectory(ctx, exec) : undefined
+        let binding
+        if (writing && (role === 'reviewer' || role === 'tester') && agent?.session?.header?.origin === 'subagent') {
+          const dispatch = await import('./specialist-dispatch.js')
+          binding = dispatch.getSpecialistAssignment(agent.id)
+          if (!binding?.reviewId || binding.role !== role || args.id !== binding.reviewId
+            || args.subject?.head?.toLowerCase() !== binding.sha
+            || !sessionRoot || resolvePath(realpathSync.native(sessionRoot)) !== resolvePath(binding.workspace)
+            || await dispatch.readCheckoutHead(binding.workspace, exec.signal) !== binding.sha) {
+            throw new Error('swarm_review specialist evidence must match its assigned queue item, worktree and candidate SHA')
+          }
+          await dispatch.assertCleanCheckout(binding.workspace, exec.signal)
+        }
+        const root = writing
+          ? review.resolveReviewWriteRoot(args?.root, binding?.queueRoot ?? sessionRoot)
           : review.resolveReviewRoot(args?.root, sessionRoot).root
         if (op === 'scan' || op === 'list') {
           const { items, ids, errors } = review.listItems(root)
@@ -2563,8 +2592,8 @@ export function buildSwarmToolDefinitions(ctx) {
           }
           return { op, root, item, degraded: false, degradedReason: '' }
         }
-        if (op === 'record') {
-          const recorded = review.recordReview(root, {
+        if (writing) {
+          const request = {
             id: args?.id,
             state: args?.state,
             claims: args?.claims,
@@ -2572,7 +2601,9 @@ export function buildSwarmToolDefinitions(ctx) {
             title: args?.title,
             subject: args?.subject,
             session: args?.session,
-          })
+          }
+          const actor = { role, id: agent?.id, bound: binding !== undefined }
+          const recorded = op === 'attest' ? review.recordTestEvidence(root, request, actor) : review.recordReview(root, request, actor)
           return {
             op,
             root,
@@ -2582,7 +2613,7 @@ export function buildSwarmToolDefinitions(ctx) {
             degradedReason: '',
           }
         }
-        throw new Error(`swarm_review does not know the op ${JSON.stringify(op)}; use one of: scan, list, show, record.`)
+        throw new Error(`swarm_review does not know the op ${JSON.stringify(op)}; use one of: scan, list, show, record, attest.`)
       },
     },
     {

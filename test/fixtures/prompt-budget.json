@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "round": "review-queue-audit-fixes",
-  "updatedBy": "Coordinator (Reviewer candidate SHA guidance, 2893 to 2897 bytes)",
+  "round": "swarm-workflow-p1-fixes",
+  "updatedBy": "Coordinator (bound specialist workspaces and structured review evidence)",
   "updatedAt": "2026-12-22",
   "method": {
     "source": "test/lib/prompt-budget.mjs",
@@ -14,14 +14,14 @@
   },
   "corpus": {
     "files": 21,
-    "totalBytes": 162829,
+    "totalBytes": 163284,
     "perFileBytes": {
       "craft/craft-notice.md": 731,
       "prompt-overlay.md": 4989,
       "skills/roles/coordinator.md": 4754,
       "skills/roles/developer.md": 2730,
-      "skills/roles/reviewer.md": 2897,
-      "skills/roles/tester.md": 2683,
+      "skills/roles/reviewer.md": 3138,
+      "skills/roles/tester.md": 2610,
       "skills/swarm-engineering/developer.md": 7277,
       "skills/swarm-engineering/languages/go.md": 15414,
       "skills/swarm-engineering/languages/java.md": 13737,
@@ -35,7 +35,7 @@
       "skills/workflow/swarm-correct.md": 8453,
       "skills/workflow/swarm-create-verification-skill.md": 7204,
       "skills/workflow/swarm-eval.md": 9923,
-      "swarm-prompt.md": 5950,
+      "swarm-prompt.md": 6237,
       "worker-prompt.md": 3918
     },
     "duplicatedParagraphs": {
@@ -51,15 +51,15 @@
   },
   "shippedPromptFiles": {
     "files": 7,
-    "totalBytes": 27921,
+    "totalBytes": 28376,
     "perFileBytes": {
       "prompt-overlay.md": 4989,
-      "swarm-prompt.md": 5950,
+      "swarm-prompt.md": 6237,
       "worker-prompt.md": 3918,
       "skills/roles/coordinator.md": 4754,
       "skills/roles/developer.md": 2730,
-      "skills/roles/reviewer.md": 2897,
-      "skills/roles/tester.md": 2683
+      "skills/roles/reviewer.md": 3138,
+      "skills/roles/tester.md": 2610
     },
     "duplicatedParagraphs": {
       "groups": 0,

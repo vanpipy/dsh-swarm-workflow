@@ -204,7 +204,8 @@ try {
   const looseFailures = budgetFailures(shipped, looseCeiling)
   // Only the corpus-side record is loosened here: the shipped record still
   // equals the measurement, so only the corpus-side equality can catch this.
-  const corpusMessage = 'swarm-prompt.md measures 5950 bytes, the budget records 5951'
+  const baseBytes = budget.corpus.perFileBytes['swarm-prompt.md']
+  const corpusMessage = `swarm-prompt.md measures ${baseBytes} bytes, the budget records ${baseBytes + 1}`
   check('a recorded byte count that is larger than the measurement is refused',
     looseFailures.some((failure) => failure.includes(corpusMessage)),
     looseFailures.join(' ; '))

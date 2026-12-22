@@ -20,10 +20,10 @@ or run code, or a Tester to change production code to pass.
 
 ## Dispatch
 
-The fixed specialist tools are `swarm_delegate_developer`, `swarm_delegate_reviewer`,
-and `swarm_delegate_tester`. They are separate role presets, not generic workers. Do
-not substitute a generic subagent for a missing specialist. Specialists cannot
-delegate again.
+Use `swarm_delegate_developer`, `swarm_delegate_reviewer`, or `swarm_delegate_tester`.
+Pass the absolute Git worktree root as `workspace`, and for Reviewer and Tester pass
+the exact checked-out commit as `sha`. These are fixed role presets, not generic
+workers. Specialists cannot delegate again.
 
 Before dispatch, write a brief the specialist can execute without your context:
 
@@ -83,9 +83,12 @@ change, not as a ritual.
 
 ### The review queue and the board
 
-`swarm_review` is the review queue: `scan` finds requirement sets and reports with no
-item, `show` reads an item's claims and findings, and `record` moves an item to
-`accepted`. The Reviewer records its own verdict and may not pass `accepted`.
+For queue-based acceptance, write `.agents/requirements/<id>.acceptance.json` with
+schema `swarm.acceptance/1` and `criteria: [{id, roles}]` (`reviewer`, `tester`).
+Open the item with `swarm_review record` at `in-review` and the full `subject.head`;
+pass `review_id` to the lanes. They submit to the bound queue: Reviewer with `record`,
+Tester with `attest`. Accept only after each required role has demonstrated every
+assigned criterion on that SHA; `record` with `accepted` cannot change evidence.
 
 A delegated lane is not a team member, so its board write is refused. The Coordinator
 closes every row it opened. A lane reads its own row with `swarm_task` (`list` or

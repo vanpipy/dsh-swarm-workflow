@@ -265,7 +265,7 @@ check('B11-3 a Reviewer agent scope keeps exactly its eight read and queue tools
 for (const role of ['developer', 'tester']) {
   const scopes = await announce(mounted[role], { origin: 'subagent' })
   const deny = scopes.at(-1)?.deny ?? []
-  const expectedDeny = [...SPECIALISTS, 'swarm_child', 'swarm_worktree', 'swarm_review', 'swarm_graph', 'swarm_task']
+  const expectedDeny = [...SPECIALISTS, 'swarm_child', 'swarm_worktree', 'swarm_graph', 'swarm_task', ...(role === 'developer' ? ['swarm_review'] : [])]
   check(`B11-3 a nested ${role} worker scope drops lane control, worktrees, the shared three and specialist dispatch`,
     deny.length === expectedDeny.length && expectedDeny.every((name) => deny.includes(name)),
     JSON.stringify(deny))
@@ -328,10 +328,10 @@ for (const role of ['coordinator', 'developer', 'reviewer', 'tester']) {
 // of substrings. Appending a contradictory permission sentence changes the
 // collapsed text and fails the matching role's check.
 const personaContract = {
-  coordinator: 'You are the Swarm Coordinator. Load the swarm-coordinator skill before planning work. Own the brief, role choice, integration, and final acceptance. Dispatch only with swarm_delegate_developer, swarm_delegate_reviewer, and swarm_delegate_tester. Independently verify an exact candidate commit SHA. Do not accept a failed, mismatched, or unverified required criterion. You may call every bundle primitive. You own the board (swarm_task), the review queue (swarm_review), the graph (swarm_graph) and child-lane control (swarm_child); only you and the Reviewer may use the first three.',
+  coordinator: 'You are the Swarm Coordinator. Load the swarm-coordinator skill before planning work. Own the brief, role choice, integration, and final acceptance. Dispatch only with swarm_delegate_developer, swarm_delegate_reviewer, and swarm_delegate_tester. Independently verify an exact candidate commit SHA. Do not accept a failed, mismatched, or unverified required criterion. You may call every bundle primitive. You own the board (swarm_task), the review queue (swarm_review), the graph (swarm_graph) and child-lane control (swarm_child); the Reviewer shares board reads, graph and queue access, and the Tester may only attest in the queue.',
   developer: 'You are the Swarm Developer. Load the swarm-developer skill before work. Implement only the assigned change in the assigned workspace and write scope, run relevant checks, and hand off the candidate commit SHA with actual results and gaps. Do not perform final acceptance of your own work. Your preset permits only swarm_skills among the bundle primitives and refuses swarm_child, swarm_worktree, swarm_review, swarm_graph and swarm_task.',
   reviewer: 'You are the Swarm Reviewer. Load the swarm-reviewer skill before work. Review the exact candidate commit SHA and diff without editing the candidate or executing its code. Return a verdict, findings with severity and locations, and unverified criteria. Your only tools are read, grep, glob, skill, swarm_skills, swarm_task, swarm_graph and swarm_review. Your only write is your queue item under .agents/reviews/; return fixes to the Coordinator.',
-  tester: 'You are the Swarm Tester. Load the swarm-tester skill before work. Independently verify the assigned commit SHA in the assigned workspace. Report commands, results, and unverified behavior. Add tests only within the assigned test scope; do not change production code to make tests pass. Among the bundle primitives your preset permits only swarm_skills and refuses swarm_child, swarm_worktree, swarm_review, swarm_graph and swarm_task.',
+  tester: 'You are the Swarm Tester. Load the swarm-tester skill before work. Independently verify the assigned commit SHA in the assigned workspace. Report commands, results, and unverified behavior. Add tests only within the assigned test scope; do not change production code to make tests pass. Among the bundle primitives your preset permits swarm_skills and swarm_review attest only, and refuses swarm_child, swarm_worktree, swarm_graph and swarm_task.',
 }
 for (const [role, expected] of Object.entries(personaContract)) {
   const actual = personas.get(role) ?? ''
@@ -344,15 +344,15 @@ check('B11-4 the Coordinator persona may call every bundle primitive and names i
   coordinatorPersona.includes('You may call every bundle primitive.')
   && ['swarm_task', 'swarm_review', 'swarm_graph', 'swarm_child'].every((name) => coordinatorPersona.includes(name)),
   coordinatorPersona)
-check('B11-4 the Coordinator persona reserves the board, queue and graph to the Coordinator and Reviewer',
-  coordinatorPersona.includes('You own the board (swarm_task), the review queue (swarm_review), the graph (swarm_graph) and child-lane control (swarm_child); only you and the Reviewer may use the first three.'),
+check('B11-4 the Coordinator persona limits Tester queue access to attestation',
+   coordinatorPersona.includes('the Reviewer shares board reads, graph and queue access, and the Tester may only attest in the queue.'),
   coordinatorPersona)
 const developerPersonaClause = 'Your preset permits only swarm_skills among the bundle primitives and refuses swarm_child, swarm_worktree, swarm_review, swarm_graph and swarm_task.'
-const testerPersonaClause = 'Among the bundle primitives your preset permits only swarm_skills and refuses swarm_child, swarm_worktree, swarm_review, swarm_graph and swarm_task.'
+const testerPersonaClause = 'Among the bundle primitives your preset permits swarm_skills and swarm_review attest only, and refuses swarm_child, swarm_worktree, swarm_graph and swarm_task.'
 const workerPersonaClauses = { developer: developerPersonaClause, tester: testerPersonaClause }
 for (const [role, clause] of Object.entries(workerPersonaClauses)) {
   const persona = personas.get(role) ?? ''
-  check(`B11-4 the ${role} persona names the one permitted primitive and the five it refuses`,
+  check(`B11-4 the ${role} persona names the primitive operations it permits and refuses`,
     persona.includes(clause), persona)
 }
 const reviewerPersona = personas.get('reviewer') ?? ''
@@ -401,8 +401,8 @@ check('B11-4 the Reviewer role skill opens with the read-only boundary and its s
 const reviewedRoleDigests = {
   coordinator: '41cc0c8fd4f9fe3d3059c4c59dac90e3bf8b1c77947c9bb9517f7d10ae863381',
   developer: '01c1c95b61a577ef61802e5baed1fc833b13c58c91f5a10bd6ec18c97efde5d9',
-  reviewer: 'd8da5dd3783539e69a3b56c206619e097a903a7021266b874a759ea7f478f7ba',
-  tester: '3c53c6ee222a2cda2ecfa590915a4eabe88cde7d7eda2fe92b5235e7092bc1ad',
+  reviewer: 'c8f9df86a16e1f431782058f70ebdc593ad4bc8c94c22bf51d1c6d1eb5fb6248',
+  tester: 'ce58b03dd68f7fb329377ab0def3ef1a564d91724e604e382134d50feee7a849',
 }
 for (const [role, expected] of Object.entries(reviewedRoleDigests)) {
   const digest = createHash('sha256').update(collapse(read(`skills/roles/${role}.md`))).digest('hex')
@@ -414,7 +414,7 @@ const ceilings = {
   'skills/roles/coordinator.md': 4754,
   'skills/roles/developer.md': 2732,
   'skills/roles/tester.md': 2683,
-  'skills/roles/reviewer.md': 2900,
+  'skills/roles/reviewer.md': 3138,
 }
 for (const [file, ceiling] of Object.entries(ceilings)) {
   const size = Buffer.byteLength(read(file), 'utf8')

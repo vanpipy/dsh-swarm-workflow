@@ -13,6 +13,7 @@ import { randomUUID } from 'node:crypto'
 import { normalizeItem, STATES } from './item.mjs'
 import { repoFacts } from './repo.mjs'
 import { findProposal } from './scan.mjs'
+import { assertAcceptanceEvidence, captureEvidence, readAcceptancePolicy } from './acceptance.mjs'
 
 /** the directory that marks a workspace root */
 export const SWARM_DIR = '.agents'
@@ -174,7 +175,15 @@ function readItemFile(file, id) {
 export function readItem(root, id) {
   const file = itemPath(root, id)
   if (!checkedQueueDir(root) || !checkedEntry(file, false)) return null
-  return readItemFile(file, path.basename(file, '.json'))
+  const item = readItemFile(file, path.basename(file, '.json'))
+  if (item.state === 'accepted') {
+    try {
+      assertAcceptanceEvidence(root, item.id, item.subject.head, item.roleEvidence)
+    } catch (error) {
+      return { ...item, state: 'stale', acceptanceReason: error.message }
+    }
+  }
+  return item
 }
 
 /**
@@ -338,7 +347,7 @@ function subjectWithFacts(root, subject, existing) {
  * @param {object} request - the recording the caller made.
  * @returns {{item: object, file: string}} the item as written, and its file.
  */
-export function recordReview(root, request) {
+export function recordReview(root, request, actor) {
   const { id, state, claims, findings, title, subject, session } = request ?? {}
   const existing = readItem(root, id)
   const proposal = existing === null ? findProposal(root, id) : null
@@ -355,11 +364,11 @@ export function recordReview(root, request) {
   const head = typeof suppliedHead === 'string' ? suppliedHead.toLowerCase() : undefined
   const oldHead = existing?.subject?.head?.toLowerCase()
   const sameRevision = head !== undefined && head === oldHead
+  if (actor?.bound && !sameRevision) {
+    throw new Error('swarm_review specialist evidence requires a queue item opened at its assigned SHA')
+  }
   if (state === 'accepted' && (!sameRevision || !['in-review', 'accepted'].includes(existing.state))) {
     throw new Error('swarm_review acceptance requires the exact full SHA of the candidate already in review')
-  }
-  if (state === 'accepted' && !existing.claims.some((claim) => claim.verdict === 'met')) {
-    throw new Error('swarm_review acceptance requires previously recorded passing evidence for this candidate')
   }
   if (state === 'accepted' && (claims !== undefined || findings !== undefined
     || existing.claims.some(({ verdict }) => verdict === 'not-met' || verdict === 'not-demonstrated')
@@ -370,20 +379,52 @@ export function recordReview(root, request) {
     throw new Error('swarm_review recording evidence requires the full candidate commit SHA in subject.head')
   }
   const keepEvidence = head === undefined || sameRevision
+  const roleEvidence = keepEvidence ? { ...existing?.roleEvidence } : {}
+  if (state === 'accepted') assertAcceptanceEvidence(root, existing.id, head, roleEvidence)
+  if (actor?.role === 'reviewer' && head !== undefined && (claims !== undefined || findings !== undefined)) {
+    const policy = readAcceptancePolicy(root, typeof id === 'string' ? id.trim() : id)
+    if (actor.bound && !policy) throw new Error('swarm_review specialist evidence requires an acceptance policy for its item')
+    if (policy) {
+      const previous = roleEvidence.reviewer?.policy === policy.digest ? roleEvidence.reviewer : undefined
+      roleEvidence.reviewer = captureEvidence(policy, 'reviewer', actor.id, head,
+        claims ?? previous?.claims ?? [], findings ?? previous?.findings ?? [])
+    }
+  }
   const merged = {
     title: title ?? existing?.title ?? proposal?.title ?? id,
-    subject: subjectWithFacts(root, head === undefined ? chosen : { ...chosen, head }, existing),
+    subject: state === 'accepted' || actor?.bound ? existing.subject : subjectWithFacts(root, head === undefined ? chosen : { ...chosen, head }, existing),
     state,
     claims: claims ?? (keepEvidence ? existing?.claims : undefined) ?? [],
     findings: findings ?? (keepEvidence ? existing?.findings : undefined) ?? [],
+    roleEvidence,
     provenance: {
       requirementSet,
       report,
-      session: session ?? existing?.provenance?.session ?? '',
+      session: actor?.bound ? actor.id : (session ?? existing?.provenance?.session ?? ''),
       updatedAt: timestamp(),
     },
   }
   const item = normalizeItem(merged, typeof id === 'string' ? id.trim() : id)
   const file = writeItem(root, item)
   return { item, file }
+}
+
+/** A Tester submits evidence without overwriting the Reviewer's claims or findings. */
+export function recordTestEvidence(root, { id, subject, claims }, actor) {
+  if (actor?.role !== 'tester' || !actor.id) throw new Error('swarm_review attest requires a Swarm Tester')
+  const existing = readItem(root, id)
+  const head = typeof subject?.head === 'string' && COMMIT_PATTERN.test(subject.head) ? subject.head.toLowerCase() : undefined
+  if (!head || existing?.subject.head?.toLowerCase() !== head) {
+    throw new Error('swarm_review attest requires the exact full SHA of an existing candidate item')
+  }
+  if (!Array.isArray(claims) || claims.length === 0) throw new Error('swarm_review attest requires Tester claims')
+  const policy = readAcceptancePolicy(root, existing.id)
+  if (!policy) throw new Error(`swarm_review attest requires .agents/requirements/${existing.id}.acceptance.json`)
+  const item = normalizeItem({
+    ...existing,
+    state: existing.state === 'accepted' ? 'in-review' : existing.state,
+    roleEvidence: { ...existing.roleEvidence, tester: captureEvidence(policy, 'tester', actor.id, head, claims) },
+    provenance: { ...existing.provenance, updatedAt: timestamp() },
+  }, existing.id)
+  return { item, file: writeItem(root, item) }
 }
