@@ -217,16 +217,16 @@ check('historical fixture contains the 39 observed blank-reason calls', justific
   && justificationCases.every(c => c.name === 'pwsh' && c.arguments.justification === ''))
 for (const c of justificationCases.filter(c => c.arm === 'swarm')) {
   const role = c.role.replace('swarm-', '')
-  check(`historical ${role} ${c.session} step ${c.step} gets actionable correction`,
-    mounted[role].refusal(c.name, c.arguments)?.includes('omit both sandbox_permissions and justification') === true)
+  check(`historical ${role} ${c.session} step ${c.step} is not intercepted by the obsolete guard`,
+    mounted[role].refusal(c.name, c.arguments) === undefined)
 }
 for (const role of ['coordinator', 'developer', 'tester']) {
   const guard = mounted[role].refusal
   check(`${role} keeps ordinary pwsh calls and valid escalation unchanged`,
     guard('pwsh', { command: 'git status' }) === undefined
     && guard('pwsh', { sandbox_permissions: 'workspace-write', justification: 'A real denial requires this access.' }) === undefined)
-  check(`${role} corrects whitespace and JSON arguments, not unrelated tools`,
-    guard('pwsh', JSON.stringify({ justification: '  ', sandbox_permissions: 'danger-full-access' }))?.includes('retry once') === true
+  check(`${role} leaves native argument validation to the Host`,
+    guard('pwsh', JSON.stringify({ justification: '  ', sandbox_permissions: 'danger-full-access' })) === undefined
     && guard('read', { justification: '' }) === undefined)
 }
 check('reviewer retains its read-only denial rather than correction advice',

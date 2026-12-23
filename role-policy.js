@@ -196,16 +196,12 @@ export function apply(ctx, { role }) {
   } else if (role === 'developer' || role === 'tester') {
     // A delegated lane lists skills and does its own work. Lane control,
     // worktrees, the queue, the graph and the board belong to its caller.
-    ctx.tools.guard(({ name, arguments: args }) => {
-      const correction = pwshJustificationCorrection(name, args)
-      if (correction !== undefined) return correction
+    ctx.tools.guard(({ name }) => {
       if (typeof name === 'string' && name.startsWith('swarm_review_')) {
         return role === 'tester' && name === 'swarm_review_attest' ? undefined : workerDenialMessage(role)
       }
       return WORKER_DENIED_TOOLS.includes(name) ? workerDenialMessage(role) : undefined
     })
-  } else if (role === 'coordinator') {
-    ctx.tools.guard(({ name, arguments: args }) => pwshJustificationCorrection(name, args))
   }
 
   const masks = new Set()
@@ -237,12 +233,4 @@ export function apply(ctx, { role }) {
     masks.add(dispose)
     agent.ctx.effect(() => () => { masks.delete(dispose) })
   })
-}
-
-/** Repair guidance only: never rewrite logged arguments or grant permission. */
-export function pwshJustificationCorrection(name, args) {
-  if (name !== 'pwsh') return undefined
-  const reason = stringArgument(args, 'justification')
-  if (reason === undefined || reason.trim() !== '') return undefined
-  return 'Invalid empty justification. For an ordinary pwsh call, omit both sandbox_permissions and justification; retry once with the same command. Only after an actual sandbox denial, request the narrowest wider mode with a nonblank reason if approval is permitted.'
 }

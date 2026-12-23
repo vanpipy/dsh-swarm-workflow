@@ -165,105 +165,115 @@
     },
     {
       "path": "role-policy.js",
-      "lineSpan": 248,
+      "lineSpan": 236,
       "longestFunction": {
         "name": "apply",
-        "span": 60,
+        "span": 54,
         "start": 183
       },
-      "updatedBy": "Coordinator — actionable pwsh argument guard",
+      "updatedBy": "Coordinator — replace denial loop with agent-scoped native schema projections",
       "updatedAt": "2026-12-23",
       "previous": {
-        "lineSpan": 236,
+        "lineSpan": 248,
         "longestFunction": {
           "name": "apply",
-          "span": 54,
+          "span": 60,
           "start": 183
         },
-        "updatedBy": "Coordinator — remove legacy write surface and extract shared review commands",
+        "updatedBy": "Coordinator — actionable pwsh argument guard",
         "updatedAt": "2026-12-23",
         "previous": {
-          "lineSpan": 242,
+          "lineSpan": 236,
           "longestFunction": {
             "name": "apply",
-            "span": 60,
+            "span": 54,
             "start": 183
           },
-          "updatedBy": "Coordinator — acceptance workflow refactor: policy preflight, scoped commands, and exact integration receipt",
+          "updatedBy": "Coordinator — remove legacy write surface and extract shared review commands",
           "updatedAt": "2026-12-23",
           "previous": {
-            "lineSpan": 230,
+            "lineSpan": 242,
             "longestFunction": {
               "name": "apply",
-              "span": 50,
-              "start": 181
+              "span": 60,
+              "start": 183
             },
-            "updatedBy": "Coordinator — exact candidate review and bound specialist dispatch",
-            "updatedAt": "2026-12-22",
+            "updatedBy": "Coordinator — acceptance workflow refactor: policy preflight, scoped commands, and exact integration receipt",
+            "updatedAt": "2026-12-23",
             "previous": {
-              "lineSpan": 227,
-              "updatedBy": "lead — the preset alignment round: the Coordinator's lane-control prompt and the four presets' aligned permissions",
-              "updatedAt": "2026-12-21",
+              "lineSpan": 230,
+              "longestFunction": {
+                "name": "apply",
+                "span": 50,
+                "start": 181
+              },
+              "updatedBy": "Coordinator — exact candidate review and bound specialist dispatch",
+              "updatedAt": "2026-12-22",
               "previous": {
-                "lineSpan": 211,
-                "updatedBy": "developer — the reviewer queue cognition followup: the Reviewer preset's granted board read refuses the four board write actions at the guard, by reading the action the call names",
+                "lineSpan": 227,
+                "updatedBy": "lead — the preset alignment round: the Coordinator's lane-control prompt and the four presets' aligned permissions",
                 "updatedAt": "2026-12-21",
                 "previous": {
-                  "lineSpan": 168,
-                  "updatedBy": "developer — the reviewer queue cognition round: the Reviewer preset gains the queue, the board read and the graph read, and the developer and tester presets are denied the same three tools",
+                  "lineSpan": 211,
+                  "updatedBy": "developer — the reviewer queue cognition followup: the Reviewer preset's granted board read refuses the four board write actions at the guard, by reading the action the call names",
                   "updatedAt": "2026-12-21",
                   "previous": {
-                    "lineSpan": 128,
-                    "updatedBy": "developer — the skill lifecycle fixes",
-                    "updatedAt": "2026-12-19",
+                    "lineSpan": 168,
+                    "updatedBy": "developer — the reviewer queue cognition round: the Reviewer preset gains the queue, the board read and the graph read, and the developer and tester presets are denied the same three tools",
+                    "updatedAt": "2026-12-21",
                     "previous": {
-                      "lineSpan": 124,
-                      "updatedBy": "lead — Coordinator auto-enables Teams",
-                      "updatedAt": "2026-12-18",
+                      "lineSpan": 128,
+                      "updatedBy": "developer — the skill lifecycle fixes",
+                      "updatedAt": "2026-12-19",
                       "previous": {
-                        "lineSpan": 43,
-                        "updatedBy": "lead — on-demand role prompts",
+                        "lineSpan": 124,
+                        "updatedBy": "lead — Coordinator auto-enables Teams",
                         "updatedAt": "2026-12-18",
-                        "note": "The role guard now masks generic inherited spawn tools for nested workers and preserves the Reviewer read-only boundary while the on-demand prompt split lands.",
+                        "previous": {
+                          "lineSpan": 43,
+                          "updatedBy": "lead — on-demand role prompts",
+                          "updatedAt": "2026-12-18",
+                          "note": "The role guard now masks generic inherited spawn tools for nested workers and preserves the Reviewer read-only boundary while the on-demand prompt split lands.",
+                          "longestFunction": {
+                            "name": "apply",
+                            "span": 31,
+                            "start": 13
+                          }
+                        },
+                        "note": "A fresh Swarm Coordinator now enables and persists Agent Teams from agent/created before its first model step. Workers, resumed sessions, and existing or inherited Team choices are excluded; a failed or unapplied selection rejects creation. The policy grew from 43 to 124 lines and apply from 31 to 32 lines; the new enableCoordinatorTeams helper is 28 lines.",
                         "longestFunction": {
                           "name": "apply",
-                          "span": 31,
-                          "start": 13
+                          "span": 32,
+                          "start": 93
                         }
                       },
-                      "note": "A fresh Swarm Coordinator now enables and persists Agent Teams from agent/created before its first model step. Workers, resumed sessions, and existing or inherited Team choices are excluded; a failed or unapplied selection rejects creation. The policy grew from 43 to 124 lines and apply from 31 to 32 lines; the new enableCoordinatorTeams helper is 28 lines.",
+                      "note": "The Reviewer preset now allows swarm_skills, the catalog its own prompt tells it to read before it plans, and its refusal names the tool it now allows. role-policy.js moved from 124 lines to 128 lines; apply keeps its 32-line span and moves from line 93 to line 97.",
                       "longestFunction": {
                         "name": "apply",
                         "span": 32,
-                        "start": 93
+                        "start": 97
                       }
                     },
-                    "note": "The Reviewer preset now allows swarm_skills, the catalog its own prompt tells it to read before it plans, and its refusal names the tool it now allows. role-policy.js moved from 124 lines to 128 lines; apply keeps its 32-line span and moves from line 93 to line 97.",
+                    "note": "The Reviewer preset now holds the review queue, the board read and the graph read, so a Reviewer can record its claims and findings in the queue it was told to use; the developer and tester presets are denied the same three tools, and the Reviewer guard names what the preset may do, including the one write the queue makes. role-policy.js moved from 128 lines to 168 lines, and apply moved from a 32-line span at line 97 to a 39-line span at line 130. The three queue tools are declared once, as the QUEUE_TOOLS export, and the Reviewer allow-list holds them; the guard message is a hand-written literal, and the check that pins it catches any drift from the denied set.",
                     "longestFunction": {
                       "name": "apply",
-                      "span": 32,
-                      "start": 97
+                      "span": 39,
+                      "start": 130
                     }
                   },
-                  "note": "The Reviewer preset now holds the review queue, the board read and the graph read, so a Reviewer can record its claims and findings in the queue it was told to use; the developer and tester presets are denied the same three tools, and the Reviewer guard names what the preset may do, including the one write the queue makes. role-policy.js moved from 128 lines to 168 lines, and apply moved from a 32-line span at line 97 to a 39-line span at line 130. The three queue tools are declared once, as the QUEUE_TOOLS export, and the Reviewer allow-list holds them; the guard message is a hand-written literal, and the check that pins it catches any drift from the denied set.",
+                  "note": "The Reviewer preset keeps the queue, the graph read and the board read, and its granted board read is now a refusal the guard itself makes: the guard reads the action the call names and denies claim, complete, release and set_dependencies, so the board stays the Coordinator's whatever the prose says. The four actions are declared once, as BOARD_WRITE_ACTIONS, and the message they share as BOARD_WRITE_DENIAL_MESSAGE; the developer and tester presets still deny swarm_task outright. role-policy.js moved from 168 lines to 211 lines, and apply moved from a 39-line span at line 130 to a 47-line span at line 165; the new boardAction helper is a 20-line span at line 71.",
                   "longestFunction": {
                     "name": "apply",
-                    "span": 39,
-                    "start": 130
+                    "span": 47,
+                    "start": 165
                   }
                 },
-                "note": "The Reviewer preset keeps the queue, the graph read and the board read, and its granted board read is now a refusal the guard itself makes: the guard reads the action the call names and denies claim, complete, release and set_dependencies, so the board stays the Coordinator's whatever the prose says. The four actions are declared once, as BOARD_WRITE_ACTIONS, and the message they share as BOARD_WRITE_DENIAL_MESSAGE; the developer and tester presets still deny swarm_task outright. role-policy.js moved from 168 lines to 211 lines, and apply moved from a 39-line span at line 130 to a 47-line span at line 165; the new boardAction helper is a 20-line span at line 71.",
+                "note": "Adds LANE_TOOLS and WORKER_DENIED_TOOLS and denies the five non-skill bundle primitives to Developer and Tester presets at the guard and in the nested-worker restriction. The Reviewer complete allow-list is exported as frozen REVIEW_TOOLS data so the alignment suite can compare it in full with its independent eight-name contract. role-policy.js moved from 211 lines to 227 lines; apply keeps its 47-line span, now starting at line 181.",
                 "longestFunction": {
                   "name": "apply",
                   "span": 47,
-                  "start": 165
+                  "start": 181
                 }
-              },
-              "note": "Adds LANE_TOOLS and WORKER_DENIED_TOOLS and denies the five non-skill bundle primitives to Developer and Tester presets at the guard and in the nested-worker restriction. The Reviewer complete allow-list is exported as frozen REVIEW_TOOLS data so the alignment suite can compare it in full with its independent eight-name contract. role-policy.js moved from 211 lines to 227 lines; apply keeps its 47-line span, now starting at line 181.",
-              "longestFunction": {
-                "name": "apply",
-                "span": 47,
-                "start": 181
               }
             }
           }
@@ -611,6 +621,17 @@
         "span": 961,
         "start": 230
       }
+    },
+    {
+      "path": "tools/tool-contract.mjs",
+      "lineSpan": 96,
+      "longestFunction": {
+        "name": "attachProjection",
+        "span": 50,
+        "start": 35
+      },
+      "updatedBy": "Coordinator — replace denial loop with agent-scoped native schema projections",
+      "updatedAt": "2026-12-23"
     }
   ],
   "updatedBy": "lead — review queue audit fixes",

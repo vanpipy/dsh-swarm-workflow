@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "round": "pwsh-justification-compatibility",
-  "updatedBy": "Coordinator — prevent historical blank-reason retry loops",
+  "round": "scoped-tool-schema",
+  "updatedBy": "Coordinator — remove ineffective justification retry guidance",
   "updatedAt": "2026-12-23",
   "method": {
     "source": "test/lib/prompt-budget.mjs",
@@ -14,10 +14,10 @@
   },
   "corpus": {
     "files": 21,
-    "totalBytes": 162995,
+    "totalBytes": 162711,
     "perFileBytes": {
       "craft/craft-notice.md": 731,
-      "prompt-overlay.md": 5273,
+      "prompt-overlay.md": 4989,
       "skills/roles/coordinator.md": 4754,
       "skills/roles/developer.md": 2730,
       "skills/roles/reviewer.md": 2534,
@@ -51,9 +51,9 @@
   },
   "shippedPromptFiles": {
     "files": 7,
-    "totalBytes": 28087,
+    "totalBytes": 27803,
     "perFileBytes": {
-      "prompt-overlay.md": 5273,
+      "prompt-overlay.md": 4989,
       "swarm-prompt.md": 6290,
       "worker-prompt.md": 3918,
       "skills/roles/coordinator.md": 4754,

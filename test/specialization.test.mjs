@@ -82,20 +82,27 @@ function runSpecialization() {
     git('worktree', 'add', '-q', '--detach', join(sandbox, 'dirty-tree'), base)
     writeFileSync(join(sandbox, 'dirty-tree', 'untracked.txt'), 'dirty')
     git('clone', '-q', workspace, join(sandbox, 'foreign-tree'))
-    const result = spawnSync(executable, ['--expose-internals', cli, '--profile', 'headless', '--json', '--approval-policy', 'never', 'SPECIALIZATION_ROOT_ONLY'], {
+    const launch = (mode, approval) => spawnSync(executable, ['--expose-internals', cli, '--profile', 'headless', '--json', '--permission-mode', mode, '--approval-policy', approval, 'SPECIALIZATION_ROOT_ONLY'], {
       cwd: workspace,
       env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', DSH_HOME: home,
         DSH_AGENTS_HOME: join(sandbox, '.agents'), DSH_TELEMETRY_DISABLED: '1', DEEPSEEK_API_KEY: '',
+        SWARM_SCHEMA_PROBE: mode === 'danger-full-access' ? '' : mode, SWARM_PROBE_APPROVAL: approval,
         SWARM_FIXTURE_ROOT: sandbox, SWARM_FIXTURE_BASE: base, SWARM_FIXTURE_CANDIDATE: candidate },
       encoding: 'utf8', timeout: 90_000, windowsHide: true,
     })
+    for (const mode of ['read-only', 'workspace-write']) for (const approval of ['ask', 'never']) {
+      const probe = launch(mode, approval)
+      assert.equal(probe.status, 0, probe.stdout + probe.stderr)
+      assert.ok(probe.stdout.includes('SCHEMA_OK ' + mode), probe.stdout)
+    }
+    const result = launch('danger-full-access', 'never')
     assert.equal(result.status, 0, [result.error?.message, result.stdout, result.stderr].filter(Boolean).join('\n'))
     const final = result.stdout.split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line)).at(-1)
     assert.equal(final?.type, 'final', result.stdout)
     assert.match(final?.text ?? '', /SPECIALIZATION_OK: [a-f0-9]{40,64}; reviewer=passed; tester=failed; acceptance=blocked/, result.stdout + result.stderr)
     assert.equal(existsSync(join(workspace, 'review-tree', 'forbidden.txt')), false)
     assert.equal(existsSync(join(workspace, 'developer-proof.txt')), false)
-    assert.equal(readFileSync(join(developer, 'developer-proof.txt'), 'utf8'), 'specialization developer ran here')
+    assert.equal(readFileSync(join(developer, 'developer-proof.txt'), 'utf8').trimEnd(), 'specialization developer ran here')
     assert.equal(existsSync(join(workspace, '.agents', 'reviews', 'fixture-review.json')), true)
     console.log(final.text)
     console.log('SUITE CHECKS: 24')

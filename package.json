@@ -11,6 +11,7 @@
     ".": "./index.js",
     "./client": "./client.js",
     "./role-policy": "./role-policy.js",
+    "./tool-contract": "./tools/tool-contract.mjs",
     "./specialist-dispatch": "./specialist-dispatch.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",

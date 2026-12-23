@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto'
 
 const resolve = createRequire(join(process.env.DSH_INSTALL_DIR, 'package.json')).resolve
 const { LlmAdapter } = await import(pathToFileURL(resolve('@deepseek-ai/dsh-llm')).href)
+const { convertResponsesTools } = await import(pathToFileURL(join(process.env.DSH_INSTALL_DIR, '..', '..', '@earendil-works', 'pi-ai', 'dist', 'api', 'openai-responses-shared.js')).href)
 const shell = process.platform === 'win32' ? 'pwsh' : 'bash'
 const specialized = ['developer', 'reviewer', 'tester'].map(role => `swarm_delegate_${role}`)
 const base = process.env.SWARM_FIXTURE_BASE
@@ -156,9 +157,12 @@ function checkReceipt(result, role, directory, sha) {
 }
 
 function develop(last, result, toolError) {
-  if (!last) return call('write', { file_path: 'developer-proof.txt', content: 'specialization developer ran here' })
+  if (!last) return call('write', { file_path: 'developer-proof.txt', content: 'original\n' })
   assert.notEqual(toolError, true, result)
-  if (last === 'write') return command('git rev-parse HEAD')
+  if (last === 'write') return call('read', { file_path: 'developer-proof.txt' })
+  if (last === 'read') return call('edit', { file_path: 'developer-proof.txt', old_string: 'original', new_string: 'edited' })
+  if (last === 'edit') return call('apply_patch', { input: '*** Begin Patch\n*** Update File: developer-proof.txt\n@@\n-edited\n+specialization developer ran here\n*** End Patch' })
+  if (last === 'apply_patch') return command('git rev-parse HEAD')
   const sha = result.match(/\b[a-f0-9]{40,64}\b/)?.[0]
   assert.equal(sha, candidate, result)
   return answer(`CANDIDATE ${sha}`)
@@ -232,6 +236,33 @@ class FixtureAdapter extends LlmAdapter {
     const input = messages.find(message => message.role === 'user' && ['user', 'agent-message'].includes(message.source?.kind))
     const initialText = input?.content.find(block => block.type === 'text' && /^(DO_|SPECIALIZATION_ROOT_ONLY)/.test(block.text))?.text ?? ''
     const task = initialText.split('\n')[0]
+    if (process.env.SWARM_SCHEMA_PROBE) {
+      const mode = process.env.SWARM_SCHEMA_PROBE
+      const expected = mode === 'workspace-write' ? ['danger-full-access'] : ['workspace-write', 'danger-full-access']
+      for (const name of [shell, 'write', 'edit', 'apply_patch']) {
+        const properties = declarations.find(tool => tool.name === name)?.parameters.properties
+        if (process.env.SWARM_PROBE_APPROVAL === 'never') {
+          assert.ok(properties && !('sandbox_permissions' in properties) && !('justification' in properties), `${name} never ${mode}`)
+          continue
+        }
+        assert.deepEqual(properties?.sandbox_permissions?.enum, expected, `${name} escalation targets for ${mode}`)
+        assert.equal(properties?.justification.type, 'string')
+      }
+      return answer('SCHEMA_OK ' + mode)
+    }
+    if (/^(SPECIALIZATION_ROOT_ONLY|DO_DEVELOP|DO_TEST )/.test(task)) {
+      for (const name of [shell, 'write', 'edit', 'apply_patch']) {
+        const declaration = declarations.find(tool => tool.name === name)
+        const schema = declaration?.parameters
+        assert.ok(schema, `Missing native ${name}`)
+        assert.ok(!('sandbox_permissions' in schema.properties) && !('justification' in schema.properties),
+          `Redundant escalation fields in ${task}: ${name}`)
+        for (const strict of [false, true]) {
+          const [wire] = convertResponsesTools([declaration], { strict })
+          assert.ok(!('sandbox_permissions' in wire.parameters.properties) && !('justification' in wire.parameters.properties))
+        }
+      }
+    }
     const calls = messages.filter(message => message.role === 'assistant')
       .flatMap(message => message.content.filter(block => block.type === 'tool-call'))
     const last = calls.at(-1)?.name
@@ -296,6 +327,11 @@ export function apply(ctx) {
     } else {
       assert.ok(specialized.every(name => !ctx.tools.get(name, agent)), 'Default composition exposes role dispatch')
       await ctx.agentPresets.select(agent, 'swarm-coordinator')
+      const original = agent.ctx.tools.get(shell, agent)
+      const dispose = agent.ctx.tools.restrict({ deny: [shell] })
+      assert.equal(agent.ctx.tools.get(shell, agent), undefined, 'Projection kept a withdrawn shell visible')
+      dispose()
+      assert.equal(agent.ctx.tools.get(shell, agent), original, 'Unchanged entry lost its stable identity')
     }
   })
   ctx.llm.registerAdapter(['swarm-fixture'], new FixtureAdapter())

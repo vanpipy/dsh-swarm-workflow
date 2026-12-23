@@ -1,0 +1,96 @@
+/** Agent-local native declarations. Never alter a request, argument or permission. */
+export const name = 'swarm-tool-contract'
+export const inject = ['tools', 'agentPresets', 'workingDirectory', 'sandboxPolicy']
+const roles = new Set(['swarm-coordinator', 'swarm-developer', 'swarm-tester'])
+const targets = new Set(['pwsh', 'bash', 'write', 'edit', 'apply_patch', 'cua_run_code'])
+const full = 'danger-full-access'
+
+export function projectParameters(parameters, mode) {
+  const props = parameters?.properties
+  if (parameters?.type !== 'object' || !props || props.justification?.type !== 'string'
+    || props.sandbox_permissions?.type !== 'string' || !Array.isArray(props.sandbox_permissions.enum)
+    || parameters.required?.some(key => key === 'sandbox_permissions' || key === 'justification')) return parameters
+  const choices = props.sandbox_permissions.enum
+  if (!choices.length || !choices.every(value => value === full || value === 'workspace-write')) return parameters
+  if (mode === full) {
+    const { sandbox_permissions, justification, ...ordinary } = props
+    return { ...parameters, properties: ordinary }
+  }
+  if (mode === 'workspace-write' && choices.includes(full) && choices.includes(mode)) {
+    return { ...parameters, properties: { ...props, sandbox_permissions: { ...props.sandbox_permissions, enum: [full] } } }
+  }
+  return parameters
+}
+
+// The execution-host service wraps registered definitions again. Never capture a
+// host-specific handler, a program binding, or a tool absent from the visible view.
+function nativeEntry(tool) {
+  if (!tool || !targets.has(tool.name)) return undefined
+  if (tool.resolveHost && tool.origin && tool.origin.name === tool.name && tool.origin.execute === tool.execute
+    && tool.origin.parameters === tool.parameters) tool = tool.origin
+  if (tool.origin || tool.resolveHost || tool.host === 'explicit') return undefined
+  return tool
+}
+
+export function attachProjection(ctx, agent) {
+  const tools = agent.ctx.tools
+  const entries = new Map()
+  const copies = new WeakMap()
+  // Registry inclusion callbacks may not re-enter tools.get(). Read only on
+  // change, with this contribution empty so restrictions and removals win.
+  function refresh() {
+    entries.clear()
+    try {
+      if (!roles.has(ctx.agentPresets.composedPreset(agent.ctx))) return
+      const visible = tools.getAll(agent)
+      if (visible.some(tool => tool.name === 'run_code')) return
+      for (const tool of visible) {
+        const entry = nativeEntry(tool)
+        if (entry) entries.set(entry.name, entry)
+      }
+    } catch { entries.clear() } // Unavailable root during a registry transition.
+  }
+  function get(key, viewer) {
+    const entry = entries.get(key)
+    if (!entry || viewer !== agent) return undefined
+    try {
+      if (!roles.has(ctx.agentPresets.composedPreset(agent.ctx)) || ctx.workingDirectory.host(agent.session) !== undefined) return undefined
+      const mode = ctx.sandboxPolicy.resolve({ session: agent.session })?.mode
+      if (![full, 'workspace-write', 'read-only'].includes(mode)) return undefined
+      // Only an explicit session override is authoritative here. Unknown defaults
+      // must not remove an available approval route. Never change the policy itself.
+      const hide = mode === full || ctx.get?.('approval')?.overrideOf?.(agent.session) === 'never'
+      const projection = hide ? full : mode
+      if (projection === 'read-only') return undefined
+      let modes = copies.get(entry)
+      if (!modes) copies.set(entry, modes = new Map())
+      if (!modes.has(projection)) {
+        const parameters = projectParameters(entry.parameters, projection)
+        // Preserve native execute, validators, identity metadata and presenters.
+        const descriptors = Object.getOwnPropertyDescriptors(entry)
+        descriptors.parameters = { value: parameters, enumerable: true }
+        descriptors.origin = { value: entry, enumerable: true }
+        modes.set(projection, parameters === entry.parameters ? undefined : Object.create(Object.getPrototypeOf(entry), descriptors))
+      }
+      return modes.get(projection)
+    } catch { return undefined }
+  }
+  const remove = tools.include({ get, getAll: viewer => [...entries.keys()].map(key => get(key, viewer)).filter(Boolean) })
+  const off = agent.ctx.on('tools/change', refresh)
+  const selection = agent.ctx.on('agent-preset/selected', id => { if (id === agent.id) refresh() })
+  refresh()
+  return () => { off(); selection(); entries.clear(); remove() }
+}
+
+export function apply(ctx) {
+  const active = new Set()
+  ctx.effect(() => () => { for (const stop of active) stop() })
+  ctx.on('agent/created', ({ agent }) => {
+    agent.ctx.effect(() => {
+      const dispose = attachProjection(ctx, agent)
+      const stop = () => { if (active.delete(stop)) dispose() }
+      active.add(stop)
+      return stop
+    })
+  })
+}

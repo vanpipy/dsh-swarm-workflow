@@ -189,6 +189,19 @@ missing Teams service, a failed persisted selection, or a selection the host
 does not apply rejects Coordinator creation with the cause instead of exposing a
 board that was not enabled.
 
+### Scoped native tool declarations
+
+For local Swarm Coordinators, Developers and Testers the `swarm-tool-contract`
+entry projects the Host's available `pwsh`, `bash`, `write`, `edit`, `apply_patch`
+and `cua_run_code` declarations before model-step capture. Full-access sessions
+and known modes with an explicit `never` approval override omit redundant
+`sandbox_permissions` and `justification` fields. With approval available,
+workspace-write advertises only the higher target and read-only keeps both.
+Unknown modes, remote targets, PTC roots, Standard and Reviewer keep their
+native view. This does not grant permission, rewrite submitted arguments or
+replace the Host's native validator, executor or approval service. Disable
+`swarm-tool-contract` in the profile patch and restart to restore native declarations.
+
 ## Host-backed primitives
 
 | Surface | Purpose | Backing service |

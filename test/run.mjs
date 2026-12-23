@@ -63,6 +63,7 @@ const suites = [
   'host-runtime.test.mjs',
   'coordinator-teams.test.mjs',
   'specialization.test.mjs',
+  'tool-contract.test.mjs',
   'agents-directory.test.mjs',
   'workflow-skills.test.mjs',
   'skills.test.mjs',

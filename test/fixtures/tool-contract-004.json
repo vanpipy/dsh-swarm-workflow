@@ -1,0 +1,264 @@
+{
+  "columns": [
+    "preset",
+    "turn",
+    "step",
+    "name",
+    "sandbox_permissions",
+    "justification"
+  ],
+  "schemas": {
+    "pwsh": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": "string",
+          "description": "Clear, concise description of what this command does in active voice, 5-10 words (shown in the UI). Examples: \"ls\" → \"List files in current directory\"; \"git status\" → \"Show working tree status\"; \"Get-Process\" → \"List running processes\"."
+        },
+        "command": {
+          "type": "string",
+          "description": "The PowerShell command to execute."
+        },
+        "timeoutMs": {
+          "type": "number",
+          "description": "Timeout in milliseconds. The executor applies its configured default and cap; on expiry the command moves to the background as a job instead of being killed."
+        },
+        "workdir": {
+          "type": "string",
+          "description": "Working directory for this command. Defaults to the session workspace; a relative path is resolved against it."
+        },
+        "run_in_background": {
+          "type": "boolean",
+          "description": "Run in the background and return a job id immediately (collect with job_output, stop with job_kill). No timeout applies."
+        },
+        "sandbox_permissions": {
+          "type": "string",
+          "description": "The narrowest wider sandbox mode for a one-shot retry of the exact command the sandbox just denied; the retry asks the user for approval.",
+          "enum": [
+            "workspace-write",
+            "danger-full-access"
+          ]
+        },
+        "justification": {
+          "type": "string",
+          "description": "Required with sandbox_permissions: one sentence for the user explaining why this exact command needs the wider access. Use the language of the user’s current request."
+        }
+      },
+      "required": [
+        "description",
+        "command"
+      ]
+    },
+    "cua_run_code": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "The TypeScript program to execute, following this tool's execution instructions."
+        },
+        "description": {
+          "type": "string",
+          "description": "Clear, concise description of what this program does in active voice, 5-10 words (shown in the UI). Examples: \"Count TODO markers across packages\"; \"Read failing test and its fixture\"; \"Rename config key in every cordis.yml\"."
+        },
+        "timeoutMs": {
+          "type": "number",
+          "description": "Positive elapsed-time budget in milliseconds, including nested tool and approval waits. Default 120000; capped at 600000. Zero does not disable the deadline."
+        },
+        "sandbox_permissions": {
+          "type": "string",
+          "description": "Wider sandbox mode for this complete program execution; requires justification and approval.",
+          "enum": [
+            "workspace-write",
+            "danger-full-access"
+          ]
+        },
+        "justification": {
+          "type": "string",
+          "description": "Reason this complete program needs wider access, shown to the user for approval. Use the language of the user’s current request."
+        }
+      },
+      "required": [
+        "code",
+        "description"
+      ]
+    },
+    "apply_patch": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "string",
+          "description": "Patch text: start with *** Begin Patch and end with *** End Patch. Use *** Add File: path with + lines; *** Update File: path, optionally followed by *** Move to: path, with @@ or @@ context and space-prefixed context, + added, or - removed lines; *** End of File anchors the last hunk to the file end. Use *** Delete File: path to delete. Paths are relative to the Session working directory."
+        },
+        "sandbox_permissions": {
+          "type": "string",
+          "description": "The narrowest wider sandbox mode for a one-shot retry of the exact operation the sandbox just denied; the retry asks the user for approval.",
+          "enum": [
+            "workspace-write",
+            "danger-full-access"
+          ]
+        },
+        "justification": {
+          "type": "string",
+          "description": "Required with sandbox_permissions: one sentence for the user explaining why this exact file operation needs the wider access. Use the language of the user’s current request."
+        }
+      },
+      "required": [
+        "input"
+      ]
+    },
+    "write": {
+      "type": "object",
+      "properties": {
+        "file_path": {
+          "type": "string",
+          "description": "Path to write, resolved by the filesystem backend. Provide `file_path` before `content` in the arguments."
+        },
+        "content": {
+          "type": "string",
+          "description": "Full UTF-8 text content to write."
+        },
+        "sandbox_permissions": {
+          "type": "string",
+          "description": "The narrowest wider sandbox mode for a one-shot retry of the exact operation the sandbox just denied; the retry asks the user for approval.",
+          "enum": [
+            "workspace-write",
+            "danger-full-access"
+          ]
+        },
+        "justification": {
+          "type": "string",
+          "description": "Required with sandbox_permissions: one sentence for the user explaining why this exact file operation needs the wider access. Use the language of the user’s current request."
+        }
+      },
+      "required": [
+        "file_path",
+        "content"
+      ]
+    },
+    "edit": {
+      "type": "object",
+      "properties": {
+        "file_path": {
+          "type": "string",
+          "description": "Path to edit, resolved by the filesystem backend. Provide `file_path` before `old_string` and `new_string` in the arguments."
+        },
+        "old_string": {
+          "type": "string",
+          "description": "Literal text to replace."
+        },
+        "new_string": {
+          "type": "string",
+          "description": "Literal replacement text. Use an empty string to delete the match."
+        },
+        "replace_all": {
+          "type": "boolean",
+          "description": "Replace all matches. Defaults to false; when false, old_string must appear exactly once."
+        },
+        "sandbox_permissions": {
+          "type": "string",
+          "description": "The narrowest wider sandbox mode for a one-shot retry of the exact operation the sandbox just denied; the retry asks the user for approval.",
+          "enum": [
+            "workspace-write",
+            "danger-full-access"
+          ]
+        },
+        "justification": {
+          "type": "string",
+          "description": "Required with sandbox_permissions: one sentence for the user explaining why this exact file operation needs the wider access. Use the language of the user’s current request."
+        }
+      },
+      "required": [
+        "file_path",
+        "old_string",
+        "new_string"
+      ]
+    }
+  },
+  "rows": [
+    ["swarm-coordinator",1,4,"pwsh","danger-full-access",""],
+    ["swarm-coordinator",1,5,"pwsh","danger-full-access",""],
+    ["swarm-coordinator",1,6,"pwsh","danger-full-access",""],
+    ["swarm-coordinator",1,9,"pwsh","workspace-write",""],
+    ["swarm-coordinator",1,10,"pwsh","workspace-write",""],
+    ["swarm-coordinator",1,11,"pwsh","workspace-write",""],
+    ["swarm-coordinator",1,15,"pwsh","workspace-write",""],
+    ["swarm-coordinator",1,18,"cua_run_code","workspace-write",""],
+    ["swarm-coordinator",1,19,"cua_run_code","workspace-write",""],
+    ["swarm-coordinator",1,20,"pwsh","workspace-write",""],
+    ["swarm-coordinator",1,21,"pwsh","workspace-write",""],
+    ["swarm-coordinator",1,22,"pwsh","workspace-write",""],
+    ["swarm-coordinator",1,23,"pwsh","workspace-write",""],
+    ["swarm-coordinator",1,29,"pwsh","workspace-write",""],
+    ["swarm-coordinator",1,30,"pwsh","workspace-write",""],
+    ["swarm-coordinator",1,31,"pwsh","workspace-write",""],
+    ["swarm-coordinator",1,32,"pwsh","workspace-write",""],
+    ["swarm-coordinator",1,33,"pwsh","workspace-write",""],
+    ["swarm-coordinator",1,34,"pwsh","workspace-write",""],
+    ["swarm-coordinator",1,35,"pwsh","workspace-write",""],
+    ["swarm-coordinator",1,36,"pwsh","workspace-write",""],
+    ["swarm-coordinator",1,43,"pwsh","workspace-write",""],
+    ["swarm-developer",1,3,"pwsh","workspace-write",""],
+    ["swarm-developer",1,4,"pwsh","workspace-write",""],
+    ["swarm-developer",1,5,"pwsh","workspace-write",""],
+    ["swarm-developer",1,6,"pwsh","workspace-write",""],
+    ["swarm-developer",1,7,"pwsh","workspace-write",""],
+    ["swarm-developer",1,8,"pwsh","workspace-write",""],
+    ["swarm-developer",1,9,"pwsh","workspace-write",""],
+    ["swarm-developer",1,10,"pwsh","workspace-write",""],
+    ["swarm-developer",1,11,"pwsh","workspace-write",""],
+    ["swarm-developer",1,12,"pwsh","danger-full-access",""],
+    ["swarm-developer",1,13,"pwsh","danger-full-access",""],
+    ["swarm-developer",1,14,"pwsh","danger-full-access",""],
+    ["swarm-developer",1,15,"pwsh","workspace-write",""],
+    ["swarm-developer",1,16,"cua_run_code","danger-full-access",""],
+    ["swarm-developer",1,17,"pwsh","danger-full-access",""],
+    ["swarm-developer",1,18,"pwsh","danger-full-access",""],
+    ["swarm-developer",1,19,"pwsh","danger-full-access",""],
+    ["swarm-developer",1,20,"pwsh","workspace-write",""],
+    ["swarm-developer",1,21,"pwsh","workspace-write",""],
+    ["swarm-developer",1,22,"pwsh","workspace-write",""],
+    ["swarm-developer",1,23,"pwsh","workspace-write",""],
+    ["swarm-developer",1,24,"pwsh","workspace-write",""],
+    ["swarm-developer",1,25,"pwsh","workspace-write",""],
+    ["swarm-developer",1,26,"pwsh","workspace-write",""],
+    ["swarm-developer",1,27,"pwsh","workspace-write",""],
+    ["swarm-developer",1,28,"pwsh","workspace-write",""],
+    ["swarm-developer",1,29,"pwsh","workspace-write",""],
+    ["swarm-developer",1,30,"pwsh","workspace-write",""],
+    ["swarm-developer",1,31,"pwsh","workspace-write",""],
+    ["swarm-developer",1,32,"pwsh","workspace-write",""],
+    ["swarm-developer",1,33,"pwsh","workspace-write",""],
+    ["swarm-developer",1,34,"pwsh","workspace-write",""],
+    ["swarm-developer",1,35,"pwsh","workspace-write",""],
+    ["swarm-developer",1,36,"pwsh","workspace-write",""],
+    ["swarm-developer",1,37,"pwsh","workspace-write",""],
+    ["swarm-developer",1,38,"pwsh","workspace-write",""],
+    ["swarm-developer",2,1,"pwsh","workspace-write",""],
+    ["swarm-developer",2,2,"pwsh","workspace-write",""],
+    ["swarm-developer",2,3,"pwsh","workspace-write",""],
+    ["swarm-developer",2,4,"pwsh","workspace-write",""],
+    ["swarm-developer",2,5,"pwsh","workspace-write",""],
+    ["swarm-developer",2,6,"apply_patch","workspace-write",""],
+    ["swarm-developer",2,7,"apply_patch","workspace-write",""],
+    ["swarm-developer",2,8,"pwsh","workspace-write",""],
+    ["swarm-developer",2,9,"pwsh","workspace-write",""],
+    ["swarm-developer",2,10,"pwsh","workspace-write",""],
+    ["swarm-developer",2,11,"pwsh","workspace-write",""],
+    ["swarm-developer",2,12,"write","workspace-write",""],
+    ["swarm-developer",2,13,"pwsh","workspace-write",""],
+    ["swarm-developer",2,14,"pwsh","workspace-write",""],
+    ["swarm-developer",2,15,"pwsh","workspace-write",""],
+    ["swarm-developer",2,16,"edit","workspace-write",""],
+    ["standard",1,3,"pwsh","danger-full-access",""],
+    ["standard",1,4,"pwsh","danger-full-access",""],
+    ["standard",1,5,"pwsh","danger-full-access",""],
+    ["standard",1,2,"pwsh","workspace-write",""],
+    ["standard",1,3,"pwsh","workspace-write",""],
+    ["standard",1,4,"pwsh","workspace-write",""],
+    ["standard",1,5,"pwsh","workspace-write",""],
+    ["standard",1,2,"pwsh","danger-full-access",""],
+    ["standard",1,3,"pwsh","danger-full-access",""],
+    ["standard",1,4,"pwsh","danger-full-access",""],
+    ["standard",1,5,"pwsh","workspace-write",""]
+  ]
+}
