@@ -1,0 +1,431 @@
+[
+  {
+    "arm": "standard",
+    "role": "standard",
+    "session": "session-43bbd84e-07b6-4840-a8e2-3fd68ed9e939",
+    "step": 4,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "danger-full-access",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "standard",
+    "role": "standard",
+    "session": "session-43bbd84e-07b6-4840-a8e2-3fd68ed9e939",
+    "step": 5,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "danger-full-access",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "standard",
+    "role": "standard",
+    "session": "session-43bbd84e-07b6-4840-a8e2-3fd68ed9e939",
+    "step": 6,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "workspace-write",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "standard",
+    "role": "standard",
+    "session": "session-43bbd84e-07b6-4840-a8e2-3fd68ed9e939",
+    "step": 7,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "danger-full-access",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "standard",
+    "role": "standard",
+    "session": "session-43bbd84e-07b6-4840-a8e2-3fd68ed9e939",
+    "step": 8,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "danger-full-access",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "standard",
+    "role": "standard",
+    "session": "session-43bbd84e-07b6-4840-a8e2-3fd68ed9e939",
+    "step": 9,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "danger-full-access",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "standard",
+    "role": "standard",
+    "session": "session-43bbd84e-07b6-4840-a8e2-3fd68ed9e939",
+    "step": 10,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "danger-full-access",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "standard",
+    "role": "standard",
+    "session": "session-43bbd84e-07b6-4840-a8e2-3fd68ed9e939",
+    "step": 11,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "danger-full-access",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "swarm",
+    "role": "swarm-coordinator",
+    "session": "session-39b81d02-0b9d-40a3-9f3c-88f4260900f1",
+    "step": 3,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "workspace-write",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "swarm",
+    "role": "swarm-coordinator",
+    "session": "session-39b81d02-0b9d-40a3-9f3c-88f4260900f1",
+    "step": 4,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "danger-full-access",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "swarm",
+    "role": "swarm-coordinator",
+    "session": "session-39b81d02-0b9d-40a3-9f3c-88f4260900f1",
+    "step": 5,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "workspace-write",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "swarm",
+    "role": "swarm-coordinator",
+    "session": "session-39b81d02-0b9d-40a3-9f3c-88f4260900f1",
+    "step": 6,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "workspace-write",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "swarm",
+    "role": "swarm-coordinator",
+    "session": "session-39b81d02-0b9d-40a3-9f3c-88f4260900f1",
+    "step": 7,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "workspace-write",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "swarm",
+    "role": "swarm-developer",
+    "session": "session-8825a32d-7eda-40ab-bc44-6af775d5a3ec",
+    "step": 3,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "danger-full-access",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "swarm",
+    "role": "swarm-developer",
+    "session": "session-8825a32d-7eda-40ab-bc44-6af775d5a3ec",
+    "step": 4,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "workspace-write",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "swarm",
+    "role": "swarm-developer",
+    "session": "session-8825a32d-7eda-40ab-bc44-6af775d5a3ec",
+    "step": 5,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "workspace-write",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "swarm",
+    "role": "swarm-developer",
+    "session": "session-8825a32d-7eda-40ab-bc44-6af775d5a3ec",
+    "step": 6,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "workspace-write",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "swarm",
+    "role": "swarm-developer",
+    "session": "session-8825a32d-7eda-40ab-bc44-6af775d5a3ec",
+    "step": 7,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "workspace-write",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "swarm",
+    "role": "swarm-developer",
+    "session": "session-8825a32d-7eda-40ab-bc44-6af775d5a3ec",
+    "step": 8,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "workspace-write",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "swarm",
+    "role": "swarm-developer",
+    "session": "session-8825a32d-7eda-40ab-bc44-6af775d5a3ec",
+    "step": 9,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "workspace-write",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "swarm",
+    "role": "swarm-developer",
+    "session": "session-8825a32d-7eda-40ab-bc44-6af775d5a3ec",
+    "step": 10,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "danger-full-access",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "swarm",
+    "role": "swarm-developer",
+    "session": "session-8825a32d-7eda-40ab-bc44-6af775d5a3ec",
+    "step": 11,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "danger-full-access",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "swarm",
+    "role": "swarm-developer",
+    "session": "session-8825a32d-7eda-40ab-bc44-6af775d5a3ec",
+    "step": 12,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "danger-full-access",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "swarm",
+    "role": "swarm-developer",
+    "session": "session-8825a32d-7eda-40ab-bc44-6af775d5a3ec",
+    "step": 13,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "danger-full-access",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "swarm",
+    "role": "swarm-developer",
+    "session": "session-8825a32d-7eda-40ab-bc44-6af775d5a3ec",
+    "step": 14,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "danger-full-access",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "swarm",
+    "role": "swarm-developer",
+    "session": "session-8825a32d-7eda-40ab-bc44-6af775d5a3ec",
+    "step": 15,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "danger-full-access",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "swarm",
+    "role": "swarm-developer",
+    "session": "session-8825a32d-7eda-40ab-bc44-6af775d5a3ec",
+    "step": 16,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "danger-full-access",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "swarm",
+    "role": "swarm-tester",
+    "session": "session-95210b42-4b83-45ba-a213-c7805b0e9c40",
+    "step": 3,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "danger-full-access",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "swarm",
+    "role": "swarm-tester",
+    "session": "session-95210b42-4b83-45ba-a213-c7805b0e9c40",
+    "step": 4,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "danger-full-access",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "swarm",
+    "role": "swarm-tester",
+    "session": "session-95210b42-4b83-45ba-a213-c7805b0e9c40",
+    "step": 5,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "workspace-write",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "swarm",
+    "role": "swarm-tester",
+    "session": "session-95210b42-4b83-45ba-a213-c7805b0e9c40",
+    "step": 6,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "danger-full-access",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "swarm",
+    "role": "swarm-tester",
+    "session": "session-95210b42-4b83-45ba-a213-c7805b0e9c40",
+    "step": 7,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "danger-full-access",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "swarm",
+    "role": "swarm-tester",
+    "session": "session-95210b42-4b83-45ba-a213-c7805b0e9c40",
+    "step": 8,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "danger-full-access",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "swarm",
+    "role": "swarm-tester",
+    "session": "session-95210b42-4b83-45ba-a213-c7805b0e9c40",
+    "step": 9,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "danger-full-access",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "swarm",
+    "role": "swarm-tester",
+    "session": "session-95210b42-4b83-45ba-a213-c7805b0e9c40",
+    "step": 10,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "danger-full-access",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "swarm",
+    "role": "swarm-tester",
+    "session": "session-95210b42-4b83-45ba-a213-c7805b0e9c40",
+    "step": 11,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "danger-full-access",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "swarm",
+    "role": "swarm-tester",
+    "session": "session-95210b42-4b83-45ba-a213-c7805b0e9c40",
+    "step": 12,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "danger-full-access",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "swarm",
+    "role": "swarm-tester",
+    "session": "session-95210b42-4b83-45ba-a213-c7805b0e9c40",
+    "step": 13,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "danger-full-access",
+      "justification": ""
+    }
+  },
+  {
+    "arm": "swarm",
+    "role": "swarm-tester",
+    "session": "session-95210b42-4b83-45ba-a213-c7805b0e9c40",
+    "step": 14,
+    "name": "pwsh",
+    "arguments": {
+      "sandbox_permissions": "danger-full-access",
+      "justification": ""
+    }
+  }
+]

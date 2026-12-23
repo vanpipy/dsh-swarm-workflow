@@ -73,6 +73,11 @@ unresolved question, and test whether the plan or assumption is invalid. Choose 
 focused recovery action. Do not loop on the same failed command, silently weaken a
 test, or conceal a blocker with unrelated work.
 
+For ordinary `pwsh` calls omit `sandbox_permissions` and `justification`, never
+send empty reasons. On an empty-justification error retry the same command once
+without both fields. Only seek wider access after an actual sandbox denial, with
+a nonblank reason and permitted approval.
+
 ### Verify and report
 
 Before claiming completion, compare the delivered artifacts with the original

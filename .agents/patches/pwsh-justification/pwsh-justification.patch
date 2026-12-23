@@ -1,0 +1,58 @@
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -32,7 +32,7 @@
+ import type {} from '@deepseek-ai/dsh-shell-env'
+ import type {} from '@deepseek-ai/dsh-user-approval'
+ import type { SandboxExecutionPolicy, SandboxMode } from '@deepseek-ai/dsh-sandbox'
+-import { ESCALATION_TARGETS, approveEscalation, sandboxPermissionsDescription, validateEscalationArgs } from '@deepseek-ai/dsh-sandbox'
++import { ESCALATION_TARGETS, approveEscalation, sandboxPermissionsDescription, validateEscalationArgs, WIDER_MODES } from '@deepseek-ai/dsh-sandbox'
+ import { subprocessSpawnFailure } from '@deepseek-ai/dsh-subprocess'
+ import type { SandboxPolicyService } from '@deepseek-ai/dsh-sandbox-policy'
+ import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellRunResult } from '@deepseek-ai/dsh-shell'
+@@ -134,7 +134,7 @@
+   }
+ }
+ 
+-function validatePwshArgs(args: PwshToolArgs, advertised: AdvertisedArgs): void {
++function validatePwshArgs(args: PwshToolArgs, advertised: AdvertisedArgs, effectiveMode: SandboxMode | undefined): boolean {
+   if (args.command.trim().length === 0) {
+     throw new ToolArgsError(['invalid command: expected a non-empty string'])
+   }
+@@ -145,7 +145,13 @@
+     throw new ToolArgsError([`invalid timeoutMs: expected a positive number, got ${JSON.stringify(args.timeoutMs)}`])
+   }
+   rejectUnadvertisedArgs(args, advertised)
+-  validateEscalationArgs(args.sandbox_permissions, args.justification)
++  const target = args.sandbox_permissions
++  // A redundant valid target is a no-op, not an approval request.
++  if (effectiveMode !== undefined && ESCALATION_TARGETS.includes(target as SandboxMode)
++    && (target === effectiveMode || (WIDER_MODES[target!] ?? []).includes(effectiveMode))) return false
++  const justification = target === undefined && args.justification?.trim() === '' ? undefined : args.justification
++  validateEscalationArgs(target, justification)
++  return target !== undefined
+ }
+ /* jscpd:ignore-end */
+ 
+@@ -457,7 +463,7 @@
+           },
+           justification: {
+             type: 'string' as const,
+-            description: 'Required with sandbox_permissions: one sentence for the user explaining why this exact command needs the wider access. '
++            description: 'Omit unless requesting strictly wider access. For widening, give one sentence explaining why this exact command needs it. '
+               + 'Use the language of the user’s current request.',
+           },
+         } : {},
+@@ -545,10 +551,10 @@
+       },
+       /* jscpd:ignore-start -- the execute path mirrors dsh-tool-bash's by design (see the pwsh-tool-and-executor Agent Note). */
+       async execute(args: PwshToolArgs, exec) {
+-        validatePwshArgs(args, { escalation: escalationModes.length > 0, background: backgroundEnabled })
+-        // Description is display metadata; workdir defaults to the caller's session.
++        // Resolve the effective policy before deciding whether a request widens it.
+         const standingPolicy = resolveSandboxPolicy(exec)
+-        const approvedMode = args.sandbox_permissions !== undefined && args.justification !== undefined
++        const escalate = validatePwshArgs(args, { escalation: escalationModes.length > 0, background: backgroundEnabled }, standingPolicy?.mode)
++        const approvedMode = escalate && args.sandbox_permissions !== undefined && args.justification !== undefined
+           ? await approvePwshEscalation(args.sandbox_permissions, args.justification, exec, standingPolicy)
+           : undefined
+         const policy = approvedMode === undefined

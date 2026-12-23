@@ -211,6 +211,26 @@ const allowedByRole = {
   tester: new Set(['swarm_skills']),
 }
 const mounted = Object.fromEntries(Object.keys(allowedByRole).map((role) => [role, mount(role)]))
+const justificationCases = JSON.parse(read('test/fixtures/pwsh-justification-cases.json'))
+check('historical fixture contains the 39 observed blank-reason calls', justificationCases.length === 39
+  && justificationCases.filter(c => c.arm === 'swarm').length === 31
+  && justificationCases.every(c => c.name === 'pwsh' && c.arguments.justification === ''))
+for (const c of justificationCases.filter(c => c.arm === 'swarm')) {
+  const role = c.role.replace('swarm-', '')
+  check(`historical ${role} ${c.session} step ${c.step} gets actionable correction`,
+    mounted[role].refusal(c.name, c.arguments)?.includes('omit both sandbox_permissions and justification') === true)
+}
+for (const role of ['coordinator', 'developer', 'tester']) {
+  const guard = mounted[role].refusal
+  check(`${role} keeps ordinary pwsh calls and valid escalation unchanged`,
+    guard('pwsh', { command: 'git status' }) === undefined
+    && guard('pwsh', { sandbox_permissions: 'workspace-write', justification: 'A real denial requires this access.' }) === undefined)
+  check(`${role} corrects whitespace and JSON arguments, not unrelated tools`,
+    guard('pwsh', JSON.stringify({ justification: '  ', sandbox_permissions: 'danger-full-access' }))?.includes('retry once') === true
+    && guard('read', { justification: '' }) === undefined)
+}
+check('reviewer retains its read-only denial rather than correction advice',
+  mounted.reviewer.refusal('pwsh', { justification: '' }) === rolePolicy.REVIEW_GUARD_MESSAGE)
 for (const role of Object.keys(allowedByRole)) {
   for (const tool of BUNDLE) {
     const expected = allowedByRole[role].has(tool)

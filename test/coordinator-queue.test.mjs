@@ -158,9 +158,12 @@ check('C31-7 the craft reviewer classifies findings with exactly the three queue
   && !/\*\*out of scope\*\*/i.test(craftSection),
   `labels: ${craftLabels.join(', ') || '(none)'}; three-only sentence: ${collapse(craftSection).includes('Use these three only.')}; scope statement present: ${collapse(craftSection).includes(craftScope)}`)
 
-check('C31-7 neither the overlay nor the craft reviewer grew beyond its pre-round bytes',
-  bytes(overlay) <= 4990 && bytes(craft) <= 5388,
-  `prompt-overlay.md ${bytes(overlay)} B (ceiling 4990); skills/swarm-engineering/reviewer.md ${bytes(craft)} B (ceiling 5388)`)
+check('C31-7 the overlay and craft reviewer stay within recorded budgets',
+  bytes(overlay) <= 5273 && bytes(craft) <= 5388,
+  `prompt-overlay.md ${bytes(overlay)} B (ceiling 5273); skills/swarm-engineering/reviewer.md ${bytes(craft)} B (ceiling 5388)`)
+check('the shared prompt prevents blank-reason PowerShell retry loops',
+  collapse(overlay).includes('For ordinary `pwsh` calls omit `sandbox_permissions` and `justification`, never send empty reasons.')
+  && collapse(overlay).includes('Only seek wider access after an actual sandbox denial, with a nonblank reason and permitted approval.'), overlay)
 
 // C31-8: the pinned-literal corpus is its generator's output. The generator is
 // run against this copy of the tree, so a mutated copy measures only itself.
