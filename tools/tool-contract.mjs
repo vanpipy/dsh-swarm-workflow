@@ -36,6 +36,7 @@ export function attachProjection(ctx, agent) {
   const tools = agent.ctx.tools
   const entries = new Map()
   const copies = new WeakMap()
+  let probing
   // Registry inclusion callbacks may not re-enter tools.get(). Read only on
   // change, with this contribution empty so restrictions and removals win.
   function refresh() {
@@ -46,13 +47,22 @@ export function attachProjection(ctx, agent) {
       if (visible.some(tool => tool.name === 'run_code')) return
       for (const tool of visible) {
         const entry = nativeEntry(tool)
-        if (entry) entries.set(entry.name, entry)
+        if (!entry) continue
+        // Resolve a distinct candidate synchronously, outside inclusion callbacks.
+        // A same-layer native registration conflicts even if policy hides the
+        // projection today. Keep that name native across later policy changes.
+        entries.set(entry.name, entry)
+        probing = entry.name
+        try { tools.get(entry.name, agent) }
+        catch { entries.delete(entry.name) }
+        finally { probing = undefined }
       }
     } catch { entries.clear() } // Unavailable root during a registry transition.
   }
   function get(key, viewer) {
     const entry = entries.get(key)
     if (!entry || viewer !== agent) return undefined
+    if (key === probing) return { ...entry, origin: entry }
     try {
       if (!roles.has(ctx.agentPresets.composedPreset(agent.ctx)) || ctx.workingDirectory.host(agent.session) !== undefined) return undefined
       const mode = ctx.sandboxPolicy.resolve({ session: agent.session })?.mode

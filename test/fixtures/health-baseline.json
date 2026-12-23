@@ -624,13 +624,14 @@
     },
     {
       "path": "tools/tool-contract.mjs",
-      "lineSpan": 96,
+      "lineSpan": 106,
       "longestFunction": {
         "name": "attachProjection",
-        "span": 50,
+        "span": 60,
         "start": 35
       },
-      "updatedBy": "Coordinator — replace denial loop with agent-scoped native schema projections",
+      "previous": { "lineSpan": 96, "longestFunction": { "name": "attachProjection", "span": 50, "start": 35 } },
+      "updatedBy": "Coordinator — check same-scope collisions during registry refresh",
       "updatedAt": "2026-12-23"
     }
   ],
@@ -638,7 +639,7 @@
   "updatedAt": "2026-12-22",
   "round": "review queue audit fixes",
   "shippedModules": 26,
-  "shippedJavaScriptLines": 17143,
+  "shippedJavaScriptLines": 17153,
   "reviewQueueAuditNote": "The previous preset alignment round recorded 17074 lines in 26 modules. The queue audit adds workspace and link checks, atomic replacement, partial reads and revision-bound evidence: index.js 3174 to 3147 lines (tool definition span 1166 to 1163), tools/review/index.mjs 57 to 58, and tools/review/store.mjs 294 to 389 (longest function 46 to 49).",
   "previous": {
     "round": "the reviewer queue cognition followup",

@@ -11,10 +11,19 @@ let view, mode = full, preset = 'swarm-developer', remote, ptc = false
 const entries = Object.entries(schemas).map(([name, parameters]) => Object.freeze({ name, parameters, execute() {} }))
 const snapshot = JSON.stringify(entries)
 let available = entries
+const local = new Map()
 const agent = { id: 'test', session: {}, ctx: {
   tools: {
     include(source) { view = source; return () => { view = undefined } },
-    getAll() { assert.deepEqual(view.getAll(agent), []); return ptc ? [{ name: 'run_code' }] : available },
+    get(name, viewer) {
+      const included = view.get(name, viewer)
+      if (local.has(name) && included && local.get(name) !== included) throw Error(`duplicate ${name}`)
+      return local.get(name) ?? included ?? available.find(t => t.name === name)
+    },
+    getAll(viewer) {
+      if (viewer === agent) assert.deepEqual(view.getAll(agent), [])
+      return ptc ? [{ name: 'run_code' }] : available.map(t => this.get(t.name, viewer))
+    },
   },
   on(event, fn) { events.set(event, fn); return () => events.delete(event) },
 } }
@@ -63,6 +72,18 @@ remote = undefined; assert.equal(view.get('pwsh', agent), first)
 ptc = true; events.get('tools/change')(); assert.deepEqual(view.getAll(agent), [])
 ptc = false; available = []; events.get('tools/change')(); assert.equal(view.get('pwsh', agent), undefined)
 available = entries; events.get('tools/change')(); assert.equal(view.get('pwsh', agent), first)
+// Desktop can contribute its own tool in the very scope where Swarm includes its view.
+const desktop = entries.find(t => t.name === 'cua_run_code')
+assert.ok(desktop)
+for (const tool of [desktop, first.origin]) {
+  mode = 'read-only'
+  local.set(tool.name, tool); events.get('tools/change')()
+  mode = full
+  assert.equal(agent.ctx.tools.get(tool.name, agent), tool)
+  assert.equal(view.get('write', agent).parameters.properties.justification, undefined)
+  local.clear(); events.get('tools/change')()
+  assert.equal(view.get(tool.name, agent).origin, tool)
+}
 preset = 'swarm-reviewer'; assert.deepEqual(view.getAll(agent), [])
 const required = { ...schemas.pwsh, required: ['justification'] }
 assert.equal(projectParameters(required, full), required)
