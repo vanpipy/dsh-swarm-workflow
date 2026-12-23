@@ -83,12 +83,13 @@ change, not as a ritual.
 
 ### The review queue and the board
 
-For queue-based acceptance, write `.agents/requirements/<id>.acceptance.json` with
-schema `swarm.acceptance/1` and `criteria: [{id, roles}]` (`reviewer`, `tester`).
-Open the item with `swarm_review record` at `in-review` and the full `subject.head`;
-pass `review_id` to the lanes. They submit to the bound queue: Reviewer with `record`,
-Tester with `attest`. Accept only after each required role has demonstrated every
-assigned criterion on that SHA; `record` with `accepted` cannot change evidence.
+Open with `swarm_review_open`: new ID, `subject.head` (full SHA), criteria
+`[{id, description, roles}]`. Pass `review_id` to required roles; dispatch binds
+policy and SHA. Reviewers use `swarm_review_record`, Testers `swarm_review_attest`.
+Use `swarm_review_accept` only after every required role has demonstrated every
+assigned criterion, then `swarm_review_integrate` for exact-SHA fast-forward.
+If divergent, verify a new candidate; do not bypass the gate with cherry-pick.
+Retain policy, item and receipt. Direct Git is not an accepted integration.
 
 A delegated lane is not a team member, so its board write is refused. The Coordinator
 closes every row it opened. A lane reads its own row with `swarm_task` (`list` or

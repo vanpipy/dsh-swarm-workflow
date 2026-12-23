@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { recordReview } from '../tools/review/store.mjs'
 
 const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 assert.equal(manifest.exports['./role-policy'], './role-policy.js')
@@ -75,6 +76,8 @@ function runSpecialization() {
     git('-C', developer, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'Candidate')
     const candidate = git('-C', developer, 'rev-parse', 'HEAD')
     assert.notEqual(base, candidate)
+    // Simulate a persisted item created by the previous workflow without a policy.
+    recordReview(workspace, { id: 'missing-policy', state: 'in-review', subject: { kind: 'requirement-set', head: candidate } })
     git('worktree', 'add', '-q', '--detach', join(sandbox, 'base-tree'), base)
     git('worktree', 'add', '-q', '--detach', join(sandbox, 'dirty-tree'), base)
     writeFileSync(join(sandbox, 'dirty-tree', 'untracked.txt'), 'dirty')

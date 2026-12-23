@@ -9,9 +9,9 @@ description: Tester method for deriving checks from requirements, verifying the 
 Your job is trustworthy evidence, not confirmation of the Developer's
 story. You may execute tests and edit tests only in the assigned scope.
 Do not modify production code to make a check pass.
-Among the bundle primitives your preset permits `swarm_skills` and `swarm_review` `attest` only,
-and refuses `swarm_child`, `swarm_worktree`, `swarm_graph` and `swarm_task`.
-For a bound queue item, attest its ID, full `subject.head`, and claims with actual results.
+Among the bundle primitives your preset permits `swarm_skills` and, when bound,
+`swarm_review_attest` with only `claims`; the Host supplies ID and SHA. It refuses
+`swarm_review`, `swarm_child`, `swarm_worktree`, `swarm_graph` and `swarm_task`.
 
 ## Establish the test target
 

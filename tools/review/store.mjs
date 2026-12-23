@@ -13,7 +13,7 @@ import { randomUUID } from 'node:crypto'
 import { normalizeItem, STATES } from './item.mjs'
 import { repoFacts } from './repo.mjs'
 import { findProposal } from './scan.mjs'
-import { assertAcceptanceEvidence, captureEvidence, readAcceptancePolicy } from './acceptance.mjs'
+import { assertAcceptanceEvidence, assertPolicyBinding, captureEvidence, readAcceptancePolicy } from './acceptance.mjs'
 
 /** the directory that marks a workspace root */
 export const SWARM_DIR = '.agents'
@@ -57,7 +57,7 @@ function checkedQueueDir(root, create = false) {
 }
 
 /** Recordings never walk up or let a tool argument move the Host workspace. */
-export function resolveReviewWriteRoot(explicit, sessionRoot) {
+export function resolveReviewWriteRoot(explicit, sessionRoot, create = false) {
   if (typeof sessionRoot !== 'string' || !path.isAbsolute(sessionRoot)) {
     throw new Error('swarm_review record requires a local session workspace from the Host')
   }
@@ -69,6 +69,10 @@ export function resolveReviewWriteRoot(explicit, sessionRoot) {
     }
   }
   if (!checkedEntry(path.join(root, SWARM_DIR), true)) {
+    if (create) {
+      fs.mkdirSync(path.join(root, SWARM_DIR))
+      return root
+    }
     throw new Error(`swarm_review refuses the workspace ${root}: it holds no ${SWARM_DIR}/ directory`)
   }
   return root
@@ -384,6 +388,7 @@ export function recordReview(root, request, actor) {
   if (actor?.role === 'reviewer' && head !== undefined && (claims !== undefined || findings !== undefined)) {
     const policy = readAcceptancePolicy(root, typeof id === 'string' ? id.trim() : id)
     if (actor.bound && !policy) throw new Error('swarm_review specialist evidence requires an acceptance policy for its item')
+    assertPolicyBinding(policy, actor.policyDigest)
     if (policy) {
       const previous = roleEvidence.reviewer?.policy === policy.digest ? roleEvidence.reviewer : undefined
       roleEvidence.reviewer = captureEvidence(policy, 'reviewer', actor.id, head,
@@ -409,6 +414,29 @@ export function recordReview(root, request, actor) {
   return { item, file }
 }
 
+/** Establish the policy before publishing a new candidate item. Never overwrite an existing policy. */
+export function openReview(root, { id, subject, title, criteria }, actor) {
+  if (actor?.role !== 'coordinator' || actor.bound) throw new Error('Only the Coordinator may open a review')
+  if (typeof id !== 'string' || !ID_PATTERN.test(id) || !COMMIT_PATTERN.test(subject?.head ?? '')) {
+    throw new Error('Opening a review requires a valid item ID and full candidate SHA')
+  }
+  if (readItem(root, id)) throw new Error(`Review ${id} already exists; use a new item ID for a new policy`)
+  if (!Array.isArray(criteria) || !criteria.length || criteria.some(c => typeof c?.description !== 'string' || !c.description.trim())) {
+    throw new Error('Opening a review requires criteria with observable descriptions')
+  }
+  const directory = path.join(root, SWARM_DIR, 'requirements')
+  if (!checkedEntry(directory, true)) fs.mkdirSync(directory)
+  const file = path.join(directory, `${id}.acceptance.json`)
+  fs.writeFileSync(file, JSON.stringify({ schema: 'swarm.acceptance/1', criteria }, null, 2) + '\n', { flag: 'wx' })
+  try {
+    readAcceptancePolicy(root, id)
+    return recordReview(root, { id, subject, title, state: 'in-review' }, actor)
+  } catch (error) {
+    fs.unlinkSync(file)
+    throw error
+  }
+}
+
 /** A Tester submits evidence without overwriting the Reviewer's claims or findings. */
 export function recordTestEvidence(root, { id, subject, claims }, actor) {
   if (actor?.role !== 'tester' || !actor.id) throw new Error('swarm_review attest requires a Swarm Tester')
@@ -420,6 +448,7 @@ export function recordTestEvidence(root, { id, subject, claims }, actor) {
   if (!Array.isArray(claims) || claims.length === 0) throw new Error('swarm_review attest requires Tester claims')
   const policy = readAcceptancePolicy(root, existing.id)
   if (!policy) throw new Error(`swarm_review attest requires .agents/requirements/${existing.id}.acceptance.json`)
+  assertPolicyBinding(policy, actor.policyDigest)
   const item = normalizeItem({
     ...existing,
     state: existing.state === 'accepted' ? 'in-review' : existing.state,

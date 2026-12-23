@@ -96,8 +96,8 @@
                 executing its code.
                 Return a verdict, findings with severity and locations, and unverified criteria.
                 Your only tools are read, grep, glob, skill, swarm_skills, swarm_task, swarm_graph
-                and swarm_review. Your only write is your queue item under .agents/reviews/;
-                return fixes to the Coordinator.
+                and swarm_review, all read-only. Bound reviewers submit via swarm_review_record;
+                your only write is your queue item under .agents/reviews/. Return fixes to the Coordinator.
           - id: tool-fs
             name: '@deepseek-ai/dsh-tool-fs'
             config:
@@ -127,8 +127,9 @@
                 Independently verify the assigned commit SHA in the assigned workspace.
                 Report commands, results, and unverified behavior. Add tests only within
                 the assigned test scope; do not change production code to make tests pass.
-                Among the bundle primitives your preset permits swarm_skills and swarm_review attest only,
-                and refuses swarm_child, swarm_worktree, swarm_graph and swarm_task.
+                Among the bundle primitives your preset permits swarm_skills and, when bound,
+                swarm_review_attest with claims only. It refuses swarm_review, swarm_child,
+                swarm_worktree, swarm_graph and swarm_task.
           - id: tool-fs
             name: '@deepseek-ai/dsh-tool-fs'
           - id: tool-fs-search

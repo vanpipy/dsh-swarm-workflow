@@ -24,14 +24,15 @@ export function readAcceptancePolicy(root, id) {
   }
   const ids = new Set()
   const criteria = source.criteria.map((entry) => {
-    const { id: criterion, roles } = entry ?? {}
+    const { id: criterion, roles, description } = entry ?? {}
     if (typeof criterion !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(criterion)
       || ids.has(criterion) || !Array.isArray(roles) || roles.length === 0
-      || new Set(roles).size !== roles.length || roles.some((role) => !EVIDENCE_ROLES.includes(role))) {
+      || new Set(roles).size !== roles.length || roles.some((role) => !EVIDENCE_ROLES.includes(role))
+      || (description !== undefined && (typeof description !== 'string' || !description.trim()))) {
       throw new Error(`swarm_review found an invalid or duplicate criterion in ${file}`)
     }
     ids.add(criterion)
-    return { id: criterion, roles }
+    return { id: criterion, roles, ...(description === undefined ? {} : { description }) }
   })
   return { criteria, digest: createHash('sha256').update(bytes).digest('hex') }
 }
@@ -40,12 +41,19 @@ export function captureEvidence(policy, role, actor, head, claims, findings = []
   const normalized = claims.map(normalizeClaim)
   const seen = new Set()
   for (const claim of normalized) {
+    if (!policy.criteria.some(criterion => criterion.id === claim.id && criterion.roles.includes(role))) {
+      throw new Error(`swarm_review criterion ${claim.id} is not assigned to ${role}`)
+    }
     if (seen.has(claim.id) || !claim.evidence.trim()) {
       throw new Error(`swarm_review requires distinct claims and nonblank ${role} evidence for ${claim.id}`)
     }
     seen.add(claim.id)
   }
   return { session: actor, head, policy: policy.digest, claims: normalized, findings }
+}
+
+export function assertPolicyBinding(policy, digest) {
+  if (digest && policy?.digest !== digest) throw new Error('swarm_review acceptance policy changed since dispatch; redispatch the specialist')
 }
 
 export function assertAcceptanceEvidence(root, id, head, evidence) {

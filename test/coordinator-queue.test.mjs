@@ -80,11 +80,11 @@ function section(text, heading) {
 // C31-1: the queue is named once, and the prompt says what the Coordinator
 // does with each operation and who may pass `accepted`.
 const coordinator = read('swarm-prompt.md')
-const queueClause = collapse('Open the item with `swarm_review record` at `in-review` and the full `subject.head`; pass `review_id` to the lanes. They submit to the bound queue: Reviewer with `record`, Tester with `attest`. Accept only after each required role has demonstrated every assigned criterion on that SHA; `record` with `accepted` cannot change evidence.')
-const queueMentions = coordinator.match(/swarm_review/g) ?? []
-check('C31-1 the Coordinator prompt names the review queue once and states its duties',
-  collapse(coordinator).includes(queueClause) && queueMentions.length === 1,
-  `swarm_review is named ${queueMentions.length} time(s); queue clause present: ${collapse(coordinator).includes(queueClause)}`)
+const queueCommands = ['swarm_review_open', 'swarm_review_record', 'swarm_review_attest', 'swarm_review_accept', 'swarm_review_integrate']
+check('C31-1 the Coordinator prompt states the ordered review protocol and exact integration requirement',
+  queueCommands.every(name => coordinator.includes(`\`${name}\``))
+  && collapse(coordinator).includes('do not bypass the gate with cherry-pick')
+  && collapse(coordinator).includes('only after every required role has demonstrated every assigned criterion'), coordinator)
 
 // C31-2: the board-closure policy and the lane's read path.
 const boardClause = collapse("A delegated lane is not a team member, so its board write is refused. The Coordinator closes every row it opened. A lane reads its own row with `swarm_task` (`list` or `get`) and reports its row id; when the read is refused, it asks the Coordinator for the task text.")
@@ -106,10 +106,10 @@ check("C31-4 the README says what is preset-gated and that the primitives and sk
 
 const reviewerSentences = [
   'The Coordinator may call every bundle primitive.',
-  "The Reviewer may read and search (`read`, `grep`, `glob`), load guidance (`skill`), list skills (`swarm_skills`), read the graph (`swarm_graph`), read the board (`swarm_task`), and record its review in the queue (`swarm_review`), whose one write is a single item file under `.agents/reviews/`.",
+  "The Reviewer may read and search (`read`, `grep`, `glob`), load guidance (`skill`), list skills (`swarm_skills`), read the graph (`swarm_graph`), read the board (`swarm_task`), read the queue (`swarm_review`), and submit bound evidence (`swarm_review_record`), whose one write is a single item file under `.agents/reviews/`.",
   "Its board writes (`claim`, `complete`, `release`, `set_dependencies`) are refused, and write tools are also disabled in its preset.",
   'The Developer may only use `swarm_skills` among bundle primitives.',
-  'Tester can also submit its own structured claims with `swarm_review` `op=attest`; it cannot read the queue or change a review or its state.',
+  'Tester can also submit its own structured claims with `swarm_review_attest` when bound; it cannot read the queue or change a review or its state.',
   'Nested worker Agents under those two presets are also denied the fixed specialist dispatch tools.',
 ]
 const reviewerOld = collapse('The Reviewer is restricted to read, search, skill loading, and the skill catalog it reads before it plans')
@@ -120,7 +120,7 @@ check("C31-4 the README lists the Reviewer's real tools, its one queue write and
   `missing sentences: ${reviewerMissing.length}; old claims present: ${readme.includes(reviewerOld) || readme.includes(reviewerOldDeny)}`)
 
 const taskRow = collapse('| `swarm_task` | read and update the shared board: the Coordinator owns the writes and closes every row it opened; the Reviewer may read the board and reports its own row id | `agentTeams` |')
-const reviewRow = collapse("| `swarm_review` | read and update review queues under `.agents/reviews`: Reviewer records its verdict, Tester attests its own test results, and only Coordinator can accept | tool registry |")
+const reviewRow = collapse("| `swarm_review` | read-only queue queries: scan, list and show | tool registry |")
 const taskRowOld = collapse('| `swarm_task` | read and update the shared board | `agentTeams` |')
 const reviewRowOld = collapse('| `swarm_review` | read and update review queues under `.agents/reviews` | tool registry |')
 check("C31-4 the README primitives table says who updates the board and the review queue",

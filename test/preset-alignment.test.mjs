@@ -235,8 +235,8 @@ for (const tool of OTHER_HOST_TOOLS.filter((name) => !BUNDLE.includes(name))) {
 
 // B11-2: the refusals name the role and the boundary. These literals are the
 // contract a model reads when it calls a refused tool.
-const expectedReviewerRefusal = 'The Swarm Reviewer may only read, search, load and list skills, read the graph (swarm_graph), read the board (swarm_task), and record its review in the queue (swarm_review), which writes one item file under .agents/reviews/.'
-const expectedWorkerRefusal = (role) => `The Swarm ${role} may call only swarm_skills among the bundle primitives. It refuses swarm_child and swarm_worktree because a delegated lane does not control lanes or create lane worktrees; it refuses swarm_review, swarm_graph and swarm_task because the Coordinator owns them and the Reviewer shares them.`
+const expectedReviewerRefusal = 'The Swarm Reviewer may only read, search, load and list skills, read the graph (swarm_graph), board (swarm_task) and queue (swarm_review), and submit bound evidence with swarm_review_record, which writes one item file under .agents/reviews/.'
+const expectedWorkerRefusal = (role) => `The Swarm ${role} may call only swarm_skills${role === 'tester' ? ' and bound swarm_review_attest' : ''} among the bundle primitives. It refuses swarm_child, swarm_worktree, swarm_review, swarm_graph and swarm_task.`
 for (const tool of ['swarm_child', 'swarm_worktree']) {
   check(`B11-2 the Reviewer refusal for ${tool} names its permitted work`,
     mounted.reviewer.refusal(tool) === expectedReviewerRefusal, String(mounted.reviewer.refusal(tool)))
@@ -265,7 +265,7 @@ check('B11-3 a Reviewer agent scope keeps exactly its eight read and queue tools
 for (const role of ['developer', 'tester']) {
   const scopes = await announce(mounted[role], { origin: 'subagent' })
   const deny = scopes.at(-1)?.deny ?? []
-  const expectedDeny = [...SPECIALISTS, 'swarm_child', 'swarm_worktree', 'swarm_graph', 'swarm_task', ...(role === 'developer' ? ['swarm_review'] : [])]
+  const expectedDeny = [...SPECIALISTS, 'swarm_child', 'swarm_worktree', 'swarm_graph', 'swarm_task', 'swarm_review']
   check(`B11-3 a nested ${role} worker scope drops lane control, worktrees, the shared three and specialist dispatch`,
     deny.length === expectedDeny.length && expectedDeny.every((name) => deny.includes(name)),
     JSON.stringify(deny))
@@ -330,8 +330,8 @@ for (const role of ['coordinator', 'developer', 'reviewer', 'tester']) {
 const personaContract = {
   coordinator: 'You are the Swarm Coordinator. Load the swarm-coordinator skill before planning work. Own the brief, role choice, integration, and final acceptance. Dispatch only with swarm_delegate_developer, swarm_delegate_reviewer, and swarm_delegate_tester. Independently verify an exact candidate commit SHA. Do not accept a failed, mismatched, or unverified required criterion. You may call every bundle primitive. You own the board (swarm_task), the review queue (swarm_review), the graph (swarm_graph) and child-lane control (swarm_child); the Reviewer shares board reads, graph and queue access, and the Tester may only attest in the queue.',
   developer: 'You are the Swarm Developer. Load the swarm-developer skill before work. Implement only the assigned change in the assigned workspace and write scope, run relevant checks, and hand off the candidate commit SHA with actual results and gaps. Do not perform final acceptance of your own work. Your preset permits only swarm_skills among the bundle primitives and refuses swarm_child, swarm_worktree, swarm_review, swarm_graph and swarm_task.',
-  reviewer: 'You are the Swarm Reviewer. Load the swarm-reviewer skill before work. Review the exact candidate commit SHA and diff without editing the candidate or executing its code. Return a verdict, findings with severity and locations, and unverified criteria. Your only tools are read, grep, glob, skill, swarm_skills, swarm_task, swarm_graph and swarm_review. Your only write is your queue item under .agents/reviews/; return fixes to the Coordinator.',
-  tester: 'You are the Swarm Tester. Load the swarm-tester skill before work. Independently verify the assigned commit SHA in the assigned workspace. Report commands, results, and unverified behavior. Add tests only within the assigned test scope; do not change production code to make tests pass. Among the bundle primitives your preset permits swarm_skills and swarm_review attest only, and refuses swarm_child, swarm_worktree, swarm_graph and swarm_task.',
+  reviewer: 'You are the Swarm Reviewer. Load the swarm-reviewer skill before work. Review the exact candidate commit SHA and diff without editing the candidate or executing its code. Return a verdict, findings with severity and locations, and unverified criteria. Your only tools are read, grep, glob, skill, swarm_skills, swarm_task, swarm_graph and swarm_review, all read-only. Bound reviewers submit via swarm_review_record; your only write is your queue item under .agents/reviews/. Return fixes to the Coordinator.',
+  tester: 'You are the Swarm Tester. Load the swarm-tester skill before work. Independently verify the assigned commit SHA in the assigned workspace. Report commands, results, and unverified behavior. Add tests only within the assigned test scope; do not change production code to make tests pass. Among the bundle primitives your preset permits swarm_skills and, when bound, swarm_review_attest with claims only. It refuses swarm_review, swarm_child, swarm_worktree, swarm_graph and swarm_task.',
 }
 for (const [role, expected] of Object.entries(personaContract)) {
   const actual = personas.get(role) ?? ''
@@ -348,7 +348,7 @@ check('B11-4 the Coordinator persona limits Tester queue access to attestation',
    coordinatorPersona.includes('the Reviewer shares board reads, graph and queue access, and the Tester may only attest in the queue.'),
   coordinatorPersona)
 const developerPersonaClause = 'Your preset permits only swarm_skills among the bundle primitives and refuses swarm_child, swarm_worktree, swarm_review, swarm_graph and swarm_task.'
-const testerPersonaClause = 'Among the bundle primitives your preset permits swarm_skills and swarm_review attest only, and refuses swarm_child, swarm_worktree, swarm_graph and swarm_task.'
+const testerPersonaClause = 'Among the bundle primitives your preset permits swarm_skills and, when bound, swarm_review_attest with claims only. It refuses swarm_review, swarm_child, swarm_worktree, swarm_graph and swarm_task.'
 const workerPersonaClauses = { developer: developerPersonaClause, tester: testerPersonaClause }
 for (const [role, clause] of Object.entries(workerPersonaClauses)) {
   const persona = personas.get(role) ?? ''
@@ -356,15 +356,15 @@ for (const [role, clause] of Object.entries(workerPersonaClauses)) {
     persona.includes(clause), persona)
 }
 const reviewerPersona = personas.get('reviewer') ?? ''
-const reviewerToolsClause = 'Your only tools are read, grep, glob, skill, swarm_skills, swarm_task, swarm_graph and swarm_review.'
-const personaTools = reviewerPersona.match(/Your only tools are (.*?)\. /)?.[1]?.split(/, | and /) ?? []
+const reviewerToolsClause = 'Your only tools are read, grep, glob, skill, swarm_skills, swarm_task, swarm_graph and swarm_review, all read-only.'
+const personaTools = reviewerPersona.match(/Your only tools are (.*?), all read-only\./)?.[1]?.split(/, | and /) ?? []
 check('B11-4 the Reviewer persona lists exactly its eight tools and no lane control',
   reviewerPersona.includes(reviewerToolsClause)
   && personaTools.length === 8 && personaTools.every((name) => REVIEW_ALLOWED.has(name))
   && !reviewerPersona.includes('swarm_child') && !reviewerPersona.includes('swarm_worktree'),
   reviewerPersona)
 check('B11-4 the Reviewer persona states its one queue write and that fixes return to the Coordinator',
-  reviewerPersona.includes('Your only write is your queue item under .agents/reviews/; return fixes to the Coordinator.'),
+  reviewerPersona.includes('your only write is your queue item under .agents/reviews/. Return fixes to the Coordinator.'),
   reviewerPersona)
 
 // B11-4 / B11-6: the role skills carry the cognition and stay inside their ceilings.
@@ -388,7 +388,7 @@ const testerRole = plain(read('skills/roles/tester.md'))
 check('B11-4 the Developer role skill states the same worker boundary as its persona',
   developerRole.includes(developerPersonaClause), developerRole)
 check('B11-4 the Tester role skill states the same worker boundary as its persona',
-  testerRole.includes(testerPersonaClause), testerRole)
+  testerRole.includes('swarm_review_attest with only claims; the Host supplies ID and SHA. It refuses swarm_review, swarm_child, swarm_worktree, swarm_graph and swarm_task.'), testerRole)
 const reviewerRole = collapse(read('skills/roles/reviewer.md'))
 check('B11-4 the Reviewer role skill opens with the read-only boundary and its single allowed write',
   reviewerRole.includes('You provide a read-only review. Inspect the revision, its diff and contracts. Never edit the candidate, run its code or install dependencies. Your one write is the queue item under `.agents/reviews/`.'),
@@ -401,8 +401,8 @@ check('B11-4 the Reviewer role skill opens with the read-only boundary and its s
 const reviewedRoleDigests = {
   coordinator: '41cc0c8fd4f9fe3d3059c4c59dac90e3bf8b1c77947c9bb9517f7d10ae863381',
   developer: '01c1c95b61a577ef61802e5baed1fc833b13c58c91f5a10bd6ec18c97efde5d9',
-  reviewer: 'c8f9df86a16e1f431782058f70ebdc593ad4bc8c94c22bf51d1c6d1eb5fb6248',
-  tester: 'ce58b03dd68f7fb329377ab0def3ef1a564d91724e604e382134d50feee7a849',
+  reviewer: '52aeb02dc700fb81b5f09b8182b7b9aa90488ab7783a46870f67fd4a8b9578dd',
+  tester: '1a93a953374034c12f5813ac18f0430c4f1e3379fd30e8a4cafc47b9cda08936',
 }
 for (const [role, expected] of Object.entries(reviewedRoleDigests)) {
   const digest = createHash('sha256').update(collapse(read(`skills/roles/${role}.md`))).digest('hex')

@@ -1,5 +1,7 @@
 import Schema from '@deepseek-ai/schemastery'
 import { SWARM_ROLES, claimAgentRole } from './role-registry.js'
+import { registerReviewCommands } from './index.js'
+import { getSpecialistAssignment } from './specialist-dispatch.js'
 
 export const name = 'swarm-role-tool-policy'
 export const inject = ['tools']
@@ -51,7 +53,7 @@ export const WORKER_DENIED_TOOLS = [...LANE_TOOLS, ...QUEUE_TOOLS]
 // preset may now do, including the one write the queue makes. The sentence
 // keeps the phrase the host's own specialization fixture pins, so the refusal
 // still reads as the Reviewer's read-only boundary.
-export const REVIEW_GUARD_MESSAGE = 'The Swarm Reviewer may only read, search, load and list skills, read the graph (swarm_graph), read the board (swarm_task), and record its review in the queue (swarm_review), which writes one item file under .agents/reviews/.'
+export const REVIEW_GUARD_MESSAGE = 'The Swarm Reviewer may only read, search, load and list skills, read the graph (swarm_graph), board (swarm_task) and queue (swarm_review), and submit bound evidence with swarm_review_record, which writes one item file under .agents/reviews/.'
 
 // The board actions that write. The Reviewer reads the board and reports the
 // id of its own row; the Coordinator closes every row it opened. The prose in
@@ -71,7 +73,7 @@ export const BOARD_WRITE_DENIAL_MESSAGE = 'The Swarm Reviewer may not write the 
  * @returns {string} the message.
  */
 export function workerDenialMessage(role) {
-  return `The Swarm ${role} may call only swarm_skills among the bundle primitives. It refuses swarm_child and swarm_worktree because a delegated lane does not control lanes or create lane worktrees; it refuses swarm_review, swarm_graph and swarm_task because the Coordinator owns them and the Reviewer shares them.`
+  return `The Swarm ${role} may call only swarm_skills${role === 'tester' ? ' and bound swarm_review_attest' : ''} among the bundle primitives. It refuses swarm_child, swarm_worktree, swarm_review, swarm_graph and swarm_task.`
 }
 
 /**
@@ -184,7 +186,7 @@ export function apply(ctx, { role }) {
   if (role === 'reviewer') {
     ctx.tools.guard((execution) => {
       const name = execution?.name
-      if (!reviewTools.has(name)) return REVIEW_GUARD_MESSAGE
+      if (!reviewTools.has(name) && name !== 'swarm_review_record') return REVIEW_GUARD_MESSAGE
       if (name !== 'swarm_task') return undefined
       const action = stringArgument(execution?.arguments, 'action')
       return action !== undefined && BOARD_WRITE_ACTIONS.includes(action)
@@ -194,8 +196,10 @@ export function apply(ctx, { role }) {
   } else if (role === 'developer' || role === 'tester') {
     // A delegated lane lists skills and does its own work. Lane control,
     // worktrees, the queue, the graph and the board belong to its caller.
-    ctx.tools.guard(({ name, arguments: args }) => {
-      if (role === 'tester' && name === 'swarm_review' && stringArgument(args, 'op') === 'attest') return undefined
+    ctx.tools.guard(({ name }) => {
+      if (typeof name === 'string' && name.startsWith('swarm_review_')) {
+        return role === 'tester' && name === 'swarm_review_attest' ? undefined : workerDenialMessage(role)
+      }
       return WORKER_DENIED_TOOLS.includes(name) ? workerDenialMessage(role) : undefined
     })
   }
@@ -209,6 +213,8 @@ export function apply(ctx, { role }) {
     if (release !== undefined) agent.ctx.effect(() => release)
     if (role === 'coordinator') await enableCoordinatorTeams(ctx, agent, source, signal)
     const tools = agent.ctx.tools
+    const binding = getSpecialistAssignment(agent)
+    if (binding?.reviewId && typeof tools.register === 'function') registerReviewCommands(ctx, agent.ctx, role, binding)
     let dispose
     if (role === 'reviewer') {
       // At agent scope the preset's tools are inherited, so they can survive
@@ -218,7 +224,7 @@ export function apply(ctx, { role }) {
     } else if (agent.session.header.origin === 'subagent') {
       // A Host can separately expose fork or a generic inherited spawn.
       const deny = role === 'developer' || role === 'tester'
-        ? [...specialistTools, ...WORKER_DENIED_TOOLS.filter((tool) => role !== 'tester' || tool !== 'swarm_review')]
+        ? [...specialistTools, ...WORKER_DENIED_TOOLS]
         : specialistTools
       dispose = tools.restrict({ deny })
     } else {

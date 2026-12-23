@@ -1,11 +1,11 @@
 /**
- * Unit test for the review queue: the plugin's swarm_review tool and the four
- * shipped modules it is built from.
+ * Unit test for the review queue and its public, scoped commands.
  *
  *   tools/review/index.mjs  the barrel the tool imports
  *   tools/review/item.mjs   the item's shape: the states, the verdicts, the severities
  *   tools/review/scan.mjs   the scan: what the workspace artefacts propose
  *   tools/review/store.mjs  the store: the item files, and the ids they may carry
+ *   tools/review/commands.mjs  the shared engine and read-only/scoped public definitions
  *
  * The queue is a set of JSON files under .agents/reviews/, one file per item.
  * The suite drives the tool against a fixture workspace it writes itself, so
@@ -29,7 +29,8 @@ import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
-import { buildSwarmTools, SWARM_TOOL_NAMES, SWARM_TOOL_SERVICES } from '../index.js'
+import { buildReviewCommands, buildReviewEngine, buildSwarmTools, SWARM_TOOL_NAMES, SWARM_TOOL_SERVICES } from '../index.js'
+import { recordReview, recordTestEvidence } from '../tools/review/store.mjs'
 import { claimAgentRole } from '../role-registry.js'
 import { deriveId } from '../tools/review/scan.mjs'
 import { readAcceptancePolicy } from '../tools/review/acceptance.mjs'
@@ -226,9 +227,12 @@ writeFileSync(join(swarm, 'reviews', 'beta.json'), `${JSON.stringify(queueItem('
 
 const tools = buildSwarmTools(hostCtx())
 const reviewTool = tool(tools, 'swarm_review')
-const run = (args, actor = agent, cwd = workspace) => tool(buildSwarmTools(hostCtx({
-  workingDirectory: { ensure: async () => cwd },
-})), 'swarm_review').execute(args, { agent: actor, signal })
+// Historical write tests exercise the shared engine directly, not a registered tool.
+const run = (args, actor = agent, cwd = workspace) => {
+  const ctx = hostCtx({ workingDirectory: { ensure: async () => cwd } })
+  const definition = ['record', 'attest'].includes(args.op) ? buildReviewEngine(ctx) : tool(buildSwarmTools(ctx), 'swarm_review')
+  return definition.execute(args, { agent: actor, signal })
+}
 const fullTools = buildSwarmTools(hostCtx({ worktrees: worktreesService, agentTeams: teamsService, subagents: subagentsService }))
 
 // --- RQ-5: the registration --------------------------------------------------
@@ -242,9 +246,10 @@ check('the review tool is built on a host that has every service',
   fullTools.some((entry) => entry.name === 'swarm_review'))
 check('the tool is built on a host with the tool registry alone',
   buildSwarmTools(hostCtx({})).some((entry) => entry.name === 'swarm_review'))
-check('the op enum carries the queue operations including Tester attestation',
-   JSON.stringify(reviewTool.parameters?.properties?.op?.enum) === JSON.stringify(['scan', 'list', 'show', 'record', 'attest']),
-  JSON.stringify(reviewTool.parameters?.properties?.op?.enum))
+check('the op enum carries only read operations',
+   JSON.stringify(reviewTool.parameters?.properties?.op?.enum) === JSON.stringify(['scan', 'list', 'show']),
+   JSON.stringify(reviewTool.parameters?.properties?.op?.enum))
+for (const op of ['record', 'attest', 'open']) await checkThrows(`public query rejects ${op}`, () => reviewTool.execute({ op }, { agent, signal }), 'read-only')
 check('the tool declares an output schema', reviewTool.output?.schema?.type === 'object')
 check('the tool can render its answer', typeof reviewTool.output?.render === 'function')
 check('the tool renders one text block', (reviewTool.output?.render?.({ op: 'list' }, { op: 'list', root: workspace, items: [], counts: {}, total: 0, degraded: false, degradedReason: '' }) ?? []).length === 1)
@@ -568,6 +573,41 @@ if (!gitAvailable) {
   check('the scan names the repository facts of the workspace',
     scanFacts.repository?.branch === 'feature/x' && scanFacts.repository?.upstream === 'main',
     JSON.stringify(scanFacts.repository))
+
+  // Exercise the complete supported integration protocol in a disposable real Git repo.
+  git(['checkout', 'main'], repoDir)
+  const baseHead = git(['rev-parse', 'HEAD'], repoDir)
+  const parent = { id: agent.id, ctx: {}, session: { header: { origin: 'root' } } }
+  const workflowCtx = hostCtx({
+    agentPresets: { composedPreset: () => 'swarm-coordinator' },
+    subagents: { rootOf: value => value },
+    workingDirectory: { ensure: async () => repoDir, get: () => repoDir, host: () => undefined },
+  })
+  const commands = buildReviewCommands(workflowCtx, 'coordinator')
+  const execute = (name, args) => tool(commands, name).execute(args, { agent: parent, signal })
+  const opening = { id: 'workflow', subject: { kind: 'requirement-set', head: featureRevision },
+    criteria: [{ id: 'AC-1', description: 'Verify the candidate', roles: ['reviewer', 'tester'] }] }
+  await checkThrows('invalid policy creates no review', () => execute('swarm_review_open', { ...opening, criteria: [{ id: 'AC-1', description: 'bad', roles: ['invalid'] }] }), 'invalid or duplicate criterion')
+  const opened = await execute('swarm_review_open', opening)
+  check('open publishes matching item and policy', opened.item.state === 'in-review' && readAcceptancePolicy(repoDir, 'workflow')?.criteria[0].id === 'AC-1')
+  await checkThrows('duplicate open refuses replacement', () => execute('swarm_review_open', opening), 'already exists')
+  await checkThrows('unaccepted integration refuses candidate', () => execute('swarm_review_integrate', { id: 'workflow', sha: featureRevision }), 'currently accepted review')
+  check('failed integration leaves HEAD unchanged', git(['rev-parse', 'HEAD'], repoDir) === baseHead)
+  const policy = readAcceptancePolicy(repoDir, 'workflow')
+  const claims = [{ id: 'AC-1', verdict: 'met', evidence: 'fixture evidence' }]
+  const subject = opening.subject
+  recordReview(repoDir, { id: 'workflow', subject, state: 'in-review', claims }, { role: 'reviewer', id: reviewer.id, bound: true, policyDigest: policy.digest })
+  await checkThrows('stale policy binding refuses evidence', async () => recordTestEvidence(repoDir, { id: 'workflow', subject, claims }, { role: 'tester', id: tester.id, policyDigest: 'stale' }), 'policy changed since dispatch')
+  await checkThrows('unknown criterion refuses evidence', async () => recordTestEvidence(repoDir, { id: 'workflow', subject, claims: [{ ...claims[0], id: 'unknown' }] }, { role: 'tester', id: tester.id }), 'not assigned')
+  await checkThrows('missing Tester evidence blocks acceptance', () => execute('swarm_review_accept', { id: 'workflow', sha: featureRevision }), 'AC-1 (tester)')
+  recordTestEvidence(repoDir, { id: 'workflow', subject, claims }, { role: 'tester', id: tester.id, policyDigest: policy.digest })
+  const accepted = await execute('swarm_review_accept', { id: 'workflow', sha: featureRevision })
+  check('independent evidence allows acceptance', accepted.item.state === 'accepted')
+  const integration = await execute('swarm_review_integrate', { id: 'workflow', sha: featureRevision })
+  const receiptDir = join(repoDir, '.agents', 'integrations')
+  const receipt = JSON.parse(readFileSync(join(receiptDir, readdirSync(receiptDir)[0]), 'utf8'))
+  check('integration advances exact SHA and retains policy and both evidence roles', integration.head === featureRevision && git(['rev-parse', 'HEAD'], repoDir) === featureRevision
+    && receipt.item.state === 'accepted' && receipt.policy.digest === policy.digest && receipt.item.roleEvidence.tester.session === tester.id && receipt.item.roleEvidence.reviewer.session === reviewer.id)
 
   const reviewSources = readdirSync(join(bundleDir, 'tools', 'review'))
     .filter((name) => name.endsWith('.mjs'))

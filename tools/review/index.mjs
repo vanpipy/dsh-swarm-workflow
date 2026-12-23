@@ -45,6 +45,7 @@ export {
   itemPath,
   listItems,
   readItem,
+  openReview,
   recordReview,
   recordTestEvidence,
   resolveReviewRoot,

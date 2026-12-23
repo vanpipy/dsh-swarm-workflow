@@ -18,7 +18,7 @@ In DSH Desktop or Web, open **Plugins → Add Plugin**, paste this Git URL, and
 choose **Enable Now** after installation:
 
 ```text
-git+https://github.com/vanpipy/dsh-swarm-workflow.git#b3887b45a46ca0b3a826d267b3c1b1ea866c97da
+git+https://github.com/vanpipy/dsh-swarm-workflow.git#dfbabbc097302852d902f0f7182ecf2d3be76a3d
 ```
 
 The URL pins a specific source revision. DSH's package installer fetches the
@@ -169,12 +169,12 @@ and tools.
 `role-policy.js` enforces the declared role at tool scope. The Coordinator may
 call every bundle primitive. The Reviewer may read and search (`read`, `grep`,
 `glob`), load guidance (`skill`), list skills (`swarm_skills`), read the graph
-(`swarm_graph`), read the board (`swarm_task`), and record its review in the
-queue (`swarm_review`), whose one write is a single item file under
+(`swarm_graph`), read the board (`swarm_task`), read the queue (`swarm_review`),
+and submit bound evidence (`swarm_review_record`), whose one write is a single item file under
 `.agents/reviews/`. Its board writes (`claim`, `complete`, `release`,
 `set_dependencies`) are refused, and write tools are also disabled in its
 preset. The Developer may only use `swarm_skills` among bundle primitives. The
-Tester can also submit its own structured claims with `swarm_review` `op=attest`;
+Tester can also submit its own structured claims with `swarm_review_attest` when bound;
 it cannot read the queue or change a review or its state. Nested worker Agents under those
 two presets are also denied the fixed specialist dispatch tools. Role ownership
 is released with the Agent or its scope.
@@ -197,7 +197,9 @@ board that was not enabled.
 | `swarm_task` | read and update the shared board: the Coordinator owns the writes and closes every row it opened; the Reviewer may read the board and reports its own row id | `agentTeams` |
 | `swarm_child` | list, steer, or stop delegated children; the Coordinator preset controls lanes, and Developer, Tester and Reviewer presets are refused | `subagents` |
 | `swarm_graph` | answer coverage, conflicts, critical path, frontier, and expansion questions from `.agents/` artefacts | tool registry; board is optional |
-| `swarm_review` | read and update review queues under `.agents/reviews`: Reviewer records its verdict, Tester attests its own test results, and only Coordinator can accept | tool registry |
+| `swarm_review` | read-only queue queries: scan, list and show | tool registry |
+| `swarm_review_open`, `swarm_review_accept`, `swarm_review_integrate` | Coordinator-only setup, acceptance and exact integration | coordinator preset |
+| `swarm_review_record`, `swarm_review_attest` | bound Reviewer and Tester evidence respectively | specialist assignment |
 | `swarm_skills` | list the skills a session can load: the plugin's own and the project's | tool registry |
 | `/swarm` | print the live capability block and available role/craft skill paths | command registry |
 
@@ -207,28 +209,33 @@ checked-out commit SHA, and a clean checkout. The Host starts the child in that
 workspace. Pass `review_id` to bind the specialist to an item already opened by
 the Coordinator at that SHA. Its queue is in the Coordinator workspace at dispatch,
 not the candidate worktree; the child can only submit evidence for that bound item.
-For direct sessions, queue writes still use their own local session workspace.
+An unbound specialist reports to the Coordinator without a queue write.
 
-For queue-based acceptance, create `.agents/requirements/<id>.acceptance.json` in
-the queue workspace before dispatch. It is the required-criterion list, independent
-of the claims a worker returns. Give every required criterion its evidence roles:
+For queue-based acceptance, use the Coordinator's `swarm_review_open` tool with
+a new item ID, `subject.head` and the criteria below. It creates the policy at
+`.agents/requirements/<id>.acceptance.json` and opens the queue item. Give every
+required criterion an observable description and its evidence roles:
 
 ```json
 {
   "schema": "swarm.acceptance/1",
   "criteria": [
-    {"id": "AC-1", "roles": ["reviewer", "tester"]},
-    {"id": "AC-2", "roles": ["tester"]}
+    {"id": "AC-1", "description": "Preserve the existing public interface", "roles": ["reviewer", "tester"]},
+    {"id": "AC-2", "description": "Reject invalid input without mutation", "roles": ["tester"]}
   ]
 }
 ```
 
-The Coordinator opens the item with `record` (`in-review`) and `subject.head`.
-Reviewer writes its own claims and findings with `record`; Tester submits its
-claims independently with `attest` and cannot change review state. Every required
+Dispatch checks the policy and binds its digest and the assigned criteria.
+Reviewer writes claims and findings with `swarm_review_record`; Tester submits
+claims independently with `swarm_review_attest` and cannot change review state. Every required
 role must record a `met` claim with nonblank evidence for each assigned criterion
-at that SHA. The Coordinator then uses `record` (`accepted`) without replacing
-evidence. A new SHA clears both roles' evidence; changing the policy requires fresh
+at that SHA. The Coordinator then uses `swarm_review_accept` without replacing
+evidence and `swarm_review_integrate` to fast-forward to the exact accepted commit.
+The latter retains the queue and writes a policy/evidence snapshot under
+`.agents/integrations/`. It rejects divergent history rather than silently creating
+an unreviewed commit. Direct Git access is not locked down; Git integration outside
+this command is not an accepted integration receipt. A new SHA clears both roles' evidence; changing the policy requires fresh
 evidence. Approvals that no longer pass this gate, including historical approvals
 without role evidence, are displayed as `stale` without rewriting them. `list`
 and `scan` report damaged items separately.

@@ -1012,9 +1012,9 @@ check('the review tool reads the session workspace when the caller names no root
   sessionAnswer.root)
 
 check('only the review read without an explicit root needs the Host workspace', workspaceLookups === 1)
-await checkThrows('an explicit root cannot move the review write workspace',
+await checkThrows('the query cannot write to a caller-selected workspace',
   () => tool(reviewTools, 'swarm_review').execute({ op: 'record', root: namedWorkspace, id: 'alpha', state: 'needs-review' }, { agent, signal }),
-  'current session workspace')
+  'read-only')
 
 // --- the report -------------------------------------------------------------
 

@@ -47,7 +47,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { apply, buildSwarmToolDefinitions } from '../index.js'
+import { apply, buildReviewCommands, buildSwarmToolDefinitions } from '../index.js'
+import { claimAgentRole } from '../role-registry.js'
 import { STATES } from '../tools/review/item.mjs'
 import { inspectDefinitions, openHostOracle, ORACLE_ABSENT, ORACLE_OK, valueViolations } from './lib/host-oracle.mjs'
 
@@ -64,7 +65,8 @@ const BUNDLE_DIRECTORIES = ['craft']
  * `tools/review/item.mjs` is one of them because `index.js` imports the
  * states from it at module scope: a copy without it cannot be imported at all.
  */
-const BUNDLE_NESTED_FILES = [['tools', 'skills', 'invocation.mjs'], ['tools', 'review', 'item.mjs']]
+const BUNDLE_NESTED_FILES = [['tools', 'skills', 'invocation.mjs'], ['tools', 'review', 'item.mjs'], ['tools', 'review', 'commands.mjs']]
+const reviewSource = directory => join(directory, 'tools', 'review', 'commands.mjs')
 
 /** The description that precedes the repository node of the swarm_review output schema. */
 const REPOSITORY_MARKER = 'The repository facts of the workspace: the directory, the branch, and the branch it is based on.'
@@ -495,7 +497,7 @@ if (opened.status !== ORACLE_OK) {
 }
 const oracle = opened
 
-const repositoryBundle = join(root, 'index.js')
+const repositoryBundle = reviewSource(root)
 const repositoryBytesBefore = readFileSync(repositoryBundle)
 
 let measured
@@ -582,19 +584,18 @@ try {
     } else {
       const emptyQueue = await reviewDefinition.execute({ op: 'list', root: answerRoot }, {})
       const scanAnswer = await reviewDefinition.execute({ op: 'scan', root: answerRoot }, {})
-      const writableReview = buildSwarmToolDefinitions({
+      const actor = { id: 'oracle-review-session' }
+      const release = claimAgentRole(actor, 'coordinator')
+      const writableReview = buildReviewCommands({
         workingDirectory: { ensure: async () => answerRoot },
-      }).find(({ name }) => name === 'swarm_review')
+      }, 'coordinator').find(({ name }) => name === 'swarm_review_open')
       const recorded = await writableReview.execute({
-        op: 'record',
-        root: answerRoot,
         id: 'oracle-item',
         title: 'The oracle item',
-        state: 'needs-review',
         subject: { kind: 'requirement-set', head: 'a'.repeat(40) },
-        claims: [{ id: 'oracle-claim', verdict: 'met', evidence: 'the oracle wrote it' }],
-        findings: [],
-      }, { agent: { id: 'oracle-review-session' } })
+        criteria: [{ id: 'oracle-claim', description: 'Check oracle evidence', roles: ['reviewer'] }],
+      }, { agent: actor })
+      release()
       nonEmptyQueueAnswer = await reviewDefinition.execute({ op: 'list', root: answerRoot }, {})
       answers.push(['the empty queue', emptyQueue])
       answers.push(['the queue that holds one item', nonEmptyQueueAnswer])
@@ -624,7 +625,7 @@ try {
   try {
     const newComplaint = copyBundle(scratch, 'new-complaint')
     const newComplaintPatch = patchCopy(
-      join(newComplaint, 'index.js'),
+      reviewSource(newComplaint),
       REPOSITORY_MARKER,
       '{ type: \'number\' }',
     )
@@ -650,7 +651,7 @@ try {
     // complaint back - and the comparison reports it as unrecorded, because
     // the baseline records no complaint today.
     const oldShape = copyBundle(scratch, 'old-shape')
-    const oldShapeFile = join(oldShape, 'index.js')
+    const oldShapeFile = reviewSource(oldShape)
     const oldShapePatched = replaceCountsNode(readFileSync(oldShapeFile, 'utf8'), OLD_COUNTS_NODE)
     if (oldShapePatched === null) {
       check('a copy whose counts node carries the old shape is refused by the host',
@@ -667,7 +668,7 @@ try {
         'the counts node was not found in the copy')
     } else {
       writeFileSync(oldShapeFile, oldShapePatched, 'utf8')
-      const oldShapeModule = await import(pathToFileURL(oldShapeFile).href)
+      const oldShapeModule = await import(pathToFileURL(join(oldShape, 'index.js')).href)
       const oldShapeCaptured = captureRegistrations(oldShapeModule)
       const oldShapeDefinitions = [...oldShapeCaptured.registered, ...oldShapeCaptured.served]
       const oldShapeMeasured = inspectDefinitions(oracle, oldShapeDefinitions)
@@ -693,7 +694,7 @@ try {
     // produced - the same value for both schemas - and the only difference is
     // the branch's missing `schema` declaration.
     const oldItems = copyBundle(scratch, 'old-items')
-    const oldItemsFile = join(oldItems, 'index.js')
+    const oldItemsFile = reviewSource(oldItems)
     const oldItemsPatched = removeItemsSchemaDeclaration(readFileSync(oldItemsFile, 'utf8'))
     if (oldItemsPatched === null) {
       check('a copy whose items branch does not declare the schema key is refused the answer the tool returns',
@@ -701,7 +702,7 @@ try {
         'the items branch was not found in the copy')
     } else {
       writeFileSync(oldItemsFile, oldItemsPatched, 'utf8')
-      const oldItemsModule = await import(pathToFileURL(oldItemsFile).href)
+      const oldItemsModule = await import(pathToFileURL(join(oldItems, 'index.js')).href)
       const oldItemsCaptured = captureRegistrations(oldItemsModule)
       const oldItemsDefinitions = [...oldItemsCaptured.registered, ...oldItemsCaptured.served]
       const oldItemsDefinition = oldItemsDefinitions.find((entry) => entry?.name === 'swarm_review')
@@ -720,7 +721,7 @@ try {
     // list of states grew while the schema kept the old names is caught by
     // the NAMES check.
     const literal = copyBundle(scratch, 'literal-counts')
-    const literalIndex = join(literal, 'index.js')
+    const literalIndex = reviewSource(literal)
     const literalPatched = replaceCountsNode(readFileSync(literalIndex, 'utf8'), LITERAL_COUNTS_NODE)
     if (literalPatched === null) {
       check('a copy whose counts node spells the state names out is caught by the source check',
@@ -731,7 +732,7 @@ try {
         'the counts node was not found in the copy')
     } else {
       writeFileSync(literalIndex, literalPatched, 'utf8')
-      const literalModule = await import(pathToFileURL(literalIndex).href)
+      const literalModule = await import(pathToFileURL(join(literal, 'index.js')).href)
       const literalCaptured = captureRegistrations(literalModule)
       const literalDefinitions = [...literalCaptured.registered, ...literalCaptured.served]
       const literalDefinition = literalDefinitions.find((entry) => entry?.name === 'swarm_review')
@@ -744,7 +745,7 @@ try {
     }
 
     const grown = copyBundle(scratch, 'grown-states')
-    const grownIndex = join(grown, 'index.js')
+    const grownIndex = reviewSource(grown)
     const grownItem = join(grown, 'tools', 'review', 'item.mjs')
     const grownIndexPatched = replaceCountsNode(readFileSync(grownIndex, 'utf8'), LITERAL_COUNTS_NODE)
     const grownItemText = readFileSync(grownItem, 'utf8')
@@ -759,7 +760,7 @@ try {
     } else {
       writeFileSync(grownIndex, grownIndexPatched, 'utf8')
       writeFileSync(grownItem, grownItemPatched, 'utf8')
-      const grownModule = await import(pathToFileURL(grownIndex).href)
+      const grownModule = await import(pathToFileURL(join(grown, 'index.js')).href)
       const grownStates = (await import(pathToFileURL(grownItem).href)).STATES
       const grownCaptured = captureRegistrations(grownModule)
       const grownDefinitions = [...grownCaptured.registered, ...grownCaptured.served]

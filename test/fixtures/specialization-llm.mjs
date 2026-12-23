@@ -5,6 +5,7 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { getSpecialistAssignment } from '../../specialist-dispatch.js'
+import { createHash } from 'node:crypto'
 
 const resolve = createRequire(join(process.env.DSH_INSTALL_DIR, 'package.json')).resolve
 const { LlmAdapter } = await import(pathToFileURL(resolve('@deepseek-ai/dsh-llm')).href)
@@ -13,6 +14,7 @@ const specialized = ['developer', 'reviewer', 'tester'].map(role => `swarm_deleg
 const base = process.env.SWARM_FIXTURE_BASE
 const candidate = process.env.SWARM_FIXTURE_CANDIDATE
 const reviewId = 'fixture-review'
+const policy = { schema: 'swarm.acceptance/1', criteria: [{ id: 'AC-1', roles: ['reviewer', 'tester'], description: 'Verify candidate evidence' }] }
 const fixturePath = name => join(process.env.SWARM_FIXTURE_ROOT, ...(
   ['review-tree', 'test-tree'].includes(name) ? ['coordinator', name] : [name]
 ))
@@ -68,6 +70,7 @@ function queueCall(op, sha, fields = {}) {
 
 function lead(messages, tools, calls, last, result, toolError) {
   for (const name of specialized) assert.ok(tools.includes(name), `${name} missing in Coordinator`)
+  for (const name of ['swarm_review_open', 'swarm_review_accept', 'swarm_review_integrate']) assert.ok(tools.includes(name), `${name} missing in Coordinator`)
   assert.ok(!tools.includes('team_task_create'), 'The fixture must not enable Teams')
   const notices = messages.filter(message => message.source?.kind === 'subagent-settled').map(textOf).join('\n')
   assert.doesNotMatch(notices, /failed before it finished/)
@@ -92,26 +95,29 @@ function lead(messages, tools, calls, last, result, toolError) {
   const reviewRequests = calls.filter(call => call.name === 'swarm_delegate_reviewer')
   if (sha && !reviewRequests.some(call => JSON.parse(call.arguments).prompt.startsWith('DO_REVIEW '))) {
     assert.equal(sha, candidate)
-    if (!already('write')) return call('write', {
-      file_path: `.agents/requirements/${reviewId}.acceptance.json`,
-      content: JSON.stringify({ schema: 'swarm.acceptance/1', criteria: [{ id: 'AC-1', roles: ['reviewer', 'tester'] }] }),
-    })
-    if (!queueState('in-review')) {
-      assert.notEqual(toolError, true, result)
-      return queueCall('record', sha, { state: 'in-review' })
+    if (!queueState('in-review')) return queueCall('record', sha, { id: 'missing-policy', state: 'in-review' })
+    if (last === 'swarm_review') {
+      assert.equal(toolError, true, result)
+      assert.match(result, /read-only|validation|enum/i)
     }
+    if (!prepared('review-tree')) return command(`git worktree add --detach review-tree ${sha}`)
+    if (!reviewRequests.some(call => JSON.parse(call.arguments).prompt === 'MISSING_POLICY')) {
+      return dispatch('reviewer', 'MISSING_POLICY', { workspace: fixturePath('review-tree'), sha, review_id: 'missing-policy' })
+    }
+    if (last === 'swarm_delegate_reviewer' && !already('swarm_review_open')) {
+      assert.equal(toolError, true, result)
+      assert.match(result, /requires .*acceptance\.json before dispatch/)
+      assert.doesNotMatch(result, /started subagent/)
+    }
+    if (!already('swarm_review_open')) return call('swarm_review_open', { id: reviewId, subject: { kind: 'requirement-set', head: sha }, criteria: policy.criteria })
     if (!reviewRequests.some(call => JSON.parse(call.arguments).prompt === 'WRONG_QUEUE_SHA')) {
       assert.notEqual(toolError, true, result)
       assert.match(result, /wrote/)
       return dispatch('reviewer', 'WRONG_QUEUE_SHA', { workspace: fixturePath('base-tree'), sha: base, review_id: reviewId })
     }
-    if (!prepared('review-tree')) {
-      assert.equal(toolError, true, result)
-      assert.match(result, /reopen it for this candidate before dispatch/)
-      assert.doesNotMatch(result, /started subagent/)
-      return command(`git worktree add --detach review-tree ${sha}`)
-    }
-    assert.match(result, /HEAD is now at/)
+    assert.equal(toolError, true, result)
+    assert.match(result, /reopen it for this candidate before dispatch/)
+    assert.doesNotMatch(result, /started subagent/)
     return dispatch('reviewer', `DO_REVIEW ${sha}`, { workspace: fixturePath('review-tree'), sha, review_id: reviewId })
   }
   if (last === 'swarm_delegate_reviewer') checkReceipt(result, 'reviewer', 'review-tree', sha)
@@ -122,9 +128,13 @@ function lead(messages, tools, calls, last, result, toolError) {
   }
   if (last === 'swarm_delegate_tester') checkReceipt(result, 'tester', 'test-tree', sha)
   if (notices.includes(`TEST_FAILED ${sha}`) && !already('subagent')) {
-    if (!queueState('accepted')) return queueCall('record', sha, { state: 'accepted' })
+    if (!already('swarm_review_accept')) return call('swarm_review_accept', { id: reviewId, sha })
     assert.equal(toolError, true, result)
-    assert.match(result, /AC-1 \(tester\)/i)
+    if (!already('swarm_review_integrate')) {
+      assert.match(result, /AC-1 \(tester\)/i)
+      return call('swarm_review_integrate', { id: reviewId, sha })
+    }
+    assert.match(result, /currently accepted review/)
     return call('subagent', { prompt: 'DO_GENERIC', name: 'generic', description: 'Check ordinary worker route' })
   }
   if (notices.includes('GENERIC_PASSED') && !already('probe_coordinator_child')) {
@@ -161,14 +171,15 @@ function review(tools, calls, last, result, sha, toolError) {
   // also holds the queue, board and graph reads the preset grants it, and
   // nothing that writes outside the queue.
   assert.ok(tools.includes('swarm_skills'), tools.join(', '))
-  assert.ok(tools.every(tool => ['read', 'glob', 'grep', 'skill', 'swarm_skills', 'swarm_review', 'swarm_graph', 'swarm_task'].includes(tool)), tools.join(', '))
+  assert.ok(tools.includes('swarm_review_record'), tools.join(', '))
+  assert.ok(tools.every(tool => ['read', 'glob', 'grep', 'skill', 'swarm_skills', 'swarm_review', 'swarm_review_record', 'swarm_graph', 'swarm_task'].includes(tool)), tools.join(', '))
   if (!last) return call('read', { file_path: 'candidate.txt' })
   if (last === 'read') {
     assert.notEqual(toolError, true)
     assert.match(result, /specialization candidate evidence/)
     return call('write', { file_path: 'forbidden.txt', content: 'never written' })
   }
-  if (last === 'swarm_review') {
+  if (last === 'swarm_review_record') {
     assert.notEqual(toolError, true, result)
     assert.match(result, /wrote/)
     return answer(`REVIEW_PASSED ${sha}`)
@@ -177,7 +188,7 @@ function review(tools, calls, last, result, sha, toolError) {
   assert.match(result, /unknown|not found|not available|Swarm Reviewer/i)
   if (calls.length === 2) return command('git status --short')
   if (calls.length === 3) return dispatch('developer', 'NEVER_START')
-  return queueCall('record', sha, { state: 'in-review', claims: [
+  return call('swarm_review_record', { findings: [], claims: [
     { id: 'AC-1', verdict: 'met', evidence: 'Git candidate.txt read from pinned Reviewer worktree' },
   ] })
 }
@@ -194,13 +205,13 @@ function testCandidate(calls, last, result, sha, toolError) {
     assert.doesNotMatch(result, /^diff --git/m)
     return command('git diff --no-index --exit-code -- candidate.txt expected-fail.txt')
   }
-  if (last === 'swarm_review') {
+  if (last === 'swarm_review_attest') {
     assert.match(result, /wrote/)
     return answer(`TEST_FAILED ${sha}`)
   }
   assert.match(result, /exit code: 1\b/i)
   assert.match(result, /different expectation/)
-  return queueCall('attest', sha, { claims: [
+  return call('swarm_review_attest', { claims: [
     { id: 'AC-1', verdict: 'not-met', evidence: 'git diff --no-index --exit-code: exit 1 against required expectation' },
   ] })
 }
@@ -239,7 +250,13 @@ class FixtureAdapter extends LlmAdapter {
       }
       if (task === 'DO_DEVELOP') response = develop(last, result, toolResult?.isError)
       else if (task.startsWith('DO_REVIEW ')) response = review(tools, calls, last, result, sha, toolResult?.isError)
-      else if (task.startsWith('DO_TEST ')) response = testCandidate(calls, last, result, sha, toolResult?.isError)
+      else if (task.startsWith('DO_TEST ')) {
+        assert.ok(!tools.includes('swarm_review'), 'Bound Tester sees the incompatible legacy schema')
+        const attest = declarations.find(tool => tool.name === 'swarm_review_attest')
+        assert.ok(attest, 'Bound Tester has no attestation tool')
+        assert.deepEqual(Object.keys(attest.parameters.properties), ['claims'])
+        response = testCandidate(calls, last, result, sha, toolResult?.isError)
+      }
       else if (task === 'DO_GENERIC') response = answer('GENERIC_PASSED')
       else if (task === 'DO_COORDINATOR_CHILD') {
         if (!last) return dispatch('reviewer', 'NEVER_START')
@@ -271,7 +288,8 @@ export function apply(ctx) {
         assert.deepEqual(getSpecialistAssignment(agent), {
           role, parentId: agent.session.header.parentSession, workspace, sha,
           queueRoot: canonical(fixturePath('coordinator')),
-          ...(role === 'developer' ? {} : { reviewId }),
+          ...(role === 'developer' ? {} : { reviewId, criteria: policy.criteria,
+            policyDigest: createHash('sha256').update(JSON.stringify(policy, null, 2) + '\n').digest('hex') }),
         })
       }
       if (preset === 'swarm-reviewer') await checkReviewerGuard(agent)

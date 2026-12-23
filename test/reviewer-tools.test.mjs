@@ -232,13 +232,12 @@ for (const role of ['developer', 'tester']) {
   const nested = await createAgent(other, 'subagent')
   const deny = nested.at(-1)?.deny ?? []
   for (const tool of rolePolicy.WORKER_DENIED_TOOLS) {
-    const availableForAttest = role === 'tester' && tool === 'swarm_review'
-    check(`the ${role} worker scope ${availableForAttest ? 'retains' : 'drops'} ${tool}`, deny.includes(tool) !== availableForAttest,
+    check(`the ${role} worker scope drops ${tool}`, deny.includes(tool),
       JSON.stringify(deny))
   }
   if (role === 'tester') {
-    check('Tester guard only allows attest on the queue tool', other.guard('swarm_review', { op: 'attest' }) === undefined
-      && other.guard('swarm_review', { op: 'record' }) !== undefined && other.guard('swarm_review', { op: 'show' }) !== undefined)
+    check('Tester guard permits only the scoped attestation command', other.guard('swarm_review_attest', { claims: [] }) === undefined
+      && other.guard('swarm_review', { op: 'attest' }) !== undefined && other.guard('swarm_review_record') !== undefined && other.guard('swarm_review_accept') !== undefined)
   }
 }
 
@@ -289,21 +288,21 @@ const shippedRules = [
   ['the reviewer role skill leaves acceptance to the Coordinator',
     'The Coordinator owns acceptance and routes fixes'],
   ['the reviewer role skill names the queue',
-    '`swarm_review` is the review queue'],
-  ['the reviewer role skill names the four queue ops',
-    '`op` takes `scan`, `list`, `show`, `record`'],
+    '`swarm_review` is the read-only review queue'],
+  ['the reviewer role skill names the three read-only ops',
+    '`op` takes `scan`, `list`, `show`'],
   ['the reviewer role skill says what scan does',
     '`scan` proposes requirement sets and reports, writes nothing'],
   ['the reviewer role skill says what list does',
     '`list` returns every item and counts per state'],
   ['the reviewer role skill says what show does',
     '`show` returns one item with its claims and findings'],
-  ['the reviewer role skill says what record does',
-    '`record` writes claims, findings and state into that item'],
-  ['the reviewer role skill takes the id from scan or list first',
-    'Take the id from `scan` or `list`'],
+  ['the reviewer role skill uses a host-bound record command',
+    'use `swarm_review_record` with `claims` and `findings` only'],
+  ['the reviewer role skill leaves binding to the Host',
+    'the Host supplies ID, SHA and state'],
   ['the reviewer role skill names the claim fields',
-    'Record one claim per criterion with its `id` (the requirement id), `verdict` and `evidence`'],
+    'Record one claim per assigned criterion with its `id` (the requirement id), `verdict` and `evidence`'],
   ['the reviewer role skill maps a pass to met',
     '`met` for a pass'],
   ['the reviewer role skill maps a fail to not-met',
@@ -316,22 +315,12 @@ const shippedRules = [
     'Give each finding an id, a summary, one of three severities'],
   ['the reviewer role skill names the three queue severities',
     '**blocking**, **material** or **non-blocking**'],
-  ['the reviewer role skill gives the finding open flag its default',
-    'a boolean `open`, default true'],
-  ["the reviewer role skill gives the item title its default",
-    "A new item's `title` is the proposal's title, else its id"],
-  ['the reviewer role skill gives the item subject its default',
-    'its `subject` is kind `requirement-set` for a requirement-set proposal, else `reviewer-report`'],
-  ['the reviewer role skill gives the item provenance its default',
-    "its `provenance` is the proposal's requirement set and report, an `updatedAt` stamp, an empty `session`"],
-  ['the reviewer role skill passes in-review for a completed review',
-    'Pass `in-review` when done'],
-  ['the reviewer role skill holds changes-requested for a blocking or material finding',
-    '`changes-requested` for a blocking or material finding'],
+  ['the reviewer role skill requires the finding open flag', 'a boolean `open`'],
+  ['the reviewer role skill does not invent title or subject', 'the Host supplies ID, SHA and state'],
+  ['the reviewer role skill reports rather than writes when unbound', 'Unbound delegated reviewers report to the Coordinator instead of writing'],
+  ['the reviewer role skill leaves state derivation to the Host', 'The Host derives `in-review` or `changes-requested` from the verdicts and findings'],
   ["the reviewer role skill leaves accepted to the Coordinator",
     "`accepted` is the Coordinator's"],
-  ['the reviewer role skill names the two states it never passes',
-    'never `needs-review` or `stale`'],
   ['the reviewer role skill names the one file it may write',
     'Your one write is a file, `<root>/.agents/reviews/<id>.json`'],
   ['the reviewer role skill reads its board row with list or get',
@@ -344,10 +333,8 @@ for (const [name, fragment] of shippedRules) {
   check(name, flat.includes(fragment), fragment)
 }
 
-// The subject carries its own fields, and the shipped prompt names them.
-check('the reviewer role skill names the subject fields',
-  flat.includes("with `path` from the requirement set or report, `repo`, `branch`, `upstream` the repository's, `base`, `head` full SHA"),
-  'the subject includes the full candidate commit SHA')
+check('the reviewer role skill does not ask for caller-supplied subject metadata',
+   !flat.includes('its `subject`') && flat.includes('the Host supplies ID, SHA and state'), flat)
 
 // The trigger line in the frontmatter says when the skill applies, so a
 // reworded trigger is visible here too.
@@ -355,10 +342,9 @@ check('the reviewer role skill states when it applies',
   flat.includes('a read-only defect and risk review of a candidate revision or diff'),
   'a read-only defect and risk review of a candidate revision or diff')
 
-// The queue is named exactly once, in the one sentence that names it.
-check('the reviewer role skill names the queue exactly once',
-  (reviewerRole.match(/swarm_review/g) ?? []).length === 1,
-  String((reviewerRole.match(/swarm_review/g) ?? []).length))
+// Bound specialists have a separate evidence command instead of repeating identifiers.
+check('the reviewer role skill distinguishes the queue and bound record command',
+  flat.includes('`swarm_review` is the read-only review queue') && flat.includes('use `swarm_review_record` with `claims` and `findings` only'), flat)
 // One vocabulary: the queue takes three severities, so the report's own
 // fourth severity has no place in the file.
 check('the reviewer role skill offers no fourth severity',
@@ -381,13 +367,13 @@ check('the reviewer role skill names the verdicts the queue accepts',
   queueVerdicts.join(',') === VERDICTS.join(',')
   && queueVerdicts.every((verdict) => flat.includes(`\`${verdict}\``)),
   `${queueVerdicts.join(',')} / ${VERDICTS.join(',')}`)
-check('the reviewer role skill names every state the queue has',
+check('the reviewer role skill names the states derived from review evidence',
   queueStates.join(',') === STATES.join(',')
-  && queueStates.every((state) => flat.includes(`\`${state}\``)),
+  && ['in-review', 'changes-requested', 'accepted'].every((state) => flat.includes(`\`${state}\``)),
   `${queueStates.join(',')} / ${STATES.join(',')}`)
-check('the reviewer role skill names both subject kinds the queue has',
+check('the reviewer role skill does not reintroduce subject construction',
   queueSubjectKinds.join(',') === SUBJECT_KINDS.join(',')
-  && queueSubjectKinds.every((kind) => flat.includes(`\`${kind}\``)),
+  && queueSubjectKinds.every((kind) => !flat.includes(`\`${kind}\``)),
   `${queueSubjectKinds.join(',')} / ${SUBJECT_KINDS.join(',')}`)
 
 console.log(`SUITE CHECKS: ${checks.length}`)

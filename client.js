@@ -108,7 +108,7 @@ window.__ModuleLoader__.load({
     // What the page says when no session workspace holds the queue.
     const NO_SESSION_NOTE = 'No session workspace holds ' + REVIEW_DIR + ', so the live queue could not be read.';
     // How an item is created: the review tool writes it, the page never does.
-    const CREATE_NOTE = 'Create a queue item with the review tool: its "record" call writes one item -- the claims, the findings and the state -- under ' + REVIEW_DIR + '.';
+    const CREATE_NOTE = 'Use swarm_review_open in the Coordinator preset to create a policy and queue item under ' + REVIEW_DIR + '.';
     // What the page says when this client half cannot reach the Remote face.
     const NO_REMOTE_NOTE = 'The Remote face is not reachable from this client half, so the live queue could not be read.';
 

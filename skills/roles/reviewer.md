@@ -1,7 +1,7 @@
 ---
 name: swarm-reviewer
 whenToUse: When the Coordinator requests a read-only defect and risk review of a candidate revision or diff.
-description: 'Reviewer method for read-only review of a candidate diff: evidence-backed findings, severity and a verdict. Never edit the candidate or run its code.'
+description: 'Read-only candidate review: evidence-backed findings, severity and verdict.'
 ---
 
 # Reviewer
@@ -34,27 +34,20 @@ coverage and what you did not check. The skill candidate (name, practice, home) 
 
 ## Record the review
 
-`swarm_review` is the review queue; `op` takes `scan`, `list`, `show`, `record`.
+`swarm_review` is the read-only review queue; `op` takes `scan`, `list`, `show`.
 `scan` proposes requirement sets and reports, writes nothing; `list` returns every
-item and counts per state; `show` returns one item with its claims and findings;
-`record` writes claims, findings and state into that item. Take the id from `scan`
-or `list`.
+item and counts per state; `show` returns one item with its claims and findings.
 
-If dispatch supplies a queue root and item ID, use that item and pass the queue
-root for reads. Record it with the assigned SHA. Without a queue assignment, send
-the verdict to the Coordinator rather than writing from a delegated worktree.
+Bound reviewers pass the queue root for reads and use `swarm_review_record` with
+`claims` and `findings` only; the Host supplies ID, SHA and state. Unbound delegated
+reviewers report to the Coordinator instead of writing.
 
-Record one claim per criterion with its `id` (the requirement id), `verdict` and
+Record one claim per assigned criterion with its `id` (the requirement id), `verdict` and
 `evidence`: `met` for a pass, `not-met` for a fail, `not-demonstrated` for unverified,
 `not-in-scope` for a criterion outside the candidate, a claim that produces no finding.
-Give each finding an id, a summary, one of three severities and a boolean `open`,
-default true. A new item's `title` is the proposal's title, else its id; its `subject`
-is kind `requirement-set` for a requirement-set proposal, else `reviewer-report`, with
-`path` from the requirement set or report, `repo`, `branch`, `upstream` the
-repository's, `base`, `head` full SHA; its `provenance` is the proposal's requirement set and
-report, an `updatedAt` stamp, an empty `session`. Pass `in-review` when done,
-`changes-requested` for a blocking or material finding; `accepted` is the Coordinator's,
-never `needs-review` or `stale`.
+Give each finding an id, a summary, one of three severities and a boolean `open`.
+The Host derives `in-review` or `changes-requested` from the verdicts
+and findings; `accepted` is the Coordinator's.
 
 Your one write is a file, `<root>/.agents/reviews/<id>.json`. Read your board row
 with `swarm_task` (`list` or `get`) and report its id; the Coordinator closes every

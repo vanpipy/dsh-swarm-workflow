@@ -1,9 +1,11 @@
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { realpath } from 'node:fs/promises'
-import { isAbsolute, parse } from 'node:path'
+import { realpath, mkdir, lstat, writeFile } from 'node:fs/promises'
+import { isAbsolute, parse, join } from 'node:path'
 import { promisify } from 'node:util'
 import { readItem } from './tools/review/store.mjs'
+import { assertAcceptanceEvidence, readAcceptancePolicy } from './tools/review/acceptance.mjs'
+import { registerReviewCommands } from './index.js'
 
 export const name = 'swarm-specialist-dispatch'
 export const inject = ['agentPresets', 'subagents', 'tools', 'workingDirectory']
@@ -68,6 +70,49 @@ function assertCoordinator(ctx, parent) {
   }
 }
 
+/** Integrate only the exact accepted commit; divergent histories need a new candidate. */
+export async function integrateAcceptedReview(ctx, parent, id, sha, signal) {
+  assertCoordinator(ctx, parent)
+  if (typeof sha !== 'string' || !FULL_SHA.test(sha)) throw new Error('Integration requires the full accepted candidate SHA')
+  const cwd = await ctx.workingDirectory.ensure(parent, signal)
+  const root = await realpath(cwd)
+  const top = await realpath(withoutEol(await git(root, ['rev-parse', '--show-toplevel'], signal)))
+  if (top !== root) throw new Error('Integrate from the Coordinator Git worktree root')
+  const head = await readCheckoutHead(root, signal)
+  const candidate = sha.toLowerCase()
+  if (await git(root, ['status', '--porcelain=v1', '-z', '--untracked-files=no'], signal) !== '') {
+    throw new Error('Integration requires a clean tracked index and worktree')
+  }
+  await git(root, ['merge-base', '--is-ancestor', head, candidate], signal)
+  const item = readItem(root, id)
+  if (item?.state !== 'accepted' || item.subject.head !== candidate) throw new Error('Integration requires a currently accepted review for this exact SHA')
+  assertAcceptanceEvidence(root, id, candidate, item.roleEvidence)
+  const policy = readAcceptancePolicy(root, id)
+  const receiptDirectory = join(root, '.agents', 'integrations')
+  await mkdir(receiptDirectory).catch(error => { if (error.code !== 'EEXIST') throw error })
+  const stat = await lstat(receiptDirectory)
+  if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('Integration receipt directory must be a real directory')
+  if (ctx.workingDirectory.get(parent.session) !== cwd || await readCheckoutHead(root, signal) !== head) {
+    throw new Error('Coordinator checkout changed during integration validation')
+  }
+  const current = readItem(root, id)
+  if (current?.state !== 'accepted' || current.subject.head !== candidate
+    || readAcceptancePolicy(root, id)?.digest !== policy.digest || JSON.stringify(current.roleEvidence) !== JSON.stringify(item.roleEvidence)) {
+    throw new Error('Review evidence changed during integration validation; retry')
+  }
+  await git(root, ['merge', '--ff-only', candidate], signal)
+  const integrated = await readCheckoutHead(root, signal)
+  if (integrated !== candidate) throw new Error(`Integration HEAD ${integrated} is not accepted SHA ${candidate}`)
+  const receipt = { id, previousHead: head, head: integrated, status: 'integrated', policyDigest: policy.digest }
+  const file = join(receiptDirectory, `${item.id}-${candidate}-${randomUUID()}.json`)
+  try {
+    await writeFile(file, JSON.stringify({ ...receipt, policy, item, session: parent.id, integratedAt: new Date().toISOString() }, null, 2) + '\n', { flag: 'wx' })
+  } catch (cause) {
+    throw new Error(`Git advanced to ${integrated}, but the integration receipt could not be written: ${cause.message}`, { cause })
+  }
+  return receipt
+}
+
 async function validateAssignment(ctx, role, args, parent, signal) {
   if (!isAbsoluteWorkspace(args.workspace)) throw new Error('Pass workspace as an absolute local Git worktree root.')
   if (args.sha !== undefined || role !== 'developer') {
@@ -107,6 +152,7 @@ async function validateAssignment(ctx, role, args, parent, signal) {
   if (args.sha !== undefined && args.sha.toLowerCase() !== sha) {
     throw new Error(`Workspace HEAD is ${sha}, not the requested candidate SHA ${args.sha}.`)
   }
+  let policy
   if (args.review_id !== undefined) {
     const item = readItem(queueRoot, args.review_id)
     if (item === null || item.id !== args.review_id) {
@@ -115,18 +161,25 @@ async function validateAssignment(ctx, role, args, parent, signal) {
     if (!REVIEWABLE_STATES.has(item.state) || item.subject.head?.toLowerCase() !== sha) {
       throw new Error(`Review queue item ${item.id} must be open or accepted for workspace HEAD ${sha}; reopen it for this candidate before dispatch.`)
     }
+    policy = readAcceptancePolicy(queueRoot, item.id)
+    if (!policy) throw new Error(`Review queue item ${item.id} requires .agents/requirements/${item.id}.acceptance.json before dispatch.`)
+    if (!policy.criteria.some(criterion => criterion.roles.includes(role))) {
+      throw new Error(`Review queue item ${item.id} has no acceptance criteria assigned to ${role}.`)
+    }
   }
   if (ctx.workingDirectory.get(parent.session) !== parentCwd) {
     throw new Error('The Coordinator working directory changed during validation; retry from the intended checkout.')
   }
   return Object.freeze({ role, parentId: parent.id, workspace, sha, queueRoot,
-    ...(args.review_id === undefined ? {} : { reviewId: args.review_id }) })
+    ...(args.review_id === undefined ? {} : { reviewId: args.review_id, policyDigest: policy.digest,
+      criteria: Object.freeze(policy.criteria.filter(criterion => criterion.roles.includes(role)).map(criterion => Object.freeze({ ...criterion, roles: Object.freeze([...criterion.roles]) }))) }) })
 }
 
 function handoff(assignment) {
   const { workspace, sha, queueRoot, reviewId } = assignment
   return `Swarm checkout: ${JSON.stringify(workspace)}\nChecked-out SHA: ${sha}\nCoordinator review queue root: ${JSON.stringify(queueRoot)}`
     + (reviewId === undefined ? '\nNo review queue item was bound to this dispatch.' : `\nBound review queue item ID: ${reviewId}`)
+    + (assignment.criteria ? `\nAssigned acceptance criteria: ${JSON.stringify(assignment.criteria)}` : '')
 }
 
 function specialistTool(ctx, role) {
@@ -161,6 +214,8 @@ function specialistTool(ctx, role) {
           sha: { type: 'string' },
           queueRoot: { type: 'string' },
           reviewId: { type: 'string' },
+          policyDigest: { type: 'string' },
+          criteria: { type: 'array', items: { type: 'object' } },
         },
         required: ['kind', 'name', 'workspace', 'sha', 'queueRoot'],
       },
@@ -184,9 +239,9 @@ function specialistTool(ctx, role) {
           prompt: [{ type: 'text', text: `${args.prompt}\n\n${handoff(assignment)}` }],
           signal, delivery: 'parent',
         })
-        const { workspace, sha, queueRoot, reviewId } = assignment
+        const { workspace, sha, queueRoot, reviewId, criteria, policyDigest } = assignment
         return { kind: 'activation', name: started.name, workspace, sha, queueRoot,
-          ...(reviewId === undefined ? {} : { reviewId }) }
+          ...(reviewId === undefined ? {} : { reviewId, criteria, policyDigest }) }
       } catch (error) {
         assignments.delete(childId)
         throw error
@@ -197,4 +252,5 @@ function specialistTool(ctx, role) {
 
 export function apply(ctx) {
   for (const role of ROLES) ctx.effect(() => ctx.tools.register(specialistTool(ctx, role)))
+  registerReviewCommands(ctx, ctx, 'coordinator')
 }
