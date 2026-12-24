@@ -15,6 +15,7 @@ import { SWARM_ROLES, claimedAgentRole } from './role-registry.js'
 import { craftMessage, createLedger, parseSections, selectCards } from './craft/inject.mjs'
 import { buildReviewCommands as reviewCommands, buildReviewQuery, createReviewEngine } from './tools/review/commands.mjs'
 import { readInvocationPolicy } from './tools/skills/invocation.mjs'
+import { registerExperimentSessionTool } from './tools/experiment-sessions.mjs'
 
 /**
  * Services this plugin needs: prompt assembly, the live agent registry, and the
@@ -2741,6 +2742,14 @@ export function apply(ctx) {
   }
 
   registerWhenAvailable(ctx, ['tools', 'agentTeams', 'subagents'], 'enable_agent_teams', includeTeamsSwitch)
+  registerWhenAvailable(ctx, ['tools', 'workspaceController', 'sessionController', 'workspaceRegistry'], 'experiment_create_sessions', (childCtx) => {
+    try {
+      return registerExperimentSessionTool(childCtx)
+    } catch (error) {
+      reportRefusedRegistration('experiment_create_sessions', error)
+      return undefined
+    }
+  })
 
   // The compiler-backed language server, registered on the host's seam.
   //
