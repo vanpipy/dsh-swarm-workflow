@@ -120,7 +120,7 @@ async function validateAssignment(ctx, role, args, parent, signal) {
       throw new Error('Pass sha as the full checked-out Git commit SHA, not a short SHA, branch, or tag.')
     }
   }
-  const reviewId = role === 'reviewer' && args.review_id === '' ? undefined : args.review_id
+  const reviewId = (role === 'reviewer' || role === 'tester') && args.review_id === '' ? undefined : args.review_id
   if (reviewId !== undefined && (role === 'developer' || typeof reviewId !== 'string' || reviewId.trim() !== reviewId)) {
     throw new Error('Pass review_id as a single review queue item ID for a Reviewer or Tester.')
   }
@@ -199,7 +199,10 @@ function specialistTool(ctx, role) {
         sha: { type: 'string', description: specialist
           ? 'Full candidate commit SHA already checked out in this clean worktree.'
           : 'Optional full commit SHA expected at this worktree’s HEAD.' },
-        ...(specialist ? { review_id: { type: 'string', description: `Optional existing item ID in the Coordinator’s review queue, opened or accepted for this SHA.${role === 'reviewer' ? ' Use an empty string only for a read-only review with no queue binding.' : ''}` } } : {}),
+        ...(specialist ? { review_id: {
+          type: 'string',
+          description: 'Optional existing item ID in the Coordinator’s review queue, opened or accepted for this SHA. Omit or pass an empty string for a read-only assignment with no queue binding.',
+        } } : {}),
       },
       required: ['description', 'prompt', 'workspace', ...(specialist ? ['sha'] : [])],
     },
