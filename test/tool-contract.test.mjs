@@ -93,14 +93,25 @@ const list = 'team_task_list'
 const exec = {}, page = { cursor: 0, limit: 10, ready: true, status: 'pending' }
 const board = Object.freeze({ name: list, host: 'independent', parameters: { type: 'object', properties: {
   owner: { type: 'string' }, unowned: { type: 'boolean' }, ready: { type: 'boolean' },
-  status: { type: 'string' }, cursor: { type: 'integer' }, limit: { type: 'integer' },
+  status: { type: 'string', enum: ['pending','in_progress','completed'] }, cursor: { type: 'integer' }, limit: { type: 'integer' },
 } }, execute(args, context) {
   assert.equal(context, exec)
   if (args.owner !== undefined && args.unowned !== undefined) throw Error('owner and unowned filters cannot be combined')
   return args
 } })
-available = [board]; preset = 'swarm-developer'; events.get('tools/change')()
+preset = 'swarm-developer'; available = []; events.get('tools/change')()
+// Team registry membership changes without a tools/change event. Test both listener orders.
+events.get('subagent/start')({ id: agent.id })
+available = [board]
+await Promise.resolve()
 const projectedBoard = agent.ctx.tools.get(list, agent)
+assert.equal(projectedBoard.origin, board)
+available = []; events.get('session/event')({}, { type: 'team/mode' }); await Promise.resolve()
+assert.equal(view.get(list, agent), undefined)
+available = [board]; events.get('subagent/start')({ id: agent.id })
+assert.equal(view.get(list, agent), projectedBoard)
+await Promise.resolve(); events.get('tools/change')()
+assert.equal(view.get(list, agent), projectedBoard)
 for (const [owner, unowned] of [['', false], ['', true], ['dev', false], ['dev', true], ['', true], ['', false], ['', true]]) {
   const old = { ...page, owner, unowned }
   assert.throws(() => board.execute(old, exec), /cannot be combined/)
@@ -108,6 +119,27 @@ for (const [owner, unowned] of [['', false], ['', true], ['dev', false], ['dev',
 }
 assert.equal(projectedBoard, view.get(list, agent))
 assert.equal(projectedBoard.parameters.properties.ownership.type, 'string')
+const fields = projectedBoard.parameters.properties
+assert.equal(fields.ready, undefined)
+assert.deepEqual(fields.readiness.enum, ['any','ready','not_ready'])
+assert.deepEqual(fields.status.enum, ['any', ...board.parameters.properties.status.enum])
+for (const [readiness, filter] of [['ready',{ready:true}],['not_ready',{ready:false}],['any',{}]]) {
+  assert.deepEqual(await projectedBoard.execute({ readiness, status:'any' }, exec), filter)
+}
+for (const bad of [{readiness:'false'}, {readiness:'any',ready:false}]) {
+  await assert.rejects(projectedBoard.execute(bad, exec), /readiness/)
+}
+// 007: one fully populated strict-client request per owner view, no status fan-out.
+const tasks = [{ id:'Alpha', owner:'lead', ready:false, status:'in_progress' }, { id:'Beta', ready:true, status:'pending' }]
+for (const [ownership, ids] of [['any',['Alpha','Beta']], ['unowned',['Beta']], ['assigned',['Alpha']], ['name:lead',['Alpha']]]) {
+  const args = Object.freeze({ ownership, readiness:'any', status:'any', cursor:0, limit:100 })
+  assert.deepEqual(Object.keys(args).sort(), Object.keys(fields).sort())
+  const q = await projectedBoard.execute(args, exec)
+  assert.equal('ready' in q || 'status' in q, false)
+  const found = tasks.filter(t => (q.owner === undefined || t.owner === q.owner)
+    && (q.unowned === undefined || !t.owner === q.unowned))
+  assert.deepEqual(found.map(t => t.id), ids)
+}
 for (const [ownership, filters] of [['any', {}], ['assigned', {unowned:false}], ['unowned', {unowned:true}], ['name:dev', {owner:'dev'}], ['name:any', {owner:'any'}]]) {
   const args = Object.freeze({ ...page, ownership })
   assert.deepEqual(await projectedBoard.execute(args, exec), { ...page, ...filters })

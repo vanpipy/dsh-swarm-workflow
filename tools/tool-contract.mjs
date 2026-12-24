@@ -37,15 +37,26 @@ function nativeEntry(tool) {
 // not absence. Keep the native name resolver and filtering before pagination.
 function boardView(entry) {
   const schema = entry.parameters
-  const { owner, unowned, ...rest } = schema?.properties ?? {}
+  const { owner, unowned, ready, status, ...rest } = schema?.properties ?? {}
   if (entry.host !== 'independent' || schema?.type !== 'object' || owner?.type !== 'string'
     || unowned?.type !== 'boolean' || 'ownership' in rest
-    || schema.required?.some(k => k === 'owner' || k === 'unowned')) return undefined
+    || ready?.type !== 'boolean' || 'readiness' in rest || status?.type !== 'string'
+    || !Array.isArray(status.enum) || status.enum.includes('any')
+    || schema.required?.some(k => ['owner','unowned','ready','status'].includes(k))) return undefined
   const ownership = { type: 'string', description: 'Use any (no owner filter), assigned, unowned, or name:<agent name> for one owner.' }
-  return { ...entry, origin: entry, parameters: { ...schema, properties: { ...rest, ownership } },
+  const readiness = { type: 'string', enum: ['any','ready','not_ready'], description: 'Use any unless explicitly filtering by readiness.' }
+  const properties = { ...rest, ownership, readiness, status: { ...status, enum: ['any', ...status.enum], description: 'Use any for all statuses in one call.' } }
+  return { ...entry, origin: entry, parameters: { ...schema, properties },
+    description: `${entry.description} Use status=any and readiness=any for one call per owner view unless narrower filters are requested. Count failed and parallel attempts against any call limit; stop at the limit.`,
     async execute(args, exec) {
-      if (args?.ownership === undefined) return entry.execute(args, exec)
-      const { ownership: selection, ...query } = args
+      const { ownership: selection, readiness, ...query } = args
+      if (query.status === 'any') delete query.status
+      if (readiness !== undefined) {
+        if ('ready' in query) throw Error('Do not mix readiness with ready')
+        if (readiness === 'ready' || readiness === 'not_ready') query.ready = readiness === 'ready'
+        else if (readiness !== 'any') throw Error('Expected readiness: any, ready, or not_ready')
+      }
+      if (selection === undefined) return entry.execute(query, exec)
       if ('owner' in query || 'unowned' in query) throw Error('Do not mix ownership with native owner filters')
       if (selection === 'assigned' || selection === 'unowned') query.unowned = selection === 'unowned'
       else if (typeof selection === 'string' && selection.startsWith('name:') && selection.slice(5).trim()) query.owner = selection.slice(5)
@@ -53,6 +64,20 @@ function boardView(entry) {
       return entry.execute(query, exec)
     },
   }
+}
+
+// Team membership changes in place, without replacing the registry inclusion.
+// Refresh now and after synchronous listeners, regardless of plugin load order.
+function watchTeam(agent, refresh) {
+  let active = true
+  function sync() {
+    refresh()
+    queueMicrotask(() => { if (active) refresh() })
+  }
+  const start = agent.ctx.on('subagent/start', ({ id }) => { if (id === agent.id) sync() }, { global: true })
+  const mode = agent.ctx.on('session/event', (_, event) => { if (event.type === 'team/mode') sync() }, { global: true })
+  const disposed = agent.ctx.on('agent/disposed', sync, { global: true })
+  return () => { active = false; start(); mode(); disposed() }
 }
 
 export function attachProjection(ctx, agent) {
@@ -117,8 +142,9 @@ export function attachProjection(ctx, agent) {
   const remove = tools.include({ get, getAll: viewer => [...entries.keys()].map(key => get(key, viewer)).filter(Boolean) })
   const off = agent.ctx.on('tools/change', refresh)
   const selection = agent.ctx.on('agent-preset/selected', id => { if (id === agent.id) refresh() })
+  const team = watchTeam(agent, refresh)
   refresh()
-  return () => { off(); selection(); entries.clear(); remove() }
+  return () => { team(); off(); selection(); entries.clear(); remove() }
 }
 
 export function apply(ctx) {

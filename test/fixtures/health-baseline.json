@@ -624,14 +624,14 @@
     },
     {
       "path": "tools/tool-contract.mjs",
-      "lineSpan": 135,
+      "lineSpan": 161,
       "longestFunction": {
         "name": "attachProjection",
-        "span": 66,
-        "start": 58
+        "span": 67,
+        "start": 83
       },
-      "previous": { "lineSpan": 106, "longestFunction": { "name": "attachProjection", "span": 60, "start": 35 } },
-      "updatedBy": "Coordinator — single Developer ownership selector for native board reads",
+      "previous": { "lineSpan": 135, "longestFunction": { "name": "attachProjection", "span": 66, "start": 58 } },
+      "updatedBy": "Coordinator — Team lifecycle and explicit unfiltered Developer queries",
       "updatedAt": "2026-12-24"
     }
   ],

@@ -2,6 +2,7 @@
 
 | Round | Date | Lanes (role, name) | Files touched | Verdict | Evidence |
 | --- | --- | --- | --- | --- | --- |
+| board-lifecycle-007 | 2026-12-24 | Coordinator | tool-contract, regression tests, measured spans 135/66 → 161/67 | Refresh on Team membership changes; readiness and status support any | Installed native Team registry with fixture rows: disabled → child start → 4 correct views in 4 calls → disabled. Budget guidance is not enforcement. Live first request and call count await 008. |
 | board-filter-006 | 2026-12-24 | Coordinator | tool-contract, regression tests, measured spans 106/60 → 135/66 | Developer list ownership is one selector; native validator and result filtering retained | Pilot 006 sessions 6743f1e2 and 1613add2: 7 native conflicts reproduced, 4 query modes verified with installed Team tool and fixture tasks; no live model trial yet |
 | desktop-tool-scope | 2026-12-23 | Coordinator | tool-contract, regression tests, measured spans 96/50 → 106/60 | Desktop PID 6980: duplicate cua_run_code before, completed after; four projected tools and native CUA | session-dfaf8b86-4dfc-4a82-9b8f-6709080984f5; declaration smoke only, no pilot |
 | scoped-tool-schema | 2026-12-23 | Coordinator | native declaration projection, guard removal, historical and installed Host probes | Local verification, no new autonomous pilot | .agents/reports/scoped-tool-schema.md |
