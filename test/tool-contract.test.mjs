@@ -84,7 +84,8 @@ for (const tool of [desktop, first.origin]) {
   local.clear(); events.get('tools/change')()
   assert.equal(view.get(tool.name, agent).origin, tool)
 }
-preset = 'swarm-reviewer'; assert.deepEqual(view.getAll(agent), [])
+preset = 'swarm-reviewer'; events.get('agent-preset/selected')(agent.id)
+assert.deepEqual(view.getAll(agent), [])
 const required = { ...schemas.pwsh, required: ['justification'] }
 assert.equal(projectParameters(required, full), required)
 assert.equal(JSON.stringify(entries), snapshot)
@@ -158,7 +159,7 @@ assert.equal(view.getAll(agent).find(t => t.name === list), projectedBoard)
 remote = 'remote'; assert.equal(agent.ctx.tools.get(list, agent), board); remote = undefined
 // Changing board eligibility must not change sandbox tool eligibility.
 for (const [role, query, sandbox] of [
-  ['standard', false, false], ['swarm-reviewer', false, false], ['swarm-tester', false, true],
+  ['standard', false, false], ['swarm-reviewer', true, false], ['swarm-tester', false, true],
   ['swarm-coordinator', true, true], ['swarm-developer', true, true], ['unknown', false, false],
 ]) {
   preset = role; events.get('agent-preset/selected')(agent.id)

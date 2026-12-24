@@ -16,7 +16,7 @@ export const Config = Schema.object({
 // cannot follow the rule. The queue is the Reviewer's one write: the queue
 // tool writes the one item file and writes nothing else.
 // The Reviewer's complete allow-list. Exported as data so a check can compare
-// it with the independently written eight-name contract instead of only
+// it with the independently written contract instead of only
 // probing the names the suite happened to think of.
 export const REVIEW_TOOLS = Object.freeze([
   'read',
@@ -27,6 +27,7 @@ export const REVIEW_TOOLS = Object.freeze([
   'swarm_review',
   'swarm_graph',
   'swarm_task',
+  'team_task_list',
 ])
 const reviewTools = new Set(REVIEW_TOOLS)
 const specialistTools = ['swarm_delegate_developer', 'swarm_delegate_reviewer', 'swarm_delegate_tester']
@@ -220,7 +221,15 @@ export function apply(ctx, { role }) {
       // At agent scope the preset's tools are inherited, so they can survive
       // the same mask that removes every other inherited Host tool.
       const available = tools.getAll(agent).map(({ name }) => name)
-      dispose = tools.restrict({ allow: available.filter((name) => reviewTools.has(name)) })
+      // Teams may populate this inherited registry only on subagent/start.
+      const allow = available.filter((name) => reviewTools.has(name))
+      if (!allow.includes('team_task_list')) {
+        try { dispose = tools.restrict({ allow: [...allow, 'team_task_list'] }) }
+        catch (error) {
+          if (!error?.message?.includes('unknown inherited tool "team_task_list"')) throw error
+        }
+      }
+      dispose ??= tools.restrict({ allow })
     } else if (agent.session.header.origin === 'subagent') {
       // A Host can separately expose fork or a generic inherited spawn.
       const deny = role === 'developer' || role === 'tester'

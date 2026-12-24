@@ -122,8 +122,8 @@ function presetPolicyWiring(patchText) {
 /** The six model-facing primitives in the plugin's registry order. */
 const BUNDLE = ['swarm_worktree', 'swarm_task', 'swarm_graph', 'swarm_child', 'swarm_review', 'swarm_skills']
 const SPECIALISTS = ['swarm_delegate_developer', 'swarm_delegate_reviewer', 'swarm_delegate_tester']
-const REVIEW_NATIVE = ['read', 'grep', 'glob', 'skill']
-const REVIEW_CONTRACT = ['read', 'grep', 'glob', 'skill', 'swarm_skills', 'swarm_review', 'swarm_graph', 'swarm_task']
+const REVIEW_NATIVE = ['read', 'grep', 'glob', 'skill', 'team_task_list']
+const REVIEW_CONTRACT = ['read', 'grep', 'glob', 'skill', 'swarm_skills', 'swarm_review', 'swarm_graph', 'swarm_task', 'team_task_list']
 const REVIEW_ALLOWED = new Set(REVIEW_CONTRACT)
 // Host tools outside the Reviewer contract. The list deliberately includes
 // tools the Reviewer has no business calling even when another preset may,
@@ -132,7 +132,7 @@ const OTHER_HOST_TOOLS = [
   'write', 'edit', 'bash', 'pwsh', 'read_image', 'write_file', 'edit_file',
   ...SPECIALISTS, 'subagent', 'workflow', 'spawn_teammate', 'spawn_agent',
   'list_agents', 'send_message', 'interrupt_agent', 'wait_agent',
-  'team_task_create', 'team_task_get', 'team_task_list', 'team_task_update',
+  'team_task_create', 'team_task_get', 'team_task_update',
   'timeline_tree', 'timeline_tasks', 'timeline_pull', 'timeline_read', 'timeline_reply',
   'lsp', 'cua', 'cua_run_code', 'computer_use', 'present', 'search_context', 'compress',
   'swarm_delegate_generic', 'swarm_delegate_coordinator',
@@ -181,7 +181,7 @@ function mount(role) {
 let agentCount = 0
 async function announce(scope, { origin = 'main', source = 'startup' } = {}) {
   agentCount += 1
-  const available = [...REVIEW_CONTRACT, ...OTHER_HOST_TOOLS, ...BUNDLE.filter((name) => !REVIEW_ALLOWED.has(name))]
+const available = [...REVIEW_CONTRACT, ...OTHER_HOST_TOOLS, ...BUNDLE.filter((name) => !REVIEW_ALLOWED.has(name))]
   const received = []
   const agent = {
     id: `preset-alignment-agent-${agentCount}`,
@@ -244,7 +244,7 @@ for (const role of Object.keys(allowedByRole)) {
 // B11-1 closure: the exported allow-list is independently pinned in full, so
 // admitting any ninth name fails even when that name is absent from every
 // other check in this file.
-check('B11-1 the exported Reviewer allow-list equals its eight-name contract',
+check('B11-1 the exported Reviewer allow-list equals its nine-name contract',
   JSON.stringify(rolePolicy.REVIEW_TOOLS) === JSON.stringify(REVIEW_CONTRACT),
   JSON.stringify(rolePolicy.REVIEW_TOOLS))
 for (const tool of OTHER_HOST_TOOLS.filter((name) => !BUNDLE.includes(name))) {
@@ -273,13 +273,13 @@ check('B11-1 the Reviewer preset still allows its native read tools',
   REVIEW_NATIVE.every((name) => mounted.reviewer.refusal(name) === undefined),
   JSON.stringify(REVIEW_NATIVE.map((name) => String(mounted.reviewer.refusal(name)))))
 check('B11-1 the Reviewer preset still refuses write tools and specialist dispatch',
-  [...SPECIALISTS, 'write', 'edit', 'bash', 'pwsh'].every((name) => mounted.reviewer.refusal(name) === expectedReviewerRefusal),
+  [...SPECIALISTS, 'write', 'edit', 'bash', 'pwsh', 'team_task_create', 'team_task_update'].every((name) => mounted.reviewer.refusal(name) === expectedReviewerRefusal),
   JSON.stringify([...SPECIALISTS, 'write', 'edit', 'bash', 'pwsh'].map((name) => String(mounted.reviewer.refusal(name)))))
 
 // B11-3: mounted agent scopes enforce the same boundary, not only the guard.
 const reviewerScopes = await announce(mounted.reviewer, { origin: 'subagent' })
 const reviewerAllow = reviewerScopes.at(-1)?.allow ?? []
-check('B11-3 a Reviewer agent scope keeps exactly its eight read and queue tools',
+check('B11-3 a Reviewer agent scope keeps exactly its nine read and queue tools',
   reviewerAllow.length === REVIEW_ALLOWED.size && reviewerAllow.every((name) => REVIEW_ALLOWED.has(name)),
   JSON.stringify(reviewerAllow))
 for (const role of ['developer', 'tester']) {
@@ -350,7 +350,7 @@ for (const role of ['coordinator', 'developer', 'reviewer', 'tester']) {
 const personaContract = {
   coordinator: 'You are the Swarm Coordinator. Load the swarm-coordinator skill before planning work. Own the brief, role choice, integration, and final acceptance. Dispatch only with swarm_delegate_developer, swarm_delegate_reviewer, and swarm_delegate_tester. Independently verify an exact candidate commit SHA. Do not accept a failed, mismatched, or unverified required criterion. You may call every bundle primitive. You own the board (swarm_task), the review queue (swarm_review), the graph (swarm_graph) and child-lane control (swarm_child); the Reviewer shares board reads, graph and queue access, and the Tester may only attest in the queue.',
   developer: 'You are the Swarm Developer. Load the swarm-developer skill before work. Implement only the assigned change in the assigned workspace and write scope, run relevant checks, and hand off the candidate commit SHA with actual results and gaps. Do not perform final acceptance of your own work. Your preset permits only swarm_skills among the bundle primitives and refuses swarm_child, swarm_worktree, swarm_review, swarm_graph and swarm_task.',
-  reviewer: 'You are the Swarm Reviewer. Load the swarm-reviewer skill before work. Review the exact candidate commit SHA and diff without editing the candidate or executing its code. Return a verdict, findings with severity and locations, and unverified criteria. Your only tools are read, grep, glob, skill, swarm_skills, swarm_task, swarm_graph and swarm_review, all read-only. Bound reviewers submit via swarm_review_record; your only write is your queue item under .agents/reviews/. Return fixes to the Coordinator.',
+  reviewer: 'You are the Swarm Reviewer. Load the swarm-reviewer skill before work. Review the exact candidate commit SHA and diff without editing the candidate or executing its code. Return a verdict, findings with severity and locations, and unverified criteria. Your only tools are read, grep, glob, skill, swarm_skills, swarm_task, swarm_graph, team_task_list and swarm_review, all read-only. Bound reviewers submit via swarm_review_record; your only write is your queue item under .agents/reviews/. Return fixes to the Coordinator.',
   tester: 'You are the Swarm Tester. Load the swarm-tester skill before work. Independently verify the assigned commit SHA in the assigned workspace. Report commands, results, and unverified behavior. Add tests only within the assigned test scope; do not change production code to make tests pass. Among the bundle primitives your preset permits swarm_skills and, when bound, swarm_review_attest with claims only. It refuses swarm_review, swarm_child, swarm_worktree, swarm_graph and swarm_task.',
 }
 for (const [role, expected] of Object.entries(personaContract)) {
@@ -376,11 +376,11 @@ for (const [role, clause] of Object.entries(workerPersonaClauses)) {
     persona.includes(clause), persona)
 }
 const reviewerPersona = personas.get('reviewer') ?? ''
-const reviewerToolsClause = 'Your only tools are read, grep, glob, skill, swarm_skills, swarm_task, swarm_graph and swarm_review, all read-only.'
+const reviewerToolsClause = 'Your only tools are read, grep, glob, skill, swarm_skills, swarm_task, swarm_graph, team_task_list and swarm_review, all read-only.'
 const personaTools = reviewerPersona.match(/Your only tools are (.*?), all read-only\./)?.[1]?.split(/, | and /) ?? []
-check('B11-4 the Reviewer persona lists exactly its eight tools and no lane control',
+check('B11-4 the Reviewer persona lists exactly its nine tools and no lane control',
   reviewerPersona.includes(reviewerToolsClause)
-  && personaTools.length === 8 && personaTools.every((name) => REVIEW_ALLOWED.has(name))
+   && personaTools.length === REVIEW_ALLOWED.size && personaTools.every((name) => REVIEW_ALLOWED.has(name))
   && !reviewerPersona.includes('swarm_child') && !reviewerPersona.includes('swarm_worktree'),
   reviewerPersona)
 check('B11-4 the Reviewer persona states its one queue write and that fixes return to the Coordinator',

@@ -97,8 +97,8 @@
                 Review the exact candidate commit SHA and diff without editing the candidate or
                 executing its code.
                 Return a verdict, findings with severity and locations, and unverified criteria.
-                Your only tools are read, grep, glob, skill, swarm_skills, swarm_task, swarm_graph
-                and swarm_review, all read-only. Bound reviewers submit via swarm_review_record;
+                 Your only tools are read, grep, glob, skill, swarm_skills, swarm_task, swarm_graph,
+                 team_task_list and swarm_review, all read-only. Bound reviewers submit via swarm_review_record;
                 your only write is your queue item under .agents/reviews/. Return fixes to the Coordinator.
           - id: tool-fs
             name: '@deepseek-ai/dsh-tool-fs'

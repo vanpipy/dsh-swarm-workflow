@@ -2,7 +2,8 @@
 export const name = 'swarm-tool-contract'
 export const inject = ['tools', 'agentPresets', 'workingDirectory', 'sandboxPolicy']
 // Independent opt-ins: adding a board reader must not change its sandbox contract.
-const boardRoles = new Set(['swarm-coordinator', 'swarm-developer'])
+// Reviewer may inspect the board, but remains excluded from sandbox/write projections.
+const boardRoles = new Set(['swarm-coordinator', 'swarm-developer', 'swarm-reviewer'])
 const sandboxRoles = new Set(['swarm-coordinator', 'swarm-developer', 'swarm-tester'])
 const roles = new Set([...boardRoles, ...sandboxRoles])
 const boardList = 'team_task_list'

@@ -120,8 +120,8 @@ async function validateAssignment(ctx, role, args, parent, signal) {
       throw new Error('Pass sha as the full checked-out Git commit SHA, not a short SHA, branch, or tag.')
     }
   }
-  if (args.review_id !== undefined && (role === 'developer' || typeof args.review_id !== 'string'
-    || args.review_id.trim() !== args.review_id)) {
+  const reviewId = role === 'reviewer' && args.review_id === '' ? undefined : args.review_id
+  if (reviewId !== undefined && (role === 'developer' || typeof reviewId !== 'string' || reviewId.trim() !== reviewId)) {
     throw new Error('Pass review_id as a single review queue item ID for a Reviewer or Tester.')
   }
 
@@ -153,10 +153,10 @@ async function validateAssignment(ctx, role, args, parent, signal) {
     throw new Error(`Workspace HEAD is ${sha}, not the requested candidate SHA ${args.sha}.`)
   }
   let policy
-  if (args.review_id !== undefined) {
-    const item = readItem(queueRoot, args.review_id)
-    if (item === null || item.id !== args.review_id) {
-      throw new Error(`Review queue item ${args.review_id} does not exist in the Coordinator's queue; open it before dispatch.`)
+  if (reviewId !== undefined) {
+    const item = readItem(queueRoot, reviewId)
+    if (item === null || item.id !== reviewId) {
+      throw new Error(`Review queue item ${reviewId} does not exist in the Coordinator's queue; open it before dispatch.`)
     }
     if (!REVIEWABLE_STATES.has(item.state) || item.subject.head?.toLowerCase() !== sha) {
       throw new Error(`Review queue item ${item.id} must be open or accepted for workspace HEAD ${sha}; reopen it for this candidate before dispatch.`)
@@ -171,7 +171,7 @@ async function validateAssignment(ctx, role, args, parent, signal) {
     throw new Error('The Coordinator working directory changed during validation; retry from the intended checkout.')
   }
   return Object.freeze({ role, parentId: parent.id, workspace, sha, queueRoot,
-    ...(args.review_id === undefined ? {} : { reviewId: args.review_id, policyDigest: policy.digest,
+    ...(reviewId === undefined ? {} : { reviewId, policyDigest: policy.digest,
       criteria: Object.freeze(policy.criteria.filter(criterion => criterion.roles.includes(role)).map(criterion => Object.freeze({ ...criterion, roles: Object.freeze([...criterion.roles]) }))) }) })
 }
 
@@ -199,7 +199,7 @@ function specialistTool(ctx, role) {
         sha: { type: 'string', description: specialist
           ? 'Full candidate commit SHA already checked out in this clean worktree.'
           : 'Optional full commit SHA expected at this worktree’s HEAD.' },
-        ...(specialist ? { review_id: { type: 'string', description: 'Optional existing item ID in the Coordinator’s review queue, opened or accepted for this SHA.' } } : {}),
+        ...(specialist ? { review_id: { type: 'string', description: `Optional existing item ID in the Coordinator’s review queue, opened or accepted for this SHA.${role === 'reviewer' ? ' Use an empty string only for a read-only review with no queue binding.' : ''}` } } : {}),
       },
       required: ['description', 'prompt', 'workspace', ...(specialist ? ['sha'] : [])],
     },
