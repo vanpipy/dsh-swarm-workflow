@@ -13,7 +13,7 @@ import { randomUUID } from 'node:crypto'
 import { normalizeItem, STATES } from './item.mjs'
 import { repoFacts } from './repo.mjs'
 import { findProposal } from './scan.mjs'
-import { assertAcceptanceEvidence, assertPolicyBinding, captureEvidence, readAcceptancePolicy } from './acceptance.mjs'
+import { assessEvidence, assertAcceptanceEvidence, assertPolicyBinding, captureEvidence, readAcceptancePolicy } from './acceptance.mjs'
 
 /** the directory that marks a workspace root */
 export const SWARM_DIR = '.agents'
@@ -187,7 +187,22 @@ export function readItem(root, id) {
       return { ...item, state: 'stale', acceptanceReason: error.message }
     }
   }
+  if (['in-review', 'changes-requested'].includes(item.state) && item.subject.head) {
+    const policy = readAcceptancePolicy(root, item.id)
+    if (policy?.requirements) {
+      const assessment = assessEvidence(policy, item.subject.head, item.roleEvidence)
+      const details = [...assessment.failed, ...assessment.pending]
+      if (assessment.findings) details.unshift('open Reviewer findings')
+      return { ...item, state: reviewState(assessment), acceptanceReason: [assessment.status, ...details].join('; ') }
+    }
+  }
   return item
+}
+
+// Readiness is not authorization. Only an explicit Coordinator acceptance
+// may advance an item beyond review, even when every check passes.
+function reviewState(assessment) {
+  return assessment.status === 'changes-requested' ? 'changes-requested' : 'in-review'
 }
 
 /**
@@ -372,11 +387,13 @@ export function recordReview(root, request, actor) {
     throw new Error('swarm_review specialist evidence requires a queue item opened at its assigned SHA')
   }
   if (state === 'accepted' && (!sameRevision || !['in-review', 'accepted'].includes(existing.state))) {
+    if (sameRevision && existing.acceptanceReason) throw new Error(`swarm_review cannot accept: ${existing.acceptanceReason}`)
     throw new Error('swarm_review acceptance requires the exact full SHA of the candidate already in review')
   }
   if (state === 'accepted' && (claims !== undefined || findings !== undefined
     || existing.claims.some(({ verdict }) => verdict === 'not-met' || verdict === 'not-demonstrated')
     || existing.findings.some(({ open, severity }) => open && severity !== 'non-blocking'))) {
+    if (existing.acceptanceReason) throw new Error(`swarm_review cannot accept: ${existing.acceptanceReason}`)
     throw new Error('swarm_review acceptance cannot change evidence or accept unresolved criteria or findings')
   }
   if (head === undefined && (claims?.length || findings?.length)) {
@@ -385,6 +402,7 @@ export function recordReview(root, request, actor) {
   const keepEvidence = head === undefined || sameRevision
   const roleEvidence = keepEvidence ? { ...existing?.roleEvidence } : {}
   if (state === 'accepted') assertAcceptanceEvidence(root, existing.id, head, roleEvidence)
+  let nextState = state
   if (actor?.role === 'reviewer' && head !== undefined && (claims !== undefined || findings !== undefined)) {
     const policy = readAcceptancePolicy(root, typeof id === 'string' ? id.trim() : id)
     if (actor.bound && !policy) throw new Error('swarm_review specialist evidence requires an acceptance policy for its item')
@@ -393,12 +411,13 @@ export function recordReview(root, request, actor) {
       const previous = roleEvidence.reviewer?.policy === policy.digest ? roleEvidence.reviewer : undefined
       roleEvidence.reviewer = captureEvidence(policy, 'reviewer', actor.id, head,
         claims ?? previous?.claims ?? [], findings ?? previous?.findings ?? [])
+      if (policy.requirements && actor.bound) nextState = reviewState(assessEvidence(policy, head, roleEvidence))
     }
   }
   const merged = {
     title: title ?? existing?.title ?? proposal?.title ?? id,
     subject: state === 'accepted' || actor?.bound ? existing.subject : subjectWithFacts(root, head === undefined ? chosen : { ...chosen, head }, existing),
-    state,
+    state: nextState,
     claims: claims ?? (keepEvidence ? existing?.claims : undefined) ?? [],
     findings: findings ?? (keepEvidence ? existing?.findings : undefined) ?? [],
     roleEvidence,
@@ -427,7 +446,8 @@ export function openReview(root, { id, subject, title, criteria }, actor) {
   const directory = path.join(root, SWARM_DIR, 'requirements')
   if (!checkedEntry(directory, true)) fs.mkdirSync(directory)
   const file = path.join(directory, `${id}.acceptance.json`)
-  fs.writeFileSync(file, JSON.stringify({ schema: 'swarm.acceptance/1', criteria }, null, 2) + '\n', { flag: 'wx' })
+  const schema = criteria.some(c => c.checks !== undefined) ? 'swarm.acceptance/2' : 'swarm.acceptance/1'
+  fs.writeFileSync(file, JSON.stringify({ schema, criteria }, null, 2) + '\n', { flag: 'wx' })
   try {
     readAcceptancePolicy(root, id)
     return recordReview(root, { id, subject, title, state: 'in-review' }, actor)
@@ -449,10 +469,12 @@ export function recordTestEvidence(root, { id, subject, claims }, actor) {
   const policy = readAcceptancePolicy(root, existing.id)
   if (!policy) throw new Error(`swarm_review attest requires .agents/requirements/${existing.id}.acceptance.json`)
   assertPolicyBinding(policy, actor.policyDigest)
+  const roleEvidence = { ...existing.roleEvidence, tester: captureEvidence(policy, 'tester', actor.id, head, claims) }
   const item = normalizeItem({
     ...existing,
-    state: existing.state === 'accepted' ? 'in-review' : existing.state,
-    roleEvidence: { ...existing.roleEvidence, tester: captureEvidence(policy, 'tester', actor.id, head, claims) },
+    state: policy.requirements ? reviewState(assessEvidence(policy, head, roleEvidence))
+      : existing.state === 'accepted' ? 'in-review' : existing.state,
+    roleEvidence,
     provenance: { ...existing.provenance, updatedAt: timestamp() },
   }, existing.id)
   return { item, file: writeItem(root, item) }

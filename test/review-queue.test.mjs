@@ -30,7 +30,7 @@ import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 import { buildReviewCommands, buildReviewEngine, buildSwarmTools, SWARM_TOOL_NAMES, SWARM_TOOL_SERVICES } from '../index.js'
-import { recordReview, recordTestEvidence } from '../tools/review/store.mjs'
+import { readItem, recordReview, recordTestEvidence } from '../tools/review/store.mjs'
 import { claimAgentRole } from '../role-registry.js'
 import { deriveId } from '../tools/review/scan.mjs'
 import { readAcceptancePolicy } from '../tools/review/acceptance.mjs'
@@ -593,6 +593,54 @@ if (!gitAvailable) {
   await checkThrows('duplicate open refuses replacement', () => execute('swarm_review_open', opening), 'already exists')
   await checkThrows('unaccepted integration refuses candidate', () => execute('swarm_review_integrate', { id: 'workflow', sha: featureRevision }), 'currently accepted review')
   check('failed integration leaves HEAD unchanged', git(['rev-parse', 'HEAD'], repoDir) === baseHead)
+  // A shared requirement is not a shared verdict. Exercise both arrival orders,
+  // interrupted proof, a demonstrated failure, and a retry on the same SHA.
+  const scoped = { ...opening, id: 'scoped', criteria: [{ id: 'R2', description: 'Coverage and execution', roles: ['reviewer', 'tester'], checks: [
+    { id: 'coverage', role: 'reviewer', description: 'Inspect assertions' },
+    { id: 'suite', role: 'tester', description: 'Run suite' },
+    { id: 'probe', role: 'tester', description: 'Probe boundaries' },
+  ] }] }
+  const [requirement] = scoped.criteria
+  const [coverage, suite] = requirement.checks
+  for (const [label, checks, error] of [
+    ['uncovered role', [coverage], 'Missing required role'],
+    ['duplicate', [coverage, suite, suite], 'duplicate role check'],
+    ['parent collision', [coverage, { ...suite, id: 'R2' }], 'duplicate role check'],
+    ['unknown role', [coverage, { ...suite, role: 'developer' }], 'duplicate role check'],
+    ['blank', [coverage, { ...suite, description: ' ' }], 'duplicate role check'],
+  ]) await checkThrows(label, () => execute('swarm_review_open', { ...scoped, criteria: [{ ...requirement, checks }] }), error)
+  await execute('swarm_review_open', scoped)
+  const scopedPolicy = readAcceptancePolicy(repoDir, scoped.id)
+  const readScoped = () => readItem(repoDir, scoped.id)
+  const approve = () => execute('swarm_review_accept', { id: scoped.id, sha: featureRevision })
+  const claim = (id, verdict = 'met') => ({ id, verdict, evidence: `fixture: ${id} ${verdict}` })
+  const review = verdict => recordReview(repoDir, { id: scoped.id, subject: scoped.subject, state: 'in-review', claims: [claim('coverage', verdict)] },
+    { role: 'reviewer', id: reviewer.id, bound: true, policyDigest: scopedPolicy.digest })
+  const attest = (...claims) => recordTestEvidence(repoDir, { id: scoped.id, subject: scoped.subject, claims },
+    { role: 'tester', id: tester.id, policyDigest: scopedPolicy.digest })
+  await checkThrows('cannot attest parent', async () => attest(claim('R2')), 'not assigned')
+  await checkThrows('cannot attest peer check', async () => attest(claim('coverage')), 'not assigned')
+  attest(claim('suite', 'not-met'))
+  review('not-demonstrated')
+  check('failure survives peer submission', readScoped().state === 'changes-requested')
+  await checkThrows('Tester failure blocks', approve, 'suite (tester): not-met')
+  attest(claim('suite'), claim('probe'))
+  check('missing static evidence is not a defect', readScoped().state === 'in-review' && readScoped().acceptanceReason.includes('evidence-pending'))
+  await checkThrows('missing static evidence blocks', approve, 'coverage (reviewer): not-demonstrated')
+  review('met')
+  attest(claim('suite'))
+  await checkThrows('partial resubmission replaces old claims', approve, 'probe (tester)')
+  attest(claim('suite'), claim('probe'))
+  check('ready is not accepted', readScoped().state === 'in-review' && readScoped().acceptanceReason === 'ready-for-acceptance')
+  await approve()
+  const scopedFile = join(repoDir, '.agents', 'requirements', 'scoped.acceptance.json')
+  const original = readFileSync(scopedFile, 'utf8')
+  writeFileSync(scopedFile, original.replace('Run suite', 'Run extended suite'))
+  check('check wording drift invalidates approval', readScoped().state === 'stale')
+  await checkThrows('drift blocks integration', () => execute('swarm_review_integrate', { id: scoped.id, sha: featureRevision }), 'currently accepted')
+  writeFileSync(scopedFile, original)
+  const scopedIntegration = await execute('swarm_review_integrate', { id: scoped.id, sha: featureRevision })
+  check('role-scoped integration advances exact SHA and binds policy', scopedIntegration.previousHead === baseHead && scopedIntegration.head === featureRevision && scopedIntegration.policyDigest === scopedPolicy.digest)
   const policy = readAcceptancePolicy(repoDir, 'workflow')
   const claims = [{ id: 'AC-1', verdict: 'met', evidence: 'fixture evidence' }]
   const subject = opening.subject
@@ -605,7 +653,7 @@ if (!gitAvailable) {
   check('independent evidence allows acceptance', accepted.item.state === 'accepted')
   const integration = await execute('swarm_review_integrate', { id: 'workflow', sha: featureRevision })
   const receiptDir = join(repoDir, '.agents', 'integrations')
-  const receipt = JSON.parse(readFileSync(join(receiptDir, readdirSync(receiptDir)[0]), 'utf8'))
+  const receipt = JSON.parse(readFileSync(join(receiptDir, readdirSync(receiptDir).find(name => name.startsWith('workflow-'))), 'utf8'))
   check('integration advances exact SHA and retains policy and both evidence roles', integration.head === featureRevision && git(['rev-parse', 'HEAD'], repoDir) === featureRevision
     && receipt.item.state === 'accepted' && receipt.policy.digest === policy.digest && receipt.item.roleEvidence.tester.session === tester.id && receipt.item.roleEvidence.reviewer.session === reviewer.id)
 

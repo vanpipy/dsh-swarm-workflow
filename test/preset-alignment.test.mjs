@@ -426,10 +426,10 @@ check('B11-4 the Reviewer role skill opens with the read-only boundary and its s
 // after the last checked clause cannot quietly contradict the boundary.
 // Whitespace is collapsed, so rewrapping alone does not change the digest.
 const reviewedRoleDigests = {
-  coordinator: '156b7d390b7d61d3678386696dfa9acf151e62365327d9d600a12d8d3794dc67',
+  coordinator: 'e99886cbc0d88bef413f587479bb56511bffc4de762dae607ebc214ccf611b85',
   developer: '01c1c95b61a577ef61802e5baed1fc833b13c58c91f5a10bd6ec18c97efde5d9',
-  reviewer: '51d92aafff9c98fa1af5c19e0bc69d38bc92024ed33bcdb93f90d531e3cb0fbb',
-  tester: 'd0e349b8993b56812d747991232a79c882492f8a9e6b78af4e15da5a6b35a195',
+  reviewer: '764c8f1ff7172e3838e0116585a1f2242b98b1db8ae77e39ece0782662378811',
+  tester: '919debc67bddc5d320b0ef7f34025ac96b9d8b7ced113f6f09c305d59bf66e04',
 }
 for (const [role, expected] of Object.entries(reviewedRoleDigests)) {
   const digest = createHash('sha256').update(collapse(read(`skills/roles/${role}.md`))).digest('hex')

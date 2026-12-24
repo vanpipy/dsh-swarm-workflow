@@ -39,6 +39,9 @@ Report broken setup, tests or dependencies with the actual blocker output.
 
 ## Report each criterion
 
+Attest all assigned check IDs together, not parent `requirementId` values.
+Use `not-demonstrated` for missing proof, `not-met` for demonstrated failure.
+
 Return each requirement ID as passed, failed, blocked, or not tested, with its
 evidence. Separate observed outcomes from interpretation. Include candidate SHA,
 workspace path, commands and results, new regression tests if any, defects with

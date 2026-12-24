@@ -330,51 +330,62 @@
     },
     {
       "path": "specialist-dispatch.js",
-      "lineSpan": 265,
+      "lineSpan": 266,
       "longestFunction": {
         "name": "specialistTool",
-        "span": 72,
-        "start": 190
+        "start": 191,
+        "span": 72
       },
-      "updatedBy": "Coordinator — bound inspection and review base drift checks after 016",
+      "updatedBy": "Coordinator — requirement-scoped checks and evidence assessment after 017",
       "updatedAt": "2026-12-24",
       "previous": {
         "path": "specialist-dispatch.js",
-        "lineSpan": 259,
+        "lineSpan": 265,
         "longestFunction": {
           "name": "specialistTool",
-          "span": 71,
-          "start": 185
+          "span": 72,
+          "start": 190
         },
-        "updatedBy": "Coordinator — 013 normalize unbound review IDs",
+        "updatedBy": "Coordinator — bound inspection and review base drift checks after 016",
         "updatedAt": "2026-12-24",
         "previous": {
-          "lineSpan": 256,
+          "path": "specialist-dispatch.js",
+          "lineSpan": 259,
           "longestFunction": {
             "name": "specialistTool",
-            "span": 68,
+            "span": 71,
             "start": 185
           },
-          "updatedBy": "Coordinator — remove legacy write surface and extract shared review commands",
-          "updatedAt": "2026-12-23",
+          "updatedBy": "Coordinator — 013 normalize unbound review IDs",
+          "updatedAt": "2026-12-24",
           "previous": {
-            "lineSpan": 258,
+            "lineSpan": 256,
             "longestFunction": {
               "name": "specialistTool",
               "span": 68,
               "start": 185
             },
-            "updatedBy": "Coordinator — acceptance workflow refactor: policy preflight, scoped commands, and exact integration receipt",
+            "updatedBy": "Coordinator — remove legacy write surface and extract shared review commands",
             "updatedAt": "2026-12-23",
             "previous": {
-              "lineSpan": 200,
+              "lineSpan": 258,
               "longestFunction": {
                 "name": "specialistTool",
-                "span": 66,
-                "start": 132
+                "span": 68,
+                "start": 185
               },
-              "updatedBy": "Coordinator — exact candidate review and bound specialist dispatch",
-              "updatedAt": "2026-12-22"
+              "updatedBy": "Coordinator — acceptance workflow refactor: policy preflight, scoped commands, and exact integration receipt",
+              "updatedAt": "2026-12-23",
+              "previous": {
+                "lineSpan": 200,
+                "longestFunction": {
+                  "name": "specialistTool",
+                  "span": 66,
+                  "start": 132
+                },
+                "updatedBy": "Coordinator — exact candidate review and bound specialist dispatch",
+                "updatedAt": "2026-12-22"
+              }
             }
           }
         }
@@ -462,55 +473,77 @@
     },
     {
       "path": "tools/review/acceptance.mjs",
-      "lineSpan": 79,
+      "lineSpan": 111,
       "longestFunction": {
         "name": "readAcceptancePolicy",
-        "span": 30,
-        "start": 10
+        "start": 33,
+        "span": 32
       },
-      "updatedBy": "Coordinator — remove legacy write surface and extract shared review commands",
-      "updatedAt": "2026-12-23",
+      "updatedBy": "Coordinator — requirement-scoped checks and evidence assessment after 017",
+      "updatedAt": "2026-12-24",
       "previous": {
-        "lineSpan": 75,
+        "path": "tools/review/acceptance.mjs",
+        "lineSpan": 79,
         "longestFunction": {
           "name": "readAcceptancePolicy",
           "span": 30,
           "start": 10
         },
-        "updatedBy": "Coordinator — acceptance workflow refactor: policy preflight, scoped commands, and exact integration receipt",
+        "updatedBy": "Coordinator — remove legacy write surface and extract shared review commands",
         "updatedAt": "2026-12-23",
         "previous": {
-          "lineSpan": 71,
+          "lineSpan": 75,
           "longestFunction": {
             "name": "readAcceptancePolicy",
-            "span": 29,
+            "span": 30,
             "start": 10
           },
-          "updatedBy": "Coordinator — exact candidate review and bound specialist dispatch",
-          "updatedAt": "2026-12-22"
+          "updatedBy": "Coordinator — acceptance workflow refactor: policy preflight, scoped commands, and exact integration receipt",
+          "updatedAt": "2026-12-23",
+          "previous": {
+            "lineSpan": 71,
+            "longestFunction": {
+              "name": "readAcceptancePolicy",
+              "span": 29,
+              "start": 10
+            },
+            "updatedBy": "Coordinator — exact candidate review and bound specialist dispatch",
+            "updatedAt": "2026-12-22"
+          }
         }
       }
     },
     {
       "path": "tools/review/commands.mjs",
-      "lineSpan": 341,
+      "lineSpan": 345,
       "longestFunction": {
         "name": "createReviewEngine",
-        "span": 284,
-        "start": 6
+        "start": 6,
+        "span": 284
       },
-      "updatedBy": "Coordinator — bound inspection and review base drift checks after 016",
+      "updatedBy": "Coordinator — requirement-scoped checks and evidence assessment after 017",
       "updatedAt": "2026-12-24",
       "previous": {
         "path": "tools/review/commands.mjs",
-        "lineSpan": 338,
+        "lineSpan": 341,
         "longestFunction": {
           "name": "createReviewEngine",
-          "span": 281,
+          "span": 284,
           "start": 6
         },
-        "updatedBy": "Coordinator — remove legacy write surface and extract shared review commands",
-        "updatedAt": "2026-12-23"
+        "updatedBy": "Coordinator — bound inspection and review base drift checks after 016",
+        "updatedAt": "2026-12-24",
+        "previous": {
+          "path": "tools/review/commands.mjs",
+          "lineSpan": 338,
+          "longestFunction": {
+            "name": "createReviewEngine",
+            "span": 281,
+            "start": 6
+          },
+          "updatedBy": "Coordinator — remove legacy write surface and extract shared review commands",
+          "updatedAt": "2026-12-23"
+        }
       }
     },
     {
@@ -569,29 +602,40 @@
     },
     {
       "path": "tools/review/store.mjs",
-      "lineSpan": 459,
+      "lineSpan": 481,
       "longestFunction": {
         "name": "recordReview",
-        "span": 64,
-        "start": 354
+        "start": 369,
+        "span": 68
       },
-      "updatedBy": "Coordinator — acceptance workflow refactor: policy preflight, scoped commands, and exact integration receipt",
-      "updatedAt": "2026-12-23",
+      "updatedBy": "Coordinator — requirement-scoped checks and evidence assessment after 017",
+      "updatedAt": "2026-12-24",
       "previous": {
-        "lineSpan": 430,
+        "path": "tools/review/store.mjs",
+        "lineSpan": 459,
         "longestFunction": {
           "name": "recordReview",
-          "span": 63,
-          "start": 350
+          "span": 64,
+          "start": 354
         },
-        "updatedBy": "Coordinator — exact candidate review and bound specialist dispatch",
-        "updatedAt": "2026-12-22",
+        "updatedBy": "Coordinator — acceptance workflow refactor: policy preflight, scoped commands, and exact integration receipt",
+        "updatedAt": "2026-12-23",
         "previous": {
-          "lineSpan": 389,
+          "lineSpan": 430,
           "longestFunction": {
             "name": "recordReview",
-            "span": 49,
-            "start": 341
+            "span": 63,
+            "start": 350
+          },
+          "updatedBy": "Coordinator — exact candidate review and bound specialist dispatch",
+          "updatedAt": "2026-12-22",
+          "previous": {
+            "lineSpan": 389,
+            "longestFunction": {
+              "name": "recordReview",
+              "span": 49,
+              "start": 341
+            }
           }
         }
       }
@@ -738,11 +782,11 @@
       "previous": null
     }
   ],
-  "updatedBy": "Coordinator — bound inspection and review base drift checks after 016",
+  "updatedBy": "Coordinator — requirement-scoped checks and evidence assessment after 017",
   "updatedAt": "2026-12-24",
   "round": "Role tool audit",
   "shippedModules": 32,
-  "shippedJavaScriptLines": 18044,
+  "shippedJavaScriptLines": 18103,
   "reviewQueueAuditNote": "The previous preset alignment round recorded 17074 lines in 26 modules. The queue audit adds workspace and link checks, atomic replacement, partial reads and revision-bound evidence: index.js 3174 to 3147 lines (tool definition span 1166 to 1163), tools/review/index.mjs 57 to 58, and tools/review/store.mjs 294 to 389 (longest function 46 to 49).",
   "previous": {
     "round": "the reviewer queue cognition followup",

@@ -46,9 +46,11 @@ Bound reviewers pass the queue root for reads and use `swarm_review_record` with
 `claims` and `findings` only; the Host supplies ID, SHA and state. Unbound delegated
 reviewers report to the Coordinator instead of writing.
 
-Record one claim per assigned criterion with its `id` (the requirement id), `verdict` and
+Record one claim per assigned criterion with its `id`, `verdict` and
 `evidence`: `met` for a pass, `not-met` for a fail, `not-demonstrated` for unverified,
 `not-in-scope` for a criterion outside the candidate, a claim that produces no finding.
+When `requirementId` is present, cite it in the report but submit the check `id`.
+Judge only the assigned static check; Tester execution is a separate verdict.
 Give each finding an id, a summary, one of three severities and a boolean `open`.
 The Host derives `in-review` or `changes-requested` from the verdicts
 and findings; `accepted` is the Coordinator's.

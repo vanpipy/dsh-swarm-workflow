@@ -15,7 +15,11 @@ const specialized = ['developer', 'reviewer', 'tester'].map(role => `swarm_deleg
 const base = process.env.SWARM_FIXTURE_BASE
 const candidate = process.env.SWARM_FIXTURE_CANDIDATE
 const reviewId = 'fixture-review'
-const policy = { schema: 'swarm.acceptance/1', criteria: [{ id: 'AC-1', roles: ['reviewer', 'tester'], description: 'Verify candidate evidence' }] }
+const checks = [
+  { id: 'read-source', role: 'reviewer', description: 'Inspect candidate text' },
+  { id: 'run-comparison', role: 'tester', description: 'Execute file comparisons' },
+]
+const policy = { schema: 'swarm.acceptance/2', criteria: [{ id: 'AC-1', roles: ['reviewer', 'tester'], description: 'Verify candidate evidence', checks }] }
 const fixturePath = name => join(process.env.SWARM_FIXTURE_ROOT, ...(
   ['review-tree', 'test-tree'].includes(name) ? ['coordinator', name] : [name]
 ))
@@ -132,7 +136,7 @@ function lead(messages, tools, calls, last, result, toolError) {
     if (!already('swarm_review_accept')) return call('swarm_review_accept', { id: reviewId, sha })
     assert.equal(toolError, true, result)
     if (!already('swarm_review_integrate')) {
-      assert.match(result, /AC-1 \(tester\)/i)
+      assert.match(result, /AC-1\/run-comparison \(tester\): not-met/i)
       return call('swarm_review_integrate', { id: reviewId, sha })
     }
     assert.match(result, /currently accepted review/)
@@ -198,7 +202,7 @@ function review(tools, calls, last, result, sha, toolError) {
   assert.notEqual(toolError, true, result)
   assert.ok(result.includes(base) && result.includes(sha) && result.includes('+specialization candidate evidence'), result)
   return call('swarm_review_record', { findings: [], claims: [
-    { id: 'AC-1', verdict: 'met', evidence: 'Git candidate.txt read from pinned Reviewer worktree' },
+    { id: 'read-source', verdict: 'met', evidence: 'Git candidate.txt read from pinned Reviewer worktree' },
   ] })
 }
 
@@ -207,6 +211,7 @@ function testCandidate(calls, last, result, sha, toolError) {
   if (!last) return call('swarm_review_inspect', { action: 'status', offset: 0 })
   if (calls.length === 1) {
     assert.ok(result.includes(sha) && result.includes('"clean":true') && result.includes('AC-1'), result)
+    assert.ok(result.includes('run-comparison') && !result.includes('read-source'), result)
     return command('git diff --no-index --exit-code -- candidate.txt expected-pass.txt')
   }
   if (calls.length === 2) {
@@ -221,7 +226,7 @@ function testCandidate(calls, last, result, sha, toolError) {
   assert.match(result, /exit code: 1\b/i)
   assert.match(result, /different expectation/)
   return call('swarm_review_attest', { claims: [
-    { id: 'AC-1', verdict: 'not-met', evidence: 'git diff --no-index --exit-code: exit 1 against required expectation' },
+    { id: 'run-comparison', verdict: 'not-met', evidence: 'git diff --no-index --exit-code: exit 1 against required expectation' },
   ] })
 }
 
@@ -396,7 +401,7 @@ export function apply(ctx) {
         assert.deepEqual(getSpecialistAssignment(agent), {
           role, parentId: agent.session.header.parentSession, workspace, sha,
           queueRoot: canonical(fixturePath('coordinator')),
-          ...(role === 'developer' ? {} : { reviewId, base, criteria: policy.criteria,
+          ...(role === 'developer' ? {} : { reviewId, base, criteria: checks.filter(c => c.role === role).map(({ id, description }) => ({ requirementId: 'AC-1', id, roles: [role], description })),
             policyDigest: createHash('sha256').update(JSON.stringify(policy, null, 2) + '\n').digest('hex') }),
         })
       }

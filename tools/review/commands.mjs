@@ -47,7 +47,7 @@ export function createReviewEngine(ctx, { optionalService, callingAgent, session
           items: {
             type: 'object',
             properties: {
-              id: { type: 'string', description: 'The criterion the claim is about.' },
+              id: { type: 'string', description: 'Assigned check id, not its parent requirementId.' },
               verdict: {
                 type: 'string',
                 enum: ['met', 'not-met', 'not-demonstrated', 'not-in-scope'],
@@ -187,7 +187,7 @@ export function createReviewEngine(ctx, { optionalService, callingAgent, session
         if (value.op === 'list') {
           const counts = Object.entries(value.counts).map(([state, count]) => `${state}=${count}`).join(' ')
           lines.push(`  ${value.total} item(s): ${counts}`)
-          for (const item of value.items) lines.push(`  ${item.id} — ${item.state}`)
+          for (const item of value.items) lines.push(`  ${item.id} — ${item.state}${item.acceptanceReason ? ` — ${item.acceptanceReason}` : ''}`)
         }
         if (value.op === 'show') {
           lines.push(`  ${value.item.id} — ${value.item.state} — ${value.item.claims.length} claim(s), ${value.item.findings.length} finding(s)`)
@@ -299,9 +299,13 @@ export function buildReviewCommands(ctx, role, binding, helpers) {
     output: engine.output, execute,
   })
   if (role === 'coordinator') return [
-    command('swarm_review_open', 'Create a candidate review and its acceptance policy together. Use a new ID.', {
+    command('swarm_review_open', 'Use a new ID. For role-specific acceptance give every requirement checks covering every required role: static Reviewer checks, execution Tester checks. Only omit checks for legacy shared verdicts.', {
       id, title, subject, criteria: { type: 'array', minItems: 1, items: { type: 'object', additionalProperties: false,
         properties: { id: { type: 'string' }, description: { type: 'string', description: 'Observable acceptance condition' },
+          checks: { type: 'array', minItems: 1, description: 'Atomic obligations. Each check ID must be unique and distinct from requirement IDs.',
+            items: { type: 'object', additionalProperties: false, required: ['id', 'role', 'description'], properties: {
+              id: { type: 'string' }, role: { type: 'string', enum: ['reviewer', 'tester'] }, description: { type: 'string' },
+            } } },
           roles: { type: 'array', minItems: 1, items: { type: 'string', enum: ['reviewer', 'tester'] } } },
         required: ['id', 'description', 'roles'] } },
     }, ['id', 'subject', 'criteria'], (args, exec) => engine.execute({ ...args, op: 'open' }, exec)),

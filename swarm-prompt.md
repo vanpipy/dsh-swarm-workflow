@@ -84,7 +84,11 @@ change, not as a ritual.
 ### The review queue and the board
 
 Open with `swarm_review_open`: new ID, `subject.head` (full SHA), criteria
-`[{id, description, roles}]`. Pass `review_id` to required roles; dispatch binds
+`[{id, description, roles, checks: [{id, role, description}]}]`. Keep user IDs;
+give each check a distinct ID. Cover every required role per requirement.
+Assign static inspection to Reviewer, execution to Tester. Check the union covers
+the full requirement. Retry missing proof; fix demonstrated defects. Never drop a
+check to pass. Pass `review_id` to required roles; dispatch binds
 policy and SHA. Reviewers use `swarm_review_record`, Testers `swarm_review_attest`.
 Use `swarm_review_accept` only after every required role has demonstrated every
 assigned criterion, then `swarm_review_integrate` for exact-SHA fast-forward.

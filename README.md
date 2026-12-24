@@ -232,15 +232,31 @@ required criterion an observable description and its evidence roles:
 
 ```json
 {
-  "schema": "swarm.acceptance/1",
+  "schema": "swarm.acceptance/2",
   "criteria": [
-    {"id": "AC-1", "description": "Preserve the existing public interface", "roles": ["reviewer", "tester"]},
-    {"id": "AC-2", "description": "Reject invalid input without mutation", "roles": ["tester"]}
+    {"id": "R2", "description": "Invalid input is covered and the suite passes",
+     "roles": ["reviewer", "tester"], "checks": [
+       {"id": "R2.assertions", "role": "reviewer", "description": "Inspect assertions for exact errors and unchanged inputs"},
+       {"id": "R2.run", "role": "tester", "description": "Run the suite and report command and exit status"},
+       {"id": "R2.boundary", "role": "tester", "description": "Probe invalid input independently on frozen state"}
+     ]}
   ]
 }
 ```
 
-Dispatch checks the policy and binds its digest and the assigned criteria.
+Pass only the `criteria` array alongside the review ID and subject. Providing
+`checks` selects v2 for the whole policy. Each requirement must cover every
+declared role. Check IDs are globally unique and distinct from requirement IDs.
+The Coordinator verifies that the checks together prove the original requirement;
+the Host validates assignments, not the meaning of free text. Omitting checks
+everywhere retains v1 shared criteria; old records are not silently reinterpreted.
+
+Dispatch binds the full policy digest but assigns only the role's checks. Submit
+claims by check ID, not parent ID. A retry replaces that role's entire claim set.
+In v2 `swarm_review show` distinguishes `evidence-pending` (obtain missing proof)
+from `changes-requested` (demonstrated failure or unresolved material finding).
+`ready-for-acceptance` still requires explicit Coordinator approval. Only the
+latter can proceed; missing, stale and out-of-scope claims never count as passes.
 Reviewer writes claims and findings with `swarm_review_record`; Tester submits
 claims independently with `swarm_review_attest` and cannot change review state. Every required
 role must record a `met` claim with nonblank evidence for each assigned criterion

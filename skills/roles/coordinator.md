@@ -77,6 +77,8 @@ missing requirement.
 
 ## Accept
 
+Retries replace a role's claims. Renew all queue evidence on SHA or policy change.
+
 Accept only when evidence at the delivered candidate supports each required
 criterion and the relevant checks passed. Record any explicitly accepted limitation
 or remaining unverified criterion; do not call it met. Report completed work,
