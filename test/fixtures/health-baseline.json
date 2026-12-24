@@ -624,14 +624,14 @@
     },
     {
       "path": "tools/tool-contract.mjs",
-      "lineSpan": 161,
+      "lineSpan": 164,
       "longestFunction": {
         "name": "attachProjection",
         "span": 67,
-        "start": 83
+        "start": 86
       },
-      "previous": { "lineSpan": 135, "longestFunction": { "name": "attachProjection", "span": 66, "start": 58 } },
-      "updatedBy": "Coordinator — Team lifecycle and explicit unfiltered Developer queries",
+      "previous": { "lineSpan": 161, "longestFunction": { "name": "attachProjection", "span": 67, "start": 83 } },
+      "updatedBy": "Coordinator — independent board and sandbox role selection",
       "updatedAt": "2026-12-24"
     }
   ],

@@ -148,7 +148,23 @@ for (const [ownership, filters] of [['any', {}], ['assigned', {unowned:false}], 
 for (const bad of [{ownership:'name:'}, {ownership:'bad'}, {ownership:'any',owner:'dev'}, {owner:'dev',unowned:true}]) {
   await assert.rejects(async () => projectedBoard.execute(bad, exec), /ownership|cannot be combined/)
 }
-for (preset of ['standard','swarm-coordinator','swarm-tester','swarm-reviewer']) assert.equal(agent.ctx.tools.get(list, agent), board)
+// 009: the root enables Teams after creation, without a subagent/start event.
+preset = 'swarm-coordinator'; available = entries; events.get('agent-preset/selected')(agent.id)
+assert.equal(view.get(list, agent), undefined)
+available = [...entries, board]; events.get('session/event')({}, {type:'team/mode'})
+assert.equal(agent.ctx.tools.get(list, agent), projectedBoard, 'Coordinator must reuse the verified Developer contract')
+await Promise.resolve()
+assert.equal(view.getAll(agent).find(t => t.name === list), projectedBoard)
+remote = 'remote'; assert.equal(agent.ctx.tools.get(list, agent), board); remote = undefined
+// Changing board eligibility must not change sandbox tool eligibility.
+for (const [role, query, sandbox] of [
+  ['standard', false, false], ['swarm-reviewer', false, false], ['swarm-tester', false, true],
+  ['swarm-coordinator', true, true], ['swarm-developer', true, true], ['unknown', false, false],
+]) {
+  preset = role; events.get('agent-preset/selected')(agent.id)
+  assert.equal(agent.ctx.tools.get(list, agent), query ? projectedBoard : board, role)
+  assert.equal(Boolean(view.get('pwsh', agent)), sandbox, role)
+}
 assert.ok(board.parameters.properties.unowned)
 stop(); assert.equal(view, undefined); assert.equal(events.size, 0)
 console.log(`Historical schemas: ${projected} Swarm projections, ${controls} Standard controls; isolation and lifecycle passed`)

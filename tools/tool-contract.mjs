@@ -1,7 +1,10 @@
 /** Agent-local declarations. Never mutate requests, arguments or permissions. */
 export const name = 'swarm-tool-contract'
 export const inject = ['tools', 'agentPresets', 'workingDirectory', 'sandboxPolicy']
-const roles = new Set(['swarm-coordinator', 'swarm-developer', 'swarm-tester'])
+// Independent opt-ins: adding a board reader must not change its sandbox contract.
+const boardRoles = new Set(['swarm-coordinator', 'swarm-developer'])
+const sandboxRoles = new Set(['swarm-coordinator', 'swarm-developer', 'swarm-tester'])
+const roles = new Set([...boardRoles, ...sandboxRoles])
 const boardList = 'team_task_list'
 const targets = new Set(['pwsh', 'bash', 'write', 'edit', 'apply_patch', 'cua_run_code', boardList])
 const full = 'danger-full-access'
@@ -113,9 +116,9 @@ export function attachProjection(ctx, agent) {
     if (key === probing) return { ...entry, origin: entry }
     try {
       const role = ctx.agentPresets.composedPreset(agent.ctx)
-      if (!roles.has(role) || ctx.workingDirectory.host(agent.session) !== undefined) return undefined
+      const eligible = key === boardList ? boardRoles : sandboxRoles
+      if (!eligible.has(role) || ctx.workingDirectory.host(agent.session) !== undefined) return undefined
       if (key === boardList) {
-        if (role !== 'swarm-developer') return undefined
         if (!copies.has(entry)) copies.set(entry, boardView(entry))
         return copies.get(entry)
       }
