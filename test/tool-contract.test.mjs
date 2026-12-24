@@ -159,14 +159,27 @@ assert.equal(view.getAll(agent).find(t => t.name === list), projectedBoard)
 remote = 'remote'; assert.equal(agent.ctx.tools.get(list, agent), board); remote = undefined
 // Changing board eligibility must not change sandbox tool eligibility.
 for (const [role, query, sandbox] of [
-  ['standard', false, false], ['swarm-reviewer', true, false], ['swarm-tester', false, true],
+  ['standard', false, false], ['swarm-reviewer', true, false], ['swarm-tester', true, true],
   ['swarm-coordinator', true, true], ['swarm-developer', true, true], ['unknown', false, false],
 ]) {
   preset = role; events.get('agent-preset/selected')(agent.id)
   assert.equal(agent.ctx.tools.get(list, agent), query ? projectedBoard : board, role)
   assert.equal(Boolean(view.get('pwsh', agent)), sandbox, role)
 }
+// 014: a Tester joining an existing Team must never advertise conflicting native filters.
+preset = 'swarm-tester'; available = entries; events.get('agent-preset/selected')(agent.id)
+events.get('subagent/start')({ id: agent.id })
+available = [...entries, board]
+await Promise.resolve()
+const testerList = agent.ctx.tools.get(list, agent)
+assert.match(testerList.description, /failures, retries and each parallel call.*remaining budget.*Stop at the limit/)
+assert.deepEqual(Object.keys(testerList.parameters.properties).sort(), ['cursor','limit','ownership','readiness','status'])
+const pagination = { cursor: 0, limit: 50 }
+for (const [ownership, native] of [['any', {}], ['unowned', { unowned: true }], ['assigned', { unowned: false }], ['name:lead', { owner: 'lead' }]]) {
+  const query = { ...pagination, ownership, readiness: 'any', status: 'any' }
+  assert.deepEqual(await testerList.execute(query, exec), { ...pagination, ...native })
+}
 assert.ok(board.parameters.properties.unowned)
 stop(); assert.equal(view, undefined); assert.equal(events.size, 0)
 console.log(`Historical schemas: ${projected} Swarm projections, ${controls} Standard controls; isolation and lifecycle passed`)
-console.log(`SUITE CHECKS: ${projected + controls}`)
+console.log(`SUITE CHECKS: ${projected + controls + 6}`)

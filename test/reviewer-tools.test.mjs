@@ -236,6 +236,11 @@ for (const role of ['developer', 'tester']) {
       JSON.stringify(deny))
   }
   if (role === 'tester') {
+    for (const tool of ['team_task_create', 'team_task_update', 'team_task_get']) {
+      check(`Tester hides inherited ${tool}`, deny.includes(tool))
+      check(`Tester refuses agent-local ${tool}`, Boolean(other.guard(tool)))
+    }
+    check('Tester retains native Board inventory', !deny.includes('team_task_list') && other.guard('team_task_list') === undefined)
     check('Tester guard permits only the scoped attestation command', other.guard('swarm_review_attest', { claims: [] }) === undefined
       && other.guard('swarm_review', { op: 'attest' }) !== undefined && other.guard('swarm_review_record') !== undefined && other.guard('swarm_review_accept') !== undefined)
   }

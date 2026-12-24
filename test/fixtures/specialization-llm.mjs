@@ -220,6 +220,32 @@ function testCandidate(calls, last, result, sha, toolError) {
   ] })
 }
 
+// Replay 014 in a disposable Team without relying on a model to choose the filters.
+function boardProbe(task, declarations, messages, calls, result) {
+  if (task === 'SPECIALIZATION_ROOT_ONLY') {
+    if (!calls.length) return call('enable_agent_teams')
+    if (calls.length <= 2) return call('team_task_create', {
+      subject: calls.length === 1 ? 'Alpha' : 'Beta', description: 'Inventory fixture', blocked_by: [], write_scopes: [],
+    })
+    if (calls.length === 3) return call('team_task_update', { action: 'claim', task_id: 'task-1', expected_revision: 1 })
+    if (calls.length === 4) return dispatch('tester', 'DO_INVENTORY', { workspace: fixturePath('base-tree'), sha: base, review_id: '' })
+    const finished = messages.some(m => m.source?.kind === 'subagent-settled' && textOf(m).includes('FOUR_VIEWS_OK'))
+    return answer(finished ? 'TESTER_INVENTORY_OK' : 'Waiting for inventory.')
+  }
+  assert.equal(task, 'DO_INVENTORY')
+  const board = declarations.filter(t => t.name.startsWith('team_task_'))
+  assert.deepEqual(board.map(t => t.name), ['team_task_list'])
+  assert.deepEqual(Object.keys(board[0].parameters.properties).sort(), ['cursor','limit','ownership','readiness','status'])
+  const alpha = ['task-1', 'Alpha', 'lead'], beta = ['task-2', 'Beta', undefined]
+  const views = [['any', [alpha, beta]], ['unowned', [beta]], ['assigned', [alpha]], ['name:lead', [alpha]]]
+  if (calls.length) {
+    const rows = JSON.parse(result).tasks.map(t => [t.id, t.subject, t.owner])
+    assert.deepEqual(rows, views[calls.length - 1][1])
+  }
+  if (calls.length === views.length) return answer('FOUR_VIEWS_OK')
+  return call('team_task_list', { ownership: views[calls.length][0], readiness: 'any', status: 'any', cursor: 0, limit: 50 })
+}
+
 class FixtureAdapter extends LlmAdapter {
   async * stream(options) {
     try {
@@ -268,6 +294,10 @@ class FixtureAdapter extends LlmAdapter {
     const last = calls.at(-1)?.name
     const toolResult = messages.findLast(message => message.role === 'tool')
     const result = toolResult ? textOf(toolResult) : ''
+    if (process.env.SWARM_BOARD_PROBE) {
+      assert.ok(!toolResult?.isError, result)
+      return boardProbe(task, declarations, messages, calls, result)
+    }
     const sha = task.split(' ')[1]
     let response
     if (task === 'SPECIALIZATION_ROOT_ONLY') {
@@ -309,6 +339,11 @@ export function apply(ctx) {
   ctx.on('agent/created', async ({ agent }) => {
     if (agent.session.header.origin === 'subagent') {
       const preset = ctx.agentPresets.composedPreset(agent.ctx)
+      if (process.env.SWARM_BOARD_PROBE) {
+        assert.equal(preset, 'swarm-tester')
+        assert.equal(getSpecialistAssignment(agent).reviewId, undefined)
+        return
+      }
       assert.equal(preset, expected.shift(), 'Unexpected child preset')
       const role = preset.replace(/^swarm-/, '')
       if (['developer', 'reviewer', 'tester'].includes(role)) {
@@ -323,7 +358,12 @@ export function apply(ctx) {
             policyDigest: createHash('sha256').update(JSON.stringify(policy, null, 2) + '\n').digest('hex') }),
         })
       }
-      if (preset === 'swarm-reviewer') await checkReviewerGuard(agent)
+      if (preset === 'swarm-reviewer') await checkLocalGuard(agent, 'probe_agent_local_mutation', /The Swarm Reviewer may only read/)
+      if (preset === 'swarm-tester') {
+        for (const name of ['team_task_create', 'team_task_update', 'team_task_get']) {
+          await checkLocalGuard(agent, name, /Tester may only list board tasks/)
+        }
+      }
     } else {
       assert.ok(specialized.every(name => !ctx.tools.get(name, agent)), 'Default composition exposes role dispatch')
       await ctx.agentPresets.select(agent, 'swarm-coordinator')
@@ -337,11 +377,11 @@ export function apply(ctx) {
   ctx.llm.registerAdapter(['swarm-fixture'], new FixtureAdapter())
 }
 
-async function checkReviewerGuard(agent) {
+async function checkLocalGuard(agent, name, refusal) {
   const tools = agent.ctx.tools
   let executed = false
   const remove = tools.register({
-    name: 'probe_agent_local_mutation', description: 'Check the guard on an agent-local registration',
+    name, description: 'Check the guard on an agent-local registration',
     parameters: { type: 'object', properties: {} },
     output: { schema: { type: 'string' }, render: () => [] },
     async execute() { executed = true; return 'guard did not run' },
@@ -349,11 +389,11 @@ async function checkReviewerGuard(agent) {
   try {
     const result = await tools.execute({
       agent, signal: AbortSignal.timeout(5000), calls: [{
-        type: 'tool-call', id: 'reviewer-guard-check', name: 'probe_agent_local_mutation', arguments: '{}',
+        type: 'tool-call', id: `guard-check-${name}`, name, arguments: '{}',
       }],
     })
     assert.equal(executed, false)
-    assert.match(JSON.stringify(result.results), /The Swarm Reviewer may only read/)
+    assert.match(JSON.stringify(result.results), refusal)
   } finally {
     remove()
   }

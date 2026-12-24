@@ -82,11 +82,11 @@ function runSpecialization() {
     git('worktree', 'add', '-q', '--detach', join(sandbox, 'dirty-tree'), base)
     writeFileSync(join(sandbox, 'dirty-tree', 'untracked.txt'), 'dirty')
     git('clone', '-q', workspace, join(sandbox, 'foreign-tree'))
-    const launch = (mode, approval) => spawnSync(executable, ['--expose-internals', cli, '--profile', 'headless', '--json', '--permission-mode', mode, '--approval-policy', approval, 'SPECIALIZATION_ROOT_ONLY'], {
+    const launch = (mode, approval, board = '') => spawnSync(executable, ['--expose-internals', cli, '--profile', 'headless', '--json', '--permission-mode', mode, '--approval-policy', approval, 'SPECIALIZATION_ROOT_ONLY'], {
       cwd: workspace,
       env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', DSH_HOME: home,
         DSH_AGENTS_HOME: join(sandbox, '.agents'), DSH_TELEMETRY_DISABLED: '1', DEEPSEEK_API_KEY: '',
-        SWARM_SCHEMA_PROBE: mode === 'danger-full-access' ? '' : mode, SWARM_PROBE_APPROVAL: approval,
+        SWARM_BOARD_PROBE: board, SWARM_SCHEMA_PROBE: mode === 'danger-full-access' ? '' : mode, SWARM_PROBE_APPROVAL: approval,
         SWARM_FIXTURE_ROOT: sandbox, SWARM_FIXTURE_BASE: base, SWARM_FIXTURE_CANDIDATE: candidate },
       encoding: 'utf8', timeout: 90_000, windowsHide: true,
     })
@@ -95,6 +95,11 @@ function runSpecialization() {
       assert.equal(probe.status, 0, probe.stdout + probe.stderr)
       assert.ok(probe.stdout.includes('SCHEMA_OK ' + mode), probe.stdout)
     }
+    const inventory = launch('danger-full-access', 'never', 'tester')
+    assert.equal(inventory.status, 0, inventory.stdout + inventory.stderr)
+    const receipt = JSON.parse(inventory.stdout.trim().split(/\r?\n/).at(-1))
+    assert.equal(receipt.type, 'final')
+    assert.equal(receipt.text, 'TESTER_INVENTORY_OK', inventory.stdout + inventory.stderr)
     const result = launch('danger-full-access', 'never')
     assert.equal(result.status, 0, [result.error?.message, result.stdout, result.stderr].filter(Boolean).join('\n'))
     const final = result.stdout.split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line)).at(-1)
@@ -105,7 +110,7 @@ function runSpecialization() {
     assert.equal(readFileSync(join(developer, 'developer-proof.txt'), 'utf8').trimEnd(), 'specialization developer ran here')
     assert.equal(existsSync(join(workspace, '.agents', 'reviews', 'fixture-review.json')), true)
     console.log(final.text)
-    console.log('SUITE CHECKS: 24')
+    console.log('SUITE CHECKS: 27')
   } finally {
     rmSync(sandbox, { recursive: true, force: true })
   }

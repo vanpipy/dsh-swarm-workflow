@@ -31,6 +31,7 @@ export const REVIEW_TOOLS = Object.freeze([
 ])
 const reviewTools = new Set(REVIEW_TOOLS)
 const specialistTools = ['swarm_delegate_developer', 'swarm_delegate_reviewer', 'swarm_delegate_tester']
+const testerBoardDenied = ['team_task_create', 'team_task_update', 'team_task_get']
 
 // The three tools the Reviewer and the Coordinator share: the review queue,
 // the graph read, and the board. The queue writes the review item, the board
@@ -198,6 +199,9 @@ export function apply(ctx, { role }) {
     // A delegated lane lists skills and does its own work. Lane control,
     // worktrees, the queue, the graph and the board belong to its caller.
     ctx.tools.guard(({ name }) => {
+      if (role === 'tester' && testerBoardDenied.includes(name)) {
+        return 'The Swarm Tester may only list board tasks with team_task_list.'
+      }
       if (typeof name === 'string' && name.startsWith('swarm_review_')) {
         return role === 'tester' && name === 'swarm_review_attest' ? undefined : workerDenialMessage(role)
       }
@@ -235,7 +239,9 @@ export function apply(ctx, { role }) {
       const deny = role === 'developer' || role === 'tester'
         ? [...specialistTools, ...WORKER_DENIED_TOOLS]
         : specialistTools
-      dispose = tools.restrict({ deny })
+      dispose = tools.restrict({ deny: role === 'tester' ? [...deny, ...testerBoardDenied] : deny })
+    } else if (role === 'tester') {
+      dispose = tools.restrict({ deny: testerBoardDenied })
     } else {
       return
     }

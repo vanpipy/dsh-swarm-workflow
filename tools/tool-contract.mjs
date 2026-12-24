@@ -3,7 +3,7 @@ export const name = 'swarm-tool-contract'
 export const inject = ['tools', 'agentPresets', 'workingDirectory', 'sandboxPolicy']
 // Independent opt-ins: adding a board reader must not change its sandbox contract.
 // Reviewer may inspect the board, but remains excluded from sandbox/write projections.
-const boardRoles = new Set(['swarm-coordinator', 'swarm-developer', 'swarm-reviewer'])
+const boardRoles = new Set(['swarm-coordinator', 'swarm-developer', 'swarm-reviewer', 'swarm-tester'])
 const sandboxRoles = new Set(['swarm-coordinator', 'swarm-developer', 'swarm-tester'])
 const roles = new Set([...boardRoles, ...sandboxRoles])
 const boardList = 'team_task_list'
@@ -51,7 +51,7 @@ function boardView(entry) {
   const readiness = { type: 'string', enum: ['any','ready','not_ready'], description: 'Use any unless explicitly filtering by readiness.' }
   const properties = { ...rest, ownership, readiness, status: { ...status, enum: ['any', ...status.enum], description: 'Use any for all statuses in one call.' } }
   return { ...entry, origin: entry, parameters: { ...schema, properties },
-    description: `${entry.description} Use status=any and readiness=any for one call per owner view unless narrower filters are requested. Count failed and parallel attempts against any call limit; stop at the limit.`,
+    description: `${entry.description} Use status=any and readiness=any for one call per owner view unless narrower filters are requested. Before dispatch, count each attempt, including failures, retries and each parallel call, against the task limit. Never schedule more than the remaining budget. Stop at the limit and report missing views.`,
     async execute(args, exec) {
       const { ownership: selection, readiness, ...query } = args
       if (query.status === 'any') delete query.status
