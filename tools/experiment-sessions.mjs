@@ -64,13 +64,23 @@ export function registerExperimentSessionTool(ctx) {
   const services = { workspaceController: ctx.workspaceController, sessionController: ctx.sessionController, workspaceRegistry: ctx.workspaceRegistry }
   const definition = {
     name: TOOL_NAME,
-    description: 'Create idempotent ordinary root experiment sessions in existing workspaces. Use for controlled evaluations; it does not create or install plugins.',
+    description: 'Create idempotent ordinary root experiment sessions for one to eight arms in existing workspaces. Use for controlled evaluations; it does not create or install plugins.',
     parameters: { type: 'object', additionalProperties: false, required: ['root', 'arms'], properties: {
       root: { type: 'string' }, ledger: { type: 'string' }, prompt: { type: 'string' },
-      arms: { type: 'array', minItems: 1, maxItems: 8, items: { type: 'object', additionalProperties: false, required: ['name', 'cwd', 'preset'], properties: { name: { type: 'string' }, cwd: { type: 'string' }, preset: { type: 'string' } } } },
+      arms: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['name', 'cwd', 'preset'], properties: { name: { type: 'string' }, cwd: { type: 'string' }, preset: { type: 'string' } } } },
     } },
     async execute(args, { agent, signal }) { return createExperimentSessions(services, args, agent, signal) },
-    render: (_args, result) => [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+    output: {
+      schema: {
+        type: 'object', additionalProperties: true, required: ['root', 'rows', 'createdAt'],
+        properties: {
+          root: { type: 'string' },
+          rows: { type: 'array', items: { type: 'object', properties: {}, additionalProperties: true } },
+          createdAt: { type: 'string' },
+        },
+      },
+      render: (_args, result) => [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+    },
     isConcurrencySafe: () => false,
   }
   return tools.register(definition)

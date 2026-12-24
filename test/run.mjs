@@ -35,6 +35,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const suites = [
   'render-prompt.test.mjs',
   'swarm-tools.test.mjs',
+  'experiment-sessions.test.mjs',
   'swarm-graph.test.mjs',
   'review-queue.test.mjs',
   'review-queue-page.test.mjs',
