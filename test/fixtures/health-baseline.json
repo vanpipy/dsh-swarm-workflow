@@ -624,15 +624,15 @@
     },
     {
       "path": "tools/tool-contract.mjs",
-      "lineSpan": 106,
+      "lineSpan": 135,
       "longestFunction": {
         "name": "attachProjection",
-        "span": 60,
-        "start": 35
+        "span": 66,
+        "start": 58
       },
-      "previous": { "lineSpan": 96, "longestFunction": { "name": "attachProjection", "span": 50, "start": 35 } },
-      "updatedBy": "Coordinator — check same-scope collisions during registry refresh",
-      "updatedAt": "2026-12-23"
+      "previous": { "lineSpan": 106, "longestFunction": { "name": "attachProjection", "span": 60, "start": 35 } },
+      "updatedBy": "Coordinator — single Developer ownership selector for native board reads",
+      "updatedAt": "2026-12-24"
     }
   ],
   "updatedBy": "lead — review queue audit fixes",

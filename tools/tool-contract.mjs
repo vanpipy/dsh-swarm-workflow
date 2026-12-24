@@ -1,8 +1,9 @@
-/** Agent-local native declarations. Never alter a request, argument or permission. */
+/** Agent-local declarations. Never mutate requests, arguments or permissions. */
 export const name = 'swarm-tool-contract'
 export const inject = ['tools', 'agentPresets', 'workingDirectory', 'sandboxPolicy']
 const roles = new Set(['swarm-coordinator', 'swarm-developer', 'swarm-tester'])
-const targets = new Set(['pwsh', 'bash', 'write', 'edit', 'apply_patch', 'cua_run_code'])
+const boardList = 'team_task_list'
+const targets = new Set(['pwsh', 'bash', 'write', 'edit', 'apply_patch', 'cua_run_code', boardList])
 const full = 'danger-full-access'
 
 export function projectParameters(parameters, mode) {
@@ -30,6 +31,28 @@ function nativeEntry(tool) {
     && tool.origin.parameters === tool.parameters) tool = tool.origin
   if (tool.origin || tool.resolveHost || tool.host === 'explicit') return undefined
   return tool
+}
+
+// Strict clients can fill every declared field. Native false means assigned,
+// not absence. Keep the native name resolver and filtering before pagination.
+function boardView(entry) {
+  const schema = entry.parameters
+  const { owner, unowned, ...rest } = schema?.properties ?? {}
+  if (entry.host !== 'independent' || schema?.type !== 'object' || owner?.type !== 'string'
+    || unowned?.type !== 'boolean' || 'ownership' in rest
+    || schema.required?.some(k => k === 'owner' || k === 'unowned')) return undefined
+  const ownership = { type: 'string', description: 'Use any (no owner filter), assigned, unowned, or name:<agent name> for one owner.' }
+  return { ...entry, origin: entry, parameters: { ...schema, properties: { ...rest, ownership } },
+    async execute(args, exec) {
+      if (args?.ownership === undefined) return entry.execute(args, exec)
+      const { ownership: selection, ...query } = args
+      if ('owner' in query || 'unowned' in query) throw Error('Do not mix ownership with native owner filters')
+      if (selection === 'assigned' || selection === 'unowned') query.unowned = selection === 'unowned'
+      else if (typeof selection === 'string' && selection.startsWith('name:') && selection.slice(5).trim()) query.owner = selection.slice(5)
+      else if (selection !== 'any') throw Error('Expected ownership: any, assigned, unowned, or name:<agent name>')
+      return entry.execute(query, exec)
+    },
+  }
 }
 
 export function attachProjection(ctx, agent) {
@@ -64,7 +87,13 @@ export function attachProjection(ctx, agent) {
     if (!entry || viewer !== agent) return undefined
     if (key === probing) return { ...entry, origin: entry }
     try {
-      if (!roles.has(ctx.agentPresets.composedPreset(agent.ctx)) || ctx.workingDirectory.host(agent.session) !== undefined) return undefined
+      const role = ctx.agentPresets.composedPreset(agent.ctx)
+      if (!roles.has(role) || ctx.workingDirectory.host(agent.session) !== undefined) return undefined
+      if (key === boardList) {
+        if (role !== 'swarm-developer') return undefined
+        if (!copies.has(entry)) copies.set(entry, boardView(entry))
+        return copies.get(entry)
+      }
       const mode = ctx.sandboxPolicy.resolve({ session: agent.session })?.mode
       if (![full, 'workspace-write', 'read-only'].includes(mode)) return undefined
       // Only an explicit session override is authoritative here. Unknown defaults

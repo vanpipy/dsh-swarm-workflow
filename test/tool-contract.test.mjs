@@ -88,6 +88,36 @@ preset = 'swarm-reviewer'; assert.deepEqual(view.getAll(agent), [])
 const required = { ...schemas.pwsh, required: ['justification'] }
 assert.equal(projectParameters(required, full), required)
 assert.equal(JSON.stringify(entries), snapshot)
+// Pilot 006: session-6743f1e2 (4 calls), session-1613add2 (3 calls).
+const list = 'team_task_list'
+const exec = {}, page = { cursor: 0, limit: 10, ready: true, status: 'pending' }
+const board = Object.freeze({ name: list, host: 'independent', parameters: { type: 'object', properties: {
+  owner: { type: 'string' }, unowned: { type: 'boolean' }, ready: { type: 'boolean' },
+  status: { type: 'string' }, cursor: { type: 'integer' }, limit: { type: 'integer' },
+} }, execute(args, context) {
+  assert.equal(context, exec)
+  if (args.owner !== undefined && args.unowned !== undefined) throw Error('owner and unowned filters cannot be combined')
+  return args
+} })
+available = [board]; preset = 'swarm-developer'; events.get('tools/change')()
+const projectedBoard = agent.ctx.tools.get(list, agent)
+for (const [owner, unowned] of [['', false], ['', true], ['dev', false], ['dev', true], ['', true], ['', false], ['', true]]) {
+  const old = { ...page, owner, unowned }
+  assert.throws(() => board.execute(old, exec), /cannot be combined/)
+  assert.ok(!Object.keys(old).every(k => k in projectedBoard.parameters.properties), 'team_task_list still advertises both conflicting filters')
+}
+assert.equal(projectedBoard, view.get(list, agent))
+assert.equal(projectedBoard.parameters.properties.ownership.type, 'string')
+for (const [ownership, filters] of [['any', {}], ['assigned', {unowned:false}], ['unowned', {unowned:true}], ['name:dev', {owner:'dev'}], ['name:any', {owner:'any'}]]) {
+  const args = Object.freeze({ ...page, ownership })
+  assert.deepEqual(await projectedBoard.execute(args, exec), { ...page, ...filters })
+  assert.deepEqual(await projectedBoard.execute({ ...page, ...filters }, exec), { ...page, ...filters })
+}
+for (const bad of [{ownership:'name:'}, {ownership:'bad'}, {ownership:'any',owner:'dev'}, {owner:'dev',unowned:true}]) {
+  await assert.rejects(async () => projectedBoard.execute(bad, exec), /ownership|cannot be combined/)
+}
+for (preset of ['standard','swarm-coordinator','swarm-tester','swarm-reviewer']) assert.equal(agent.ctx.tools.get(list, agent), board)
+assert.ok(board.parameters.properties.unowned)
 stop(); assert.equal(view, undefined); assert.equal(events.size, 0)
 console.log(`Historical schemas: ${projected} Swarm projections, ${controls} Standard controls; isolation and lifecycle passed`)
 console.log(`SUITE CHECKS: ${projected + controls}`)
