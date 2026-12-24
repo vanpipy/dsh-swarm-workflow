@@ -65,7 +65,7 @@ const BUNDLE_DIRECTORIES = ['craft']
  * `tools/review/item.mjs` is one of them because `index.js` imports the
  * states from it at module scope: a copy without it cannot be imported at all.
  */
-const BUNDLE_NESTED_FILES = [['tools', 'skills', 'invocation.mjs'], ['tools', 'review', 'item.mjs'], ['tools', 'review', 'commands.mjs']]
+const BUNDLE_NESTED_FILES = [['tools', 'experiment-sessions.mjs'], ['tools', 'skills', 'invocation.mjs'], ['tools', 'review', 'item.mjs'], ['tools', 'review', 'commands.mjs']]
 const reviewSource = directory => join(directory, 'tools', 'review', 'commands.mjs')
 
 /** The description that precedes the repository node of the swarm_review output schema. */

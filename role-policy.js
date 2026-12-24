@@ -31,7 +31,9 @@ export const REVIEW_TOOLS = Object.freeze([
 ])
 const reviewTools = new Set(REVIEW_TOOLS)
 const specialistTools = ['swarm_delegate_developer', 'swarm_delegate_reviewer', 'swarm_delegate_tester']
-const testerBoardDenied = ['team_task_create', 'team_task_update', 'team_task_get']
+const workerBoardDenied = ['team_task_create', 'team_task_update', 'team_task_get']
+const laneControl = [...specialistTools, 'subagent', 'subagent_fork', 'workflow', 'spawn_teammate', 'spawn_agent',
+  'interrupt_agent', 'experiment_create_sessions', 'enable_agent_teams']
 
 // The three tools the Reviewer and the Coordinator share: the review queue,
 // the graph read, and the board. The queue writes the review item, the board
@@ -50,6 +52,14 @@ export const LANE_TOOLS = ['swarm_child', 'swarm_worktree']
 // cordis.patch.yml state which bundle primitives each preset may use;
 // test/preset-alignment.test.mjs compares that prose with the guard's answers.
 export const WORKER_DENIED_TOOLS = [...LANE_TOOLS, ...QUEUE_TOOLS]
+const workerDenied = [...laneControl, ...WORKER_DENIED_TOOLS, ...workerBoardDenied,
+  'swarm_review_open', 'swarm_review_accept', 'swarm_review_integrate', 'swarm_review_record', 'swarm_review_attest']
+
+// Evidence commands are agent-local, never inherited from a parent or another preset.
+function boundTo(agent, role) {
+  const assignment = getSpecialistAssignment(agent)
+  return assignment?.role === role && Boolean(assignment.reviewId)
+}
 
 // What the Reviewer's guard says when it refuses a tool. It names what the
 // preset may now do, including the one write the queue makes. The sentence
@@ -183,29 +193,31 @@ async function enableCoordinatorTeams(ctx, agent, source, signal) {
 }
 
 export function apply(ctx, { role }) {
+  const worker = role === 'developer' || role === 'tester'
   // The preset's guard also denies tools added directly to the agent scope,
   // which an inherited-tool mask alone cannot remove.
   if (role === 'reviewer') {
     ctx.tools.guard((execution) => {
       const name = execution?.name
-      if (!reviewTools.has(name) && name !== 'swarm_review_record') return REVIEW_GUARD_MESSAGE
+      if (!reviewTools.has(name) && !(name === 'swarm_review_record' && boundTo(execution.agent, role))) return REVIEW_GUARD_MESSAGE
       if (name !== 'swarm_task') return undefined
       const action = stringArgument(execution?.arguments, 'action')
       return action !== undefined && BOARD_WRITE_ACTIONS.includes(action)
         ? BOARD_WRITE_DENIAL_MESSAGE
         : undefined
     })
-  } else if (role === 'developer' || role === 'tester') {
+  } else if (worker) {
     // A delegated lane lists skills and does its own work. Lane control,
     // worktrees, the queue, the graph and the board belong to its caller.
-    ctx.tools.guard(({ name }) => {
-      if (role === 'tester' && testerBoardDenied.includes(name)) {
-        return 'The Swarm Tester may only list board tasks with team_task_list.'
+    ctx.tools.guard(({ name, agent }) => {
+      if (workerBoardDenied.includes(name)) {
+        return `The Swarm ${role === 'tester' ? 'Tester' : 'Developer'} may only list board tasks with team_task_list.`
       }
+      if (laneControl.includes(name)) return `The Swarm ${role} may not control lanes, start sessions or enable Teams.`
       if (typeof name === 'string' && name.startsWith('swarm_review_')) {
-        return role === 'tester' && name === 'swarm_review_attest' ? undefined : workerDenialMessage(role)
+        return role === 'tester' && name === 'swarm_review_attest' && boundTo(agent, role) ? undefined : workerDenialMessage(role)
       }
-      return WORKER_DENIED_TOOLS.includes(name) ? workerDenialMessage(role) : undefined
+      return workerDenied.includes(name) ? workerDenialMessage(role) : undefined
     })
   }
 
@@ -234,14 +246,10 @@ export function apply(ctx, { role }) {
         }
       }
       dispose ??= tools.restrict({ allow })
+    } else if (worker) {
+      dispose = tools.restrict({ deny: workerDenied })
     } else if (agent.session.header.origin === 'subagent') {
-      // A Host can separately expose fork or a generic inherited spawn.
-      const deny = role === 'developer' || role === 'tester'
-        ? [...specialistTools, ...WORKER_DENIED_TOOLS]
-        : specialistTools
-      dispose = tools.restrict({ deny: role === 'tester' ? [...deny, ...testerBoardDenied] : deny })
-    } else if (role === 'tester') {
-      dispose = tools.restrict({ deny: testerBoardDenied })
+      dispose = tools.restrict({ deny: laneControl })
     } else {
       return
     }

@@ -69,210 +69,230 @@
     },
     {
       "path": "index.js",
-      "lineSpan": 2897,
+      "lineSpan": 2906,
       "longestFunction": {
         "name": "buildSwarmToolDefinitions",
         "span": 889,
-        "start": 1587
+        "start": 1588
       },
-      "updatedBy": "Coordinator — remove legacy write surface and extract shared review commands",
-      "updatedAt": "2026-12-23",
+      "updatedBy": "Coordinator — 013 experiment launcher registration",
+      "updatedAt": "2026-12-24",
       "previous": {
-        "lineSpan": 3222,
+        "lineSpan": 2897,
         "longestFunction": {
           "name": "buildSwarmToolDefinitions",
-          "span": 1189,
+          "span": 889,
           "start": 1587
         },
-        "updatedBy": "Coordinator — acceptance workflow refactor: policy preflight, scoped commands, and exact integration receipt",
+        "updatedBy": "Coordinator — remove legacy write surface and extract shared review commands",
         "updatedAt": "2026-12-23",
         "previous": {
-          "lineSpan": 3178,
+          "lineSpan": 3222,
           "longestFunction": {
             "name": "buildSwarmToolDefinitions",
-            "span": 1194,
+            "span": 1189,
             "start": 1587
           },
-          "updatedBy": "Coordinator — exact candidate review and bound specialist dispatch",
-          "updatedAt": "2026-12-22",
+          "updatedBy": "Coordinator — acceptance workflow refactor: policy preflight, scoped commands, and exact integration receipt",
+          "updatedAt": "2026-12-23",
           "previous": {
-            "lineSpan": 3147,
+            "lineSpan": 3178,
             "longestFunction": {
               "name": "buildSwarmToolDefinitions",
-              "span": 1163,
+              "span": 1194,
               "start": 1587
             },
-            "updatedBy": "developer — the swarm_review output schema round: the item schema key declared and the counts node written one property per line",
-            "updatedAt": "2026-12-21",
+            "updatedBy": "Coordinator — exact candidate review and bound specialist dispatch",
+            "updatedAt": "2026-12-22",
             "previous": {
-              "lineSpan": 3171,
+              "lineSpan": 3147,
               "longestFunction": {
                 "name": "buildSwarmToolDefinitions",
-                "span": 1164,
-                "start": 1586
+                "span": 1163,
+                "start": 1587
               },
-              "updatedBy": "developer — the Reviewer’s fix round for the removal of the plugin’s own LSP tool",
-              "updatedAt": "2026-12-20",
+              "updatedBy": "developer — the swarm_review output schema round: the item schema key declared and the counts node written one property per line",
+              "updatedAt": "2026-12-21",
               "previous": {
-                "lineSpan": 3168,
+                "lineSpan": 3171,
                 "longestFunction": {
                   "name": "buildSwarmToolDefinitions",
-                  "span": 1161,
+                  "span": 1164,
                   "start": 1586
                 },
-                "updatedBy": "developer — the removal of the plugin’s own LSP tool",
+                "updatedBy": "developer — the Reviewer’s fix round for the removal of the plugin’s own LSP tool",
                 "updatedAt": "2026-12-20",
                 "previous": {
-                  "lineSpan": 3386,
+                  "lineSpan": 3168,
                   "longestFunction": {
                     "name": "buildSwarmToolDefinitions",
-                    "span": 1341,
-                    "start": 1585
+                    "span": 1161,
+                    "start": 1586
                   },
-                  "updatedBy": "lead — wave-4 host-parity fixes to the frontmatter reader",
+                  "updatedBy": "developer — the removal of the plugin’s own LSP tool",
                   "updatedAt": "2026-12-20",
                   "previous": {
-                    "lineSpan": 3342,
+                    "lineSpan": 3386,
                     "longestFunction": {
                       "name": "buildSwarmToolDefinitions",
-                      "span": 1340,
-                      "start": 1542
+                      "span": 1341,
+                      "start": 1585
                     },
-                    "updatedBy": "developer — the skill lifecycle parity fixes",
+                    "updatedBy": "lead — wave-4 host-parity fixes to the frontmatter reader",
                     "updatedAt": "2026-12-20",
                     "previous": {
-                      "lineSpan": 3118,
+                      "lineSpan": 3342,
                       "longestFunction": {
                         "name": "buildSwarmToolDefinitions",
                         "span": 1340,
-                        "start": 1336
+                        "start": 1542
                       },
-                      "updatedBy": "developer — the skill lifecycle fixes",
-                      "updatedAt": "2026-12-19"
+                      "updatedBy": "developer — the skill lifecycle parity fixes",
+                      "updatedAt": "2026-12-20",
+                      "previous": {
+                        "lineSpan": 3118,
+                        "longestFunction": {
+                          "name": "buildSwarmToolDefinitions",
+                          "span": 1340,
+                          "start": 1336
+                        },
+                        "updatedBy": "developer — the skill lifecycle fixes",
+                        "updatedAt": "2026-12-19"
+                      },
+                      "note": "The frontmatter is read as YAML, the way the host reads it: a quoted value carries no quotes, an escape inside a double-quoted value is decoded, a doubled apostrophe is one apostrophe, a quoted key is the property it spells, and a value the host cannot read drops the whole skill with the reason. The reader covers single-line scalars only; a block scalar, an anchor, an alias and a flow collection are refused rather than misread. The plugin skill catalog carries the reason a skill the host refused, so the tool reports it under dropped."
                     },
-                    "note": "The frontmatter is read as YAML, the way the host reads it: a quoted value carries no quotes, an escape inside a double-quoted value is decoded, a doubled apostrophe is one apostrophe, a quoted key is the property it spells, and a value the host cannot read drops the whole skill with the reason. The reader covers single-line scalars only; a block scalar, an anchor, an alias and a flow collection are refused rather than misread. The plugin skill catalog carries the reason a skill the host refused, so the tool reports it under dropped."
+                    "note": "The YAML reader now refuses the host-invalid plain scalars and keys the reviewer listed (reserved and misplaced leading indicators, a colon followed by whitespace in a plain value, a mapping colon without separation, duplicate keys, and a value continued after blank or comment lines), decodes every YAML escape the host decodes, and the dropped-entry schema declares the source property a refused plugin skill already carries. index.js moved from 3342 to 3386 lines; buildSwarmToolDefinitions grew from 1340 to 1341 lines and moved its start from line 1542 to line 1585, with the next top-level declaration at line 2926."
                   },
-                  "note": "The YAML reader now refuses the host-invalid plain scalars and keys the reviewer listed (reserved and misplaced leading indicators, a colon followed by whitespace in a plain value, a mapping colon without separation, duplicate keys, and a value continued after blank or comment lines), decodes every YAML escape the host decodes, and the dropped-entry schema declares the source property a refused plugin skill already carries. index.js moved from 3342 to 3386 lines; buildSwarmToolDefinitions grew from 1340 to 1341 lines and moved its start from line 1542 to line 1585, with the next top-level declaration at line 2926."
+                  "note": "The plugin ships no language-server tool of its own any more: the host’s own `lsp` tool is the model-facing surface, and the plugin keeps only the compiler provider it registers on the host’s LSP seam. The plugin's own language-server tool definition, its service entry, its name in SWARM_TOOL_NAMES and the `lspAnswer` helper that served it are gone. index.js moved from 3386 lines to 3168 lines; buildSwarmToolDefinitions shrank from a 1341-line span to a 1161-line span and moved its start from line 1585 to line 1586, with the next top-level declaration at line 2747. The provider registration is untouched: the same provider id, the same extension map and the same four operations still serve the host’s tool through the seam."
                 },
-                "note": "The plugin ships no language-server tool of its own any more: the host’s own `lsp` tool is the model-facing surface, and the plugin keeps only the compiler provider it registers on the host’s LSP seam. The plugin's own language-server tool definition, its service entry, its name in SWARM_TOOL_NAMES and the `lspAnswer` helper that served it are gone. index.js moved from 3386 lines to 3168 lines; buildSwarmToolDefinitions shrank from a 1341-line span to a 1161-line span and moved its start from line 1585 to line 1586, with the next top-level declaration at line 2747. The provider registration is untouched: the same provider id, the same extension map and the same four operations still serve the host’s tool through the seam."
+                "note": "The shared workspace-root helper now names the argument its only caller declares: the review tool's schema declares `root`, so the helper reads that argument and its refusal names `root` instead of one the caller cannot pass. The helper takes the name of that argument as a parameter. Everything else is unchanged — the named root is read before the session's working directory is ensured, the named root wins, and the session's own working directory is the fallback — so the review tool's answer does not change. index.js moved from 3168 lines to 3171 lines, and buildSwarmToolDefinitions grew from a 1161-line span to a 1164-line span and keeps its start at line 1586, with the next top-level declaration at line 2750."
               },
-              "note": "The shared workspace-root helper now names the argument its only caller declares: the review tool's schema declares `root`, so the helper reads that argument and its refusal names `root` instead of one the caller cannot pass. The helper takes the name of that argument as a parameter. Everything else is unchanged — the named root is read before the session's working directory is ensured, the named root wins, and the session's own working directory is the fallback — so the review tool's answer does not change. index.js moved from 3168 lines to 3171 lines, and buildSwarmToolDefinitions grew from a 1161-line span to a 1164-line span and keeps its start at line 1586, with the next top-level declaration at line 2750."
-            },
-            "note": "The swarm_review output schema declares the schema key of an item on its own line, and the counts node is written the way the rest of the file writes a node: one property per line, with the five state names derived from STATES (tools/review/item.mjs) and additionalProperties false. index.js moved from 3171 lines to 3174 lines, and buildSwarmToolDefinitions grew from a 1164-line span to a 1166-line span and moved its start from line 1586 to line 1587, with the next top-level declaration at line 2753."
+              "note": "The swarm_review output schema declares the schema key of an item on its own line, and the counts node is written the way the rest of the file writes a node: one property per line, with the five state names derived from STATES (tools/review/item.mjs) and additionalProperties false. index.js moved from 3171 lines to 3174 lines, and buildSwarmToolDefinitions grew from a 1164-line span to a 1166-line span and moved its start from line 1586 to line 1587, with the next top-level declaration at line 2753."
+            }
           }
         }
       }
     },
     {
       "path": "role-policy.js",
-      "lineSpan": 245,
+      "lineSpan": 259,
       "longestFunction": {
         "name": "apply",
-        "span": 62,
-        "start": 184
+        "span": 65,
+        "start": 195
       },
-      "updatedBy": "Coordinator — allow Reviewer to list the team board",
+      "updatedBy": "Coordinator — restrict worker controls and verify evidence bindings",
       "updatedAt": "2026-12-24",
       "previous": {
-        "lineSpan": 248,
+        "lineSpan": 245,
         "longestFunction": {
           "name": "apply",
-          "span": 60,
-          "start": 183
+          "span": 62,
+          "start": 184
         },
-        "updatedBy": "Coordinator — actionable pwsh argument guard",
-        "updatedAt": "2026-12-23",
+        "updatedBy": "Coordinator — allow Reviewer to list the team board",
+        "updatedAt": "2026-12-24",
         "previous": {
-          "lineSpan": 236,
+          "lineSpan": 248,
           "longestFunction": {
             "name": "apply",
-            "span": 54,
+            "span": 60,
             "start": 183
           },
-          "updatedBy": "Coordinator — remove legacy write surface and extract shared review commands",
+          "updatedBy": "Coordinator — actionable pwsh argument guard",
           "updatedAt": "2026-12-23",
           "previous": {
-            "lineSpan": 242,
+            "lineSpan": 236,
             "longestFunction": {
               "name": "apply",
-              "span": 60,
+              "span": 54,
               "start": 183
             },
-            "updatedBy": "Coordinator — acceptance workflow refactor: policy preflight, scoped commands, and exact integration receipt",
+            "updatedBy": "Coordinator — remove legacy write surface and extract shared review commands",
             "updatedAt": "2026-12-23",
             "previous": {
-              "lineSpan": 230,
+              "lineSpan": 242,
               "longestFunction": {
                 "name": "apply",
-                "span": 50,
-                "start": 181
+                "span": 60,
+                "start": 183
               },
-              "updatedBy": "Coordinator — exact candidate review and bound specialist dispatch",
-              "updatedAt": "2026-12-22",
+              "updatedBy": "Coordinator — acceptance workflow refactor: policy preflight, scoped commands, and exact integration receipt",
+              "updatedAt": "2026-12-23",
               "previous": {
-                "lineSpan": 227,
-                "updatedBy": "lead — the preset alignment round: the Coordinator's lane-control prompt and the four presets' aligned permissions",
-                "updatedAt": "2026-12-21",
+                "lineSpan": 230,
+                "longestFunction": {
+                  "name": "apply",
+                  "span": 50,
+                  "start": 181
+                },
+                "updatedBy": "Coordinator — exact candidate review and bound specialist dispatch",
+                "updatedAt": "2026-12-22",
                 "previous": {
-                  "lineSpan": 211,
-                  "updatedBy": "developer — the reviewer queue cognition followup: the Reviewer preset's granted board read refuses the four board write actions at the guard, by reading the action the call names",
+                  "lineSpan": 227,
+                  "updatedBy": "lead — the preset alignment round: the Coordinator's lane-control prompt and the four presets' aligned permissions",
                   "updatedAt": "2026-12-21",
                   "previous": {
-                    "lineSpan": 168,
-                    "updatedBy": "developer — the reviewer queue cognition round: the Reviewer preset gains the queue, the board read and the graph read, and the developer and tester presets are denied the same three tools",
+                    "lineSpan": 211,
+                    "updatedBy": "developer — the reviewer queue cognition followup: the Reviewer preset's granted board read refuses the four board write actions at the guard, by reading the action the call names",
                     "updatedAt": "2026-12-21",
                     "previous": {
-                      "lineSpan": 128,
-                      "updatedBy": "developer — the skill lifecycle fixes",
-                      "updatedAt": "2026-12-19",
+                      "lineSpan": 168,
+                      "updatedBy": "developer — the reviewer queue cognition round: the Reviewer preset gains the queue, the board read and the graph read, and the developer and tester presets are denied the same three tools",
+                      "updatedAt": "2026-12-21",
                       "previous": {
-                        "lineSpan": 124,
-                        "updatedBy": "lead — Coordinator auto-enables Teams",
-                        "updatedAt": "2026-12-18",
+                        "lineSpan": 128,
+                        "updatedBy": "developer — the skill lifecycle fixes",
+                        "updatedAt": "2026-12-19",
                         "previous": {
-                          "lineSpan": 43,
-                          "updatedBy": "lead — on-demand role prompts",
+                          "lineSpan": 124,
+                          "updatedBy": "lead — Coordinator auto-enables Teams",
                           "updatedAt": "2026-12-18",
-                          "note": "The role guard now masks generic inherited spawn tools for nested workers and preserves the Reviewer read-only boundary while the on-demand prompt split lands.",
+                          "previous": {
+                            "lineSpan": 43,
+                            "updatedBy": "lead — on-demand role prompts",
+                            "updatedAt": "2026-12-18",
+                            "note": "The role guard now masks generic inherited spawn tools for nested workers and preserves the Reviewer read-only boundary while the on-demand prompt split lands.",
+                            "longestFunction": {
+                              "name": "apply",
+                              "span": 31,
+                              "start": 13
+                            }
+                          },
+                          "note": "A fresh Swarm Coordinator now enables and persists Agent Teams from agent/created before its first model step. Workers, resumed sessions, and existing or inherited Team choices are excluded; a failed or unapplied selection rejects creation. The policy grew from 43 to 124 lines and apply from 31 to 32 lines; the new enableCoordinatorTeams helper is 28 lines.",
                           "longestFunction": {
                             "name": "apply",
-                            "span": 31,
-                            "start": 13
+                            "span": 32,
+                            "start": 93
                           }
                         },
-                        "note": "A fresh Swarm Coordinator now enables and persists Agent Teams from agent/created before its first model step. Workers, resumed sessions, and existing or inherited Team choices are excluded; a failed or unapplied selection rejects creation. The policy grew from 43 to 124 lines and apply from 31 to 32 lines; the new enableCoordinatorTeams helper is 28 lines.",
+                        "note": "The Reviewer preset now allows swarm_skills, the catalog its own prompt tells it to read before it plans, and its refusal names the tool it now allows. role-policy.js moved from 124 lines to 128 lines; apply keeps its 32-line span and moves from line 93 to line 97.",
                         "longestFunction": {
                           "name": "apply",
                           "span": 32,
-                          "start": 93
+                          "start": 97
                         }
                       },
-                      "note": "The Reviewer preset now allows swarm_skills, the catalog its own prompt tells it to read before it plans, and its refusal names the tool it now allows. role-policy.js moved from 124 lines to 128 lines; apply keeps its 32-line span and moves from line 93 to line 97.",
+                      "note": "The Reviewer preset now holds the review queue, the board read and the graph read, so a Reviewer can record its claims and findings in the queue it was told to use; the developer and tester presets are denied the same three tools, and the Reviewer guard names what the preset may do, including the one write the queue makes. role-policy.js moved from 128 lines to 168 lines, and apply moved from a 32-line span at line 97 to a 39-line span at line 130. The three queue tools are declared once, as the QUEUE_TOOLS export, and the Reviewer allow-list holds them; the guard message is a hand-written literal, and the check that pins it catches any drift from the denied set.",
                       "longestFunction": {
                         "name": "apply",
-                        "span": 32,
-                        "start": 97
+                        "span": 39,
+                        "start": 130
                       }
                     },
-                    "note": "The Reviewer preset now holds the review queue, the board read and the graph read, so a Reviewer can record its claims and findings in the queue it was told to use; the developer and tester presets are denied the same three tools, and the Reviewer guard names what the preset may do, including the one write the queue makes. role-policy.js moved from 128 lines to 168 lines, and apply moved from a 32-line span at line 97 to a 39-line span at line 130. The three queue tools are declared once, as the QUEUE_TOOLS export, and the Reviewer allow-list holds them; the guard message is a hand-written literal, and the check that pins it catches any drift from the denied set.",
+                    "note": "The Reviewer preset keeps the queue, the graph read and the board read, and its granted board read is now a refusal the guard itself makes: the guard reads the action the call names and denies claim, complete, release and set_dependencies, so the board stays the Coordinator's whatever the prose says. The four actions are declared once, as BOARD_WRITE_ACTIONS, and the message they share as BOARD_WRITE_DENIAL_MESSAGE; the developer and tester presets still deny swarm_task outright. role-policy.js moved from 168 lines to 211 lines, and apply moved from a 39-line span at line 130 to a 47-line span at line 165; the new boardAction helper is a 20-line span at line 71.",
                     "longestFunction": {
                       "name": "apply",
-                      "span": 39,
-                      "start": 130
+                      "span": 47,
+                      "start": 165
                     }
                   },
-                  "note": "The Reviewer preset keeps the queue, the graph read and the board read, and its granted board read is now a refusal the guard itself makes: the guard reads the action the call names and denies claim, complete, release and set_dependencies, so the board stays the Coordinator's whatever the prose says. The four actions are declared once, as BOARD_WRITE_ACTIONS, and the message they share as BOARD_WRITE_DENIAL_MESSAGE; the developer and tester presets still deny swarm_task outright. role-policy.js moved from 168 lines to 211 lines, and apply moved from a 39-line span at line 130 to a 47-line span at line 165; the new boardAction helper is a 20-line span at line 71.",
+                  "note": "Adds LANE_TOOLS and WORKER_DENIED_TOOLS and denies the five non-skill bundle primitives to Developer and Tester presets at the guard and in the nested-worker restriction. The Reviewer complete allow-list is exported as frozen REVIEW_TOOLS data so the alignment suite can compare it in full with its independent eight-name contract. role-policy.js moved from 211 lines to 227 lines; apply keeps its 47-line span, now starting at line 181.",
                   "longestFunction": {
                     "name": "apply",
                     "span": 47,
-                    "start": 165
+                    "start": 181
                   }
-                },
-                "note": "Adds LANE_TOOLS and WORKER_DENIED_TOOLS and denies the five non-skill bundle primitives to Developer and Tester presets at the guard and in the nested-worker restriction. The Reviewer complete allow-list is exported as frozen REVIEW_TOOLS data so the alignment suite can compare it in full with its independent eight-name contract. role-policy.js moved from 211 lines to 227 lines; apply keeps its 47-line span, now starting at line 181.",
-                "longestFunction": {
-                  "name": "apply",
-                  "span": 47,
-                  "start": 181
                 }
               }
             }
@@ -299,32 +319,42 @@
     },
     {
       "path": "specialist-dispatch.js",
-      "lineSpan": 256,
+      "lineSpan": 259,
       "longestFunction": {
         "name": "specialistTool",
-        "span": 68,
+        "span": 71,
         "start": 185
       },
-      "updatedBy": "Coordinator — remove legacy write surface and extract shared review commands",
-      "updatedAt": "2026-12-23",
+      "updatedBy": "Coordinator — 013 normalize unbound review IDs",
+      "updatedAt": "2026-12-24",
       "previous": {
-        "lineSpan": 258,
+        "lineSpan": 256,
         "longestFunction": {
           "name": "specialistTool",
           "span": 68,
           "start": 185
         },
-        "updatedBy": "Coordinator — acceptance workflow refactor: policy preflight, scoped commands, and exact integration receipt",
+        "updatedBy": "Coordinator — remove legacy write surface and extract shared review commands",
         "updatedAt": "2026-12-23",
         "previous": {
-          "lineSpan": 200,
+          "lineSpan": 258,
           "longestFunction": {
             "name": "specialistTool",
-            "span": 66,
-            "start": 132
+            "span": 68,
+            "start": 185
           },
-          "updatedBy": "Coordinator — exact candidate review and bound specialist dispatch",
-          "updatedAt": "2026-12-22"
+          "updatedBy": "Coordinator — acceptance workflow refactor: policy preflight, scoped commands, and exact integration receipt",
+          "updatedAt": "2026-12-23",
+          "previous": {
+            "lineSpan": 200,
+            "longestFunction": {
+              "name": "specialistTool",
+              "span": 66,
+              "start": 132
+            },
+            "updatedBy": "Coordinator — exact candidate review and bound specialist dispatch",
+            "updatedAt": "2026-12-22"
+          }
         }
       }
     },
@@ -624,22 +654,50 @@
     },
     {
       "path": "tools/tool-contract.mjs",
-      "lineSpan": 165,
+      "lineSpan": 181,
       "longestFunction": {
         "name": "attachProjection",
-        "span": 67,
-        "start": 87
+        "span": 72,
+        "start": 98
       },
-      "previous": { "lineSpan": 164, "longestFunction": { "name": "attachProjection", "span": 67, "start": 86 } },
-      "updatedBy": "Coordinator — project board reads for Reviewer",
+      "updatedBy": "Coordinator — project read-only Reviewer board actions",
+      "updatedAt": "2026-12-24",
+      "previous": {
+        "lineSpan": 165,
+        "longestFunction": {
+          "name": "attachProjection",
+          "span": 67,
+          "start": 87
+        },
+        "previous": {
+          "lineSpan": 164,
+          "longestFunction": {
+            "name": "attachProjection",
+            "span": 67,
+            "start": 86
+          }
+        },
+        "updatedBy": "Coordinator — project board reads for Reviewer",
+        "updatedAt": "2026-12-24"
+      }
+    },
+    {
+      "path": "tools/experiment-sessions.mjs",
+      "lineSpan": 89,
+      "longestFunction": {
+        "name": "createExperimentSessions",
+        "span": 45,
+        "start": 17
+      },
+      "updatedBy": "Coordinator — 013 Desktop experiment launcher",
       "updatedAt": "2026-12-24"
     }
   ],
-  "updatedBy": "lead — review queue audit fixes",
-  "updatedAt": "2026-12-22",
-  "round": "review queue audit fixes",
-  "shippedModules": 26,
-  "shippedJavaScriptLines": 17153,
+  "updatedBy": "Coordinator — role tool audit",
+  "updatedAt": "2026-12-24",
+  "round": "Role tool audit",
+  "shippedModules": 31,
+  "shippedJavaScriptLines": 17966,
   "reviewQueueAuditNote": "The previous preset alignment round recorded 17074 lines in 26 modules. The queue audit adds workspace and link checks, atomic replacement, partial reads and revision-bound evidence: index.js 3174 to 3147 lines (tool definition span 1166 to 1163), tools/review/index.mjs 57 to 58, and tools/review/store.mjs 294 to 389 (longest function 46 to 49).",
   "previous": {
     "round": "the reviewer queue cognition followup",
@@ -793,5 +851,13 @@
       }
     }
   },
-  "note": "This round aligns what the four preset personas say each role may call with what role-policy.js actually permits. The Coordinator may call every bundle primitive and owns swarm_task, swarm_review, swarm_graph and swarm_child; the Reviewer keeps its read tools and the queue, graph and board read; the Developer and Tester presets permit only swarm_skills among the bundle primitives and refuse swarm_child, swarm_worktree, swarm_review, swarm_graph and swarm_task. role-policy.js keeps LANE_TOOLS, WORKER_DENIED_TOOLS and the workerDenialMessage export from the earlier queue-and-readme round, and now also exports the Reviewer's complete allow-list as the frozen REVIEW_TOOLS array so the alignment suite can compare it in full with its independent eight-name contract. role-policy.js moved from 211 lines to 227 lines, so the shipped JavaScript moves from 17 058 lines to 17 074 lines with the shipped set unchanged at 26 modules. Its longest function, apply, keeps its 47-line span and moves from line 165 to line 181. No shipped prompt file is involved in the JavaScript count; the prompt budget is recorded separately in test/fixtures/prompt-budget.json. The reasons and evidence are in .agents/requirements/preset-alignment.md and .agents/reports/2026-12-21-preset-alignment.md."
+  "note": "Record launcher and dispatch changes from 013–015, evidence binding enforcement, worker restrictions and the read-only Reviewer board projection. Per-module history retains previous spans.",
+  "beforeRoleAudit": {
+    "round": "review queue audit fixes",
+    "updatedBy": "lead — review queue audit fixes",
+    "updatedAt": "2026-12-22",
+    "shippedModules": 26,
+    "shippedJavaScriptLines": 17153,
+    "note": "This round aligns what the four preset personas say each role may call with what role-policy.js actually permits. The Coordinator may call every bundle primitive and owns swarm_task, swarm_review, swarm_graph and swarm_child; the Reviewer keeps its read tools and the queue, graph and board read; the Developer and Tester presets permit only swarm_skills among the bundle primitives and refuse swarm_child, swarm_worktree, swarm_review, swarm_graph and swarm_task. role-policy.js keeps LANE_TOOLS, WORKER_DENIED_TOOLS and the workerDenialMessage export from the earlier queue-and-readme round, and now also exports the Reviewer's complete allow-list as the frozen REVIEW_TOOLS array so the alignment suite can compare it in full with its independent eight-name contract. role-policy.js moved from 211 lines to 227 lines, so the shipped JavaScript moves from 17 058 lines to 17 074 lines with the shipped set unchanged at 26 modules. Its longest function, apply, keeps its 47-line span and moves from line 165 to line 181. No shipped prompt file is involved in the JavaScript count; the prompt budget is recorded separately in test/fixtures/prompt-budget.json. The reasons and evidence are in .agents/requirements/preset-alignment.md and .agents/reports/2026-12-21-preset-alignment.md."
+  }
 }

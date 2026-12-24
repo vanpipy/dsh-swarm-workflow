@@ -286,7 +286,13 @@ for (const role of ['developer', 'tester']) {
   const scopes = await announce(mounted[role], { origin: 'subagent' })
   const deny = scopes.at(-1)?.deny ?? []
   const expectedDeny = [...SPECIALISTS, 'swarm_child', 'swarm_worktree', 'swarm_graph', 'swarm_task', 'swarm_review']
-  if (role === 'tester') expectedDeny.push('team_task_create', 'team_task_update', 'team_task_get')
+  expectedDeny.push('team_task_create', 'team_task_update', 'team_task_get', 'subagent', 'subagent_fork',
+    'workflow', 'spawn_agent', 'spawn_teammate', 'interrupt_agent', 'experiment_create_sessions', 'enable_agent_teams',
+    'swarm_review_open', 'swarm_review_accept', 'swarm_review_integrate', 'swarm_review_record')
+  expectedDeny.push('swarm_review_attest')
+  const rootDeny = (await announce(mount(role), { origin: 'main' })).at(-1)?.deny ?? []
+  check(`${role} root and guard also refuse every restricted tool`, expectedDeny.every(name =>
+    rootDeny.includes(name) && mounted[role].refusal(name) !== undefined))
   check(`B11-3 a nested ${role} worker scope drops lane control, worktrees, the shared three and specialist dispatch`,
     deny.length === expectedDeny.length && expectedDeny.every((name) => deny.includes(name)),
     JSON.stringify(deny))

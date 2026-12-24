@@ -95,11 +95,13 @@ function runSpecialization() {
       assert.equal(probe.status, 0, probe.stdout + probe.stderr)
       assert.ok(probe.stdout.includes('SCHEMA_OK ' + mode), probe.stdout)
     }
-    const inventory = launch('danger-full-access', 'never', 'tester')
-    assert.equal(inventory.status, 0, inventory.stdout + inventory.stderr)
-    const receipt = JSON.parse(inventory.stdout.trim().split(/\r?\n/).at(-1))
-    assert.equal(receipt.type, 'final')
-    assert.equal(receipt.text, 'TESTER_INVENTORY_OK', inventory.stdout + inventory.stderr)
+    for (const role of ['developer', 'reviewer', 'tester']) {
+      const inventory = launch('danger-full-access', 'never', role)
+      assert.equal(inventory.status, 0, inventory.stdout + inventory.stderr)
+      const receipt = JSON.parse(inventory.stdout.trim().split(/\r?\n/).at(-1))
+      assert.equal(receipt.type, 'final')
+      assert.equal(receipt.text, `${role}_INVENTORY_OK`, inventory.stdout + inventory.stderr)
+    }
     const result = launch('danger-full-access', 'never')
     assert.equal(result.status, 0, [result.error?.message, result.stdout, result.stderr].filter(Boolean).join('\n'))
     const final = result.stdout.split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line)).at(-1)
@@ -110,7 +112,7 @@ function runSpecialization() {
     assert.equal(readFileSync(join(developer, 'developer-proof.txt'), 'utf8').trimEnd(), 'specialization developer ran here')
     assert.equal(existsSync(join(workspace, '.agents', 'reviews', 'fixture-review.json')), true)
     console.log(final.text)
-    console.log('SUITE CHECKS: 27')
+    console.log('SUITE CHECKS: 33')
   } finally {
     rmSync(sandbox, { recursive: true, force: true })
   }

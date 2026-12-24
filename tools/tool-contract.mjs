@@ -7,7 +7,7 @@ const boardRoles = new Set(['swarm-coordinator', 'swarm-developer', 'swarm-revie
 const sandboxRoles = new Set(['swarm-coordinator', 'swarm-developer', 'swarm-tester'])
 const roles = new Set([...boardRoles, ...sandboxRoles])
 const boardList = 'team_task_list'
-const targets = new Set(['pwsh', 'bash', 'write', 'edit', 'apply_patch', 'cua_run_code', boardList])
+const targets = new Set(['pwsh', 'bash', 'write', 'edit', 'apply_patch', 'cua_run_code', boardList, 'swarm_task'])
 const full = 'danger-full-access'
 
 export function projectParameters(parameters, mode) {
@@ -70,6 +70,17 @@ function boardView(entry) {
   }
 }
 
+// The execution guard still enforces this boundary even for direct calls.
+function reviewerBoard(entry) {
+  const schema = entry.parameters
+  const { expected_revision, blocked_by, ...properties } = schema?.properties ?? {}
+  if (!properties.action?.enum?.includes('get') || !properties.action.enum.includes('list')) return undefined
+  properties.action = { type: 'string', enum: ['list', 'get'], description: 'List tasks or read one task by ID.' }
+  properties.task_id = { type: 'string', description: 'Required for get.' }
+  return { ...entry, origin: entry, description: 'Read the shared board. Use team_task_list for ownership views when available.',
+    parameters: { ...schema, properties } }
+}
+
 // Team membership changes in place, without replacing the registry inclusion.
 // Refresh now and after synchronous listeners, regardless of plugin load order.
 function watchTeam(agent, refresh) {
@@ -117,6 +128,11 @@ export function attachProjection(ctx, agent) {
     if (key === probing) return { ...entry, origin: entry }
     try {
       const role = ctx.agentPresets.composedPreset(agent.ctx)
+      if (key === 'swarm_task') {
+        if (role !== 'swarm-reviewer' || ctx.workingDirectory.host(agent.session) !== undefined) return undefined
+        if (!copies.has(entry)) copies.set(entry, reviewerBoard(entry))
+        return copies.get(entry)
+      }
       const eligible = key === boardList ? boardRoles : sandboxRoles
       if (!eligible.has(role) || ctx.workingDirectory.host(agent.session) !== undefined) return undefined
       if (key === boardList) {

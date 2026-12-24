@@ -220,22 +220,57 @@ function testCandidate(calls, last, result, sha, toolError) {
   ] })
 }
 
-// Replay 014 in a disposable Team without relying on a model to choose the filters.
+// Compare all presets against the same two-row Team inventory.
 function boardProbe(task, declarations, messages, calls, result) {
-  if (task === 'SPECIALIZATION_ROOT_ONLY') {
+  const role = process.env.SWARM_BOARD_PROBE
+  const root = task === 'SPECIALIZATION_ROOT_ONLY'
+  const names = declarations.map(t => t.name)
+  if (root) {
+    assert.deepEqual(declarations.find(t => t.name === 'swarm_task').parameters.properties.action.enum,
+      ['list', 'get', 'claim', 'complete', 'release', 'set_dependencies'])
+    for (const name of [...specialized, 'swarm_graph', 'swarm_task', 'swarm_review', 'swarm_child', 'swarm_skills',
+      'swarm_review_open', 'swarm_review_accept', 'swarm_review_integrate']) assert.ok(names.includes(name), name)
     if (!calls.length) return call('enable_agent_teams')
     if (calls.length <= 2) return call('team_task_create', {
       subject: calls.length === 1 ? 'Alpha' : 'Beta', description: 'Inventory fixture', blocked_by: [], write_scopes: [],
     })
     if (calls.length === 3) return call('team_task_update', { action: 'claim', task_id: 'task-1', expected_revision: 1 })
-    if (calls.length === 4) return dispatch('tester', 'DO_INVENTORY', { workspace: fixturePath('base-tree'), sha: base, review_id: '' })
+    if (calls.length >= 4 && calls.length < 8) return inventoryViews(declarations, calls.slice(4), result)
+    if (calls.length === 8) {
+      inventoryViews(declarations, calls.slice(4), result)
+      return dispatch(role, 'DO_INVENTORY', role === 'developer'
+        ? { workspace: fixturePath('developer-tree'), sha: candidate }
+        : { workspace: fixturePath('base-tree'), sha: base, review_id: '' })
+    }
     const finished = messages.some(m => m.source?.kind === 'subagent-settled' && textOf(m).includes('FOUR_VIEWS_OK'))
-    return answer(finished ? 'TESTER_INVENTORY_OK' : 'Waiting for inventory.')
+    return answer(finished ? `${role}_INVENTORY_OK` : 'Waiting for inventory.')
   }
   assert.equal(task, 'DO_INVENTORY')
-  const board = declarations.filter(t => t.name.startsWith('team_task_'))
-  assert.deepEqual(board.map(t => t.name), ['team_task_list'])
-  assert.deepEqual(Object.keys(board[0].parameters.properties).sort(), ['cursor','limit','ownership','readiness','status'])
+  const swarm = role === 'reviewer' ? ['swarm_graph', 'swarm_review', 'swarm_skills', 'swarm_task'] : ['swarm_skills']
+  assert.deepEqual(names.filter(n => n.startsWith('swarm_')).sort(), swarm)
+  for (const name of ['subagent', 'subagent_fork', 'workflow', 'interrupt_agent', 'experiment_create_sessions', 'enable_agent_teams']) {
+    assert.ok(!names.includes(name), `${role} sees ${name}`)
+  }
+  if (role === 'reviewer') {
+    assert.deepEqual(names.sort(), [...swarm, 'read', 'glob', 'grep', 'skill', 'team_task_list'].sort())
+    const props = declarations.find(t => t.name === 'swarm_task').parameters.properties
+    assert.deepEqual(props.action.enum, ['list', 'get'])
+    assert.ok(!('expected_revision' in props || 'blocked_by' in props))
+    if (!calls.length) return call('swarm_task', { action: 'list' })
+    if (calls.length === 1) {
+      assert.match(result, /^2 task\(s\) on the board\n  task-1 .*owner lead — Alpha\n  task-2 .*unowned — Beta/)
+      return call('swarm_task', { action: 'get', task_id: 'task-1' })
+    }
+    if (calls.length === 2) assert.match(result, /^Task task-1 .*\n  subject: Alpha\n  owner: lead\n/)
+    return inventoryViews(declarations, calls.slice(2), result)
+  }
+  assert.deepEqual(names.filter(n => n.startsWith('team_task_')), ['team_task_list'])
+  return inventoryViews(declarations, calls, result)
+}
+
+function inventoryViews(declarations, calls, result) {
+  const board = declarations.find(t => t.name === 'team_task_list')
+  assert.deepEqual(Object.keys(board.parameters.properties).sort(), ['cursor','limit','ownership','readiness','status'])
   const alpha = ['task-1', 'Alpha', 'lead'], beta = ['task-2', 'Beta', undefined]
   const views = [['any', [alpha, beta]], ['unowned', [beta]], ['assigned', [alpha]], ['name:lead', [alpha]]]
   if (calls.length) {
@@ -340,8 +375,10 @@ export function apply(ctx) {
     if (agent.session.header.origin === 'subagent') {
       const preset = ctx.agentPresets.composedPreset(agent.ctx)
       if (process.env.SWARM_BOARD_PROBE) {
-        assert.equal(preset, 'swarm-tester')
+        assert.equal(preset, `swarm-${process.env.SWARM_BOARD_PROBE}`)
         assert.equal(getSpecialistAssignment(agent).reviewId, undefined)
+        if (preset === 'swarm-tester') await checkLocalGuard(agent, 'swarm_review_attest', /bound swarm_review_attest/)
+        if (preset === 'swarm-reviewer') await checkLocalGuard(agent, 'swarm_review_record', /only read/)
         return
       }
       assert.equal(preset, expected.shift(), 'Unexpected child preset')
@@ -359,10 +396,11 @@ export function apply(ctx) {
         })
       }
       if (preset === 'swarm-reviewer') await checkLocalGuard(agent, 'probe_agent_local_mutation', /The Swarm Reviewer may only read/)
-      if (preset === 'swarm-tester') {
+      if (preset === 'swarm-tester' || preset === 'swarm-developer') {
         for (const name of ['team_task_create', 'team_task_update', 'team_task_get']) {
-          await checkLocalGuard(agent, name, /Tester may only list board tasks/)
+          await checkLocalGuard(agent, name, /may only list board tasks/)
         }
+        await checkLocalGuard(agent, 'swarm_delegate_developer', /may not control lanes/)
       }
     } else {
       assert.ok(specialized.every(name => !ctx.tools.get(name, agent)), 'Default composition exposes role dispatch')
