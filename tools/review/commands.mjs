@@ -257,6 +257,9 @@ export function createReviewEngine(ctx, { optionalService, callingAgent, session
         return { op, root, item, degraded: false, degradedReason: '' }
       }
       if (writing) {
+        if (binding && review.readItem(root, binding.reviewId)?.subject.base !== binding.base) {
+          throw new Error('Review base changed after dispatch; request a fresh binding.')
+        }
         const request = {
           id: args?.id,
           state: args?.state,

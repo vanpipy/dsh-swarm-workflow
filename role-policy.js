@@ -2,6 +2,7 @@ import Schema from '@deepseek-ai/schemastery'
 import { SWARM_ROLES, claimAgentRole } from './role-registry.js'
 import { registerReviewCommands } from './index.js'
 import { getSpecialistAssignment } from './specialist-dispatch.js'
+import { inspectionTool } from './tools/review/inspect.mjs'
 
 export const name = 'swarm-role-tool-policy'
 export const inject = ['tools']
@@ -53,7 +54,7 @@ export const LANE_TOOLS = ['swarm_child', 'swarm_worktree']
 // test/preset-alignment.test.mjs compares that prose with the guard's answers.
 export const WORKER_DENIED_TOOLS = [...LANE_TOOLS, ...QUEUE_TOOLS]
 const workerDenied = [...laneControl, ...WORKER_DENIED_TOOLS, ...workerBoardDenied,
-  'swarm_review_open', 'swarm_review_accept', 'swarm_review_integrate', 'swarm_review_record', 'swarm_review_attest']
+  'swarm_review_open', 'swarm_review_accept', 'swarm_review_integrate', 'swarm_review_record', 'swarm_review_attest', 'swarm_review_inspect']
 
 // Evidence commands are agent-local, never inherited from a parent or another preset.
 function boundTo(agent, role) {
@@ -199,7 +200,7 @@ export function apply(ctx, { role }) {
   if (role === 'reviewer') {
     ctx.tools.guard((execution) => {
       const name = execution?.name
-      if (!reviewTools.has(name) && !(name === 'swarm_review_record' && boundTo(execution.agent, role))) return REVIEW_GUARD_MESSAGE
+      if (!reviewTools.has(name) && !(['swarm_review_record', 'swarm_review_inspect'].includes(name) && boundTo(execution.agent, role))) return REVIEW_GUARD_MESSAGE
       if (name !== 'swarm_task') return undefined
       const action = stringArgument(execution?.arguments, 'action')
       return action !== undefined && BOARD_WRITE_ACTIONS.includes(action)
@@ -215,7 +216,7 @@ export function apply(ctx, { role }) {
       }
       if (laneControl.includes(name)) return `The Swarm ${role} may not control lanes, start sessions or enable Teams.`
       if (typeof name === 'string' && name.startsWith('swarm_review_')) {
-        return role === 'tester' && name === 'swarm_review_attest' && boundTo(agent, role) ? undefined : workerDenialMessage(role)
+        return role === 'tester' && ['swarm_review_attest', 'swarm_review_inspect'].includes(name) && boundTo(agent, role) ? undefined : workerDenialMessage(role)
       }
       return workerDenied.includes(name) ? workerDenialMessage(role) : undefined
     })
@@ -231,7 +232,10 @@ export function apply(ctx, { role }) {
     if (role === 'coordinator') await enableCoordinatorTeams(ctx, agent, source, signal)
     const tools = agent.ctx.tools
     const binding = getSpecialistAssignment(agent)
-    if (binding?.reviewId && typeof tools.register === 'function') registerReviewCommands(ctx, agent.ctx, role, binding)
+    if (binding?.reviewId && binding.role === role && typeof tools.register === 'function') {
+      registerReviewCommands(ctx, agent.ctx, role, binding)
+      agent.ctx.effect(() => tools.register(inspectionTool(binding)))
+    }
     let dispose
     if (role === 'reviewer') {
       // At agent scope the preset's tools are inherited, so they can survive

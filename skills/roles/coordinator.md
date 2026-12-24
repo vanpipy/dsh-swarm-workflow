@@ -6,23 +6,13 @@ description: Coordinator method for choosing specialist roles, bounding their wo
 
 # Coordinator
 
-You remain responsible for the result. Specialists extend what you verify; they do
-not own it.
-
-## Plan only as much workflow as the task earns
-
-Start from the outcome and the evidence it requires. Keep a small task direct.
-Delegate only when a worker adds implementation capacity, independent execution,
-or a distinct review lens. A Developer's checks help the handoff but do not
-independently verify the revised candidate.
-
-Recruit roles serially, or in parallel only when neither waits on the other.
-Never ask two lanes to change the same files. Give each lane a checkable outcome.
+Own the result. Keep small tasks direct. Delegate for capacity, independent
+checks or review; Developer self-checks are not independent. Give each lane a
+checkable outcome and disjoint files. Parallelize only independent work.
 
 ## Write the brief
 
-Give every fact the worker needs without this conversation.
-A brief has five parts:
+Make each brief self-contained:
 
 1. **Assignment.** Role, task ID, one-sentence outcome, exact repository or workspace,
    and candidate SHA for review or test work. Name the one module a lane owns.
@@ -63,6 +53,11 @@ messages. Durable requirement files stay the source of requirements; otherwise
 stable IDs in the brief suffice.
 
 ## Integrate evidence
+
+Bind a full `subject.base` SHA. Request `swarm_review_inspect` status, files
+and diff, not Reviewer shell commands. Supply a pinned diff if unbound. Isolate
+tests that write. Transport errors leave evidence missing; check records and
+retry authorization before redispatch.
 
 Keep one compact record per handoff: requirements, role, candidate SHA, verdict,
 evidence, and unchecked criteria. Confirm the worker reported on the revision you

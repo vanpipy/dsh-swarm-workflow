@@ -17,6 +17,10 @@ requirements and the exact candidate SHA; confirm the source or diff
 matches it, or report blocked. Follow every changed path that can affect
 behavior and callers.
 
+Bound: use `swarm_review_inspect` (`status`, `files`, `diff`); follow
+`nextOffset` to null. Flag dirty or incomplete evidence. Unbound: request a
+SHA-linked diff.
+
 ## Find real defects
 
 Review against the requested behavior and contracts. Check logic, boundaries,

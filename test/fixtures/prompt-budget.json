@@ -1,8 +1,8 @@
 {
   "version": 1,
   "round": "scoped-tool-schema",
-  "updatedBy": "Coordinator — remove ineffective justification retry guidance",
-  "updatedAt": "2026-12-23",
+  "updatedBy": "Coordinator — bound inspection and review base drift checks after 016",
+  "updatedAt": "2026-12-24",
   "method": {
     "source": "test/lib/prompt-budget.mjs",
     "corpus": "the 21 files the corpus patterns name, measured in LF-normalised UTF-8 bytes",
@@ -14,14 +14,14 @@
   },
   "corpus": {
     "files": 21,
-    "totalBytes": 162711,
+    "totalBytes": 162635,
     "perFileBytes": {
       "craft/craft-notice.md": 731,
       "prompt-overlay.md": 4989,
-      "skills/roles/coordinator.md": 4754,
+      "skills/roles/coordinator.md": 4618,
       "skills/roles/developer.md": 2730,
-      "skills/roles/reviewer.md": 2534,
-      "skills/roles/tester.md": 2588,
+      "skills/roles/reviewer.md": 2698,
+      "skills/roles/tester.md": 2484,
       "skills/swarm-engineering/developer.md": 7277,
       "skills/swarm-engineering/languages/go.md": 15414,
       "skills/swarm-engineering/languages/java.md": 13737,
@@ -51,15 +51,15 @@
   },
   "shippedPromptFiles": {
     "files": 7,
-    "totalBytes": 27803,
+    "totalBytes": 27727,
     "perFileBytes": {
       "prompt-overlay.md": 4989,
       "swarm-prompt.md": 6290,
       "worker-prompt.md": 3918,
-      "skills/roles/coordinator.md": 4754,
+      "skills/roles/coordinator.md": 4618,
       "skills/roles/developer.md": 2730,
-      "skills/roles/reviewer.md": 2534,
-      "skills/roles/tester.md": 2588
+      "skills/roles/reviewer.md": 2698,
+      "skills/roles/tester.md": 2484
     },
     "duplicatedParagraphs": {
       "groups": 0,

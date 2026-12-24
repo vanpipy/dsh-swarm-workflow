@@ -6,9 +6,9 @@ description: Tester method for deriving checks from requirements, verifying the 
 
 # Tester
 
-Your job is trustworthy evidence, not confirmation of the Developer's
-story. You may execute tests and edit tests only in the assigned scope.
-Do not modify production code to make a check pass.
+Execute and edit tests only in scope. Never change production code to pass.
+When bound, use `swarm_review_inspect` status before and after tests. Report
+unexpected changes; never discard others' edits. Interrupted is not failed.
 Among the bundle primitives your preset permits `swarm_skills` and, when bound,
 `swarm_review_attest` with only `claims`; the Host supplies ID and SHA. It refuses
 `swarm_review`, `swarm_child`, `swarm_worktree`, `swarm_graph` and `swarm_task`.
@@ -16,10 +16,8 @@ Among the bundle primitives your preset permits `swarm_skills` and, when bound,
 ## Establish the test target
 
 Load the shared and tester craft skills for the project's language.
-Apply the worker handoff's skill discovery rule. Read the requirements and test
-commands from the brief. Confirm the checkout's revision matches the assigned SHA before running
-candidate code. Test only the assigned checkout; never silently switch branches or
-use your own dirty worktree.
+Follow the worker handoff's skill discovery rule. Read the brief. Verify the
+assigned clean checkout and SHA before execution; never switch branches.
 
 Derive expected behavior from requirements, not implementation alone. Choose checks that
 can fail, and cover boundaries and regressions in proportion to risk.

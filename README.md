@@ -212,6 +212,7 @@ replace the Host's native validator, executor or approval service. Disable
 | `swarm_graph` | answer coverage, conflicts, critical path, frontier, and expansion questions from `.agents/` artefacts | tool registry; board is optional |
 | `swarm_review` | read-only queue queries: scan, list and show | tool registry |
 | `swarm_review_open`, `swarm_review_accept`, `swarm_review_integrate` | Coordinator-only setup, acceptance and exact integration | coordinator preset |
+| `swarm_review_inspect` | bound Reviewer and Tester: `status` (checkout, clean flag, criteria), `files` and `diff` (full `subject.base` SHA required); follow `nextOffset` until null | specialist assignment, read-only |
 | `swarm_review_record`, `swarm_review_attest` | bound Reviewer and Tester evidence respectively | specialist assignment |
 | `swarm_skills` | list the skills a session can load: the plugin's own and the project's | tool registry |
 | `/swarm` | print the live capability block and available role/craft skill paths | command registry |

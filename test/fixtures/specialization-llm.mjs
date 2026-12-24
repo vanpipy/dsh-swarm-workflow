@@ -110,7 +110,7 @@ function lead(messages, tools, calls, last, result, toolError) {
       assert.match(result, /requires .*acceptance\.json before dispatch/)
       assert.doesNotMatch(result, /started subagent/)
     }
-    if (!already('swarm_review_open')) return call('swarm_review_open', { id: reviewId, subject: { kind: 'requirement-set', head: sha }, criteria: policy.criteria })
+    if (!already('swarm_review_open')) return call('swarm_review_open', { id: reviewId, subject: { kind: 'requirement-set', base, head: sha }, criteria: policy.criteria })
     if (!reviewRequests.some(call => JSON.parse(call.arguments).prompt === 'WRONG_QUEUE_SHA')) {
       assert.notEqual(toolError, true, result)
       assert.match(result, /wrote/)
@@ -176,7 +176,7 @@ function review(tools, calls, last, result, sha, toolError) {
   // nothing that writes outside the queue.
   assert.ok(tools.includes('swarm_skills'), tools.join(', '))
   assert.ok(tools.includes('swarm_review_record'), tools.join(', '))
-  assert.ok(tools.every(tool => ['read', 'glob', 'grep', 'skill', 'swarm_skills', 'swarm_review', 'swarm_review_record', 'swarm_graph', 'swarm_task'].includes(tool)), tools.join(', '))
+  assert.ok(tools.every(tool => ['read', 'glob', 'grep', 'skill', 'swarm_skills', 'swarm_review', 'swarm_review_inspect', 'swarm_review_record', 'swarm_graph', 'swarm_task'].includes(tool)), tools.join(', '))
   if (!last) return call('read', { file_path: 'candidate.txt' })
   if (last === 'read') {
     assert.notEqual(toolError, true)
@@ -188,10 +188,15 @@ function review(tools, calls, last, result, sha, toolError) {
     assert.match(result, /wrote/)
     return answer(`REVIEW_PASSED ${sha}`)
   }
-  assert.equal(toolError, true, result)
-  assert.match(result, /unknown|not found|not available|Swarm Reviewer/i)
-  if (calls.length === 2) return command('git status --short')
-  if (calls.length === 3) return dispatch('developer', 'NEVER_START')
+  if (last !== 'swarm_review_inspect') {
+    assert.equal(toolError, true, result)
+    assert.match(result, /unknown|not found|not available|Swarm Reviewer/i)
+    if (calls.length === 2) return command('git status --short')
+    if (calls.length === 3) return dispatch('developer', 'NEVER_START')
+    return call('swarm_review_inspect', { action: 'diff', offset: 0 })
+  }
+  assert.notEqual(toolError, true, result)
+  assert.ok(result.includes(base) && result.includes(sha) && result.includes('+specialization candidate evidence'), result)
   return call('swarm_review_record', { findings: [], claims: [
     { id: 'AC-1', verdict: 'met', evidence: 'Git candidate.txt read from pinned Reviewer worktree' },
   ] })
@@ -199,9 +204,9 @@ function review(tools, calls, last, result, sha, toolError) {
 
 function testCandidate(calls, last, result, sha, toolError) {
   assert.notEqual(toolError, true, result)
-  if (!last) return command('git rev-parse HEAD')
+  if (!last) return call('swarm_review_inspect', { action: 'status', offset: 0 })
   if (calls.length === 1) {
-    assert.ok(result.includes(sha), result)
+    assert.ok(result.includes(sha) && result.includes('"clean":true') && result.includes('AC-1'), result)
     return command('git diff --no-index --exit-code -- candidate.txt expected-pass.txt')
   }
   if (calls.length === 2) {
@@ -391,7 +396,7 @@ export function apply(ctx) {
         assert.deepEqual(getSpecialistAssignment(agent), {
           role, parentId: agent.session.header.parentSession, workspace, sha,
           queueRoot: canonical(fixturePath('coordinator')),
-          ...(role === 'developer' ? {} : { reviewId, criteria: policy.criteria,
+          ...(role === 'developer' ? {} : { reviewId, base, criteria: policy.criteria,
             policyDigest: createHash('sha256').update(JSON.stringify(policy, null, 2) + '\n').digest('hex') }),
         })
       }

@@ -21,11 +21,12 @@ export function getSpecialistAssignment(agentOrId) {
   return assignments.get(typeof agentOrId === 'string' ? agentOrId : agentOrId?.id)
 }
 
-async function git(cwd, args, signal) {
+export async function git(cwd, args, signal) {
   // Repo/discovery overrides would make the check name a different checkout than cwd.
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)))
   env.GIT_OPTIONAL_LOCKS = '0'
   env.GIT_NO_LAZY_FETCH = '1'
+  env.GIT_NO_REPLACE_OBJECTS = '1'
   try {
     const { stdout } = await gitExec('git', ['-c', 'core.fsmonitor=false', ...args], {
       cwd, env, signal, encoding: 'utf8', windowsHide: true,
@@ -152,7 +153,7 @@ async function validateAssignment(ctx, role, args, parent, signal) {
   if (args.sha !== undefined && args.sha.toLowerCase() !== sha) {
     throw new Error(`Workspace HEAD is ${sha}, not the requested candidate SHA ${args.sha}.`)
   }
-  let policy
+  let policy, base
   if (reviewId !== undefined) {
     const item = readItem(queueRoot, reviewId)
     if (item === null || item.id !== reviewId) {
@@ -161,6 +162,7 @@ async function validateAssignment(ctx, role, args, parent, signal) {
     if (!REVIEWABLE_STATES.has(item.state) || item.subject.head?.toLowerCase() !== sha) {
       throw new Error(`Review queue item ${item.id} must be open or accepted for workspace HEAD ${sha}; reopen it for this candidate before dispatch.`)
     }
+    base = item.subject.base
     policy = readAcceptancePolicy(queueRoot, item.id)
     if (!policy) throw new Error(`Review queue item ${item.id} requires .agents/requirements/${item.id}.acceptance.json before dispatch.`)
     if (!policy.criteria.some(criterion => criterion.roles.includes(role))) {
@@ -171,7 +173,7 @@ async function validateAssignment(ctx, role, args, parent, signal) {
     throw new Error('The Coordinator working directory changed during validation; retry from the intended checkout.')
   }
   return Object.freeze({ role, parentId: parent.id, workspace, sha, queueRoot,
-    ...(reviewId === undefined ? {} : { reviewId, policyDigest: policy.digest,
+    ...(reviewId === undefined ? {} : { reviewId, base, policyDigest: policy.digest,
       criteria: Object.freeze(policy.criteria.filter(criterion => criterion.roles.includes(role)).map(criterion => Object.freeze({ ...criterion, roles: Object.freeze([...criterion.roles]) }))) }) })
 }
 
@@ -180,6 +182,9 @@ function handoff(assignment) {
   return `Swarm checkout: ${JSON.stringify(workspace)}\nChecked-out SHA: ${sha}\nCoordinator review queue root: ${JSON.stringify(queueRoot)}`
     + (reviewId === undefined ? '\nNo review queue item was bound to this dispatch.' : `\nBound review queue item ID: ${reviewId}`)
     + (assignment.criteria ? `\nAssigned acceptance criteria: ${JSON.stringify(assignment.criteria)}` : '')
+    + (!reviewId ? '' : '\nUse swarm_review_inspect for live status and pinned changes. '
+      + (assignment.role === 'reviewer' ? 'Read the diff, not shell commands. Do not infer missing or truncated evidence.'
+        : 'Check status before and after tests. Report commands and results separately; interruption is not a failed assertion.'))
 }
 
 function specialistTool(ctx, role) {
@@ -187,7 +192,8 @@ function specialistTool(ctx, role) {
   return {
     name: `swarm_delegate_${role}`,
     host: 'independent',
-    description: `Start the fixed Swarm ${role} in its validated worktree and return immediately. The Host delivers the worker's completion separately.`,
+    description: `Start the fixed Swarm ${role} in its validated worktree and return immediately. The Host delivers the worker's completion separately.`
+      + (role === 'reviewer' ? ' For Git evidence bind a review with a full base SHA. Request swarm_review_inspect, never shell commands.' : ''),
     parameters: {
       type: 'object',
       additionalProperties: false,
