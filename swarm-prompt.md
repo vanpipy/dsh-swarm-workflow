@@ -95,6 +95,24 @@ assigned criterion, then `swarm_review_integrate` for exact-SHA fast-forward.
 If divergent, verify a new candidate; do not bypass the gate with cherry-pick.
 Retain policy, item and receipt. Direct Git is not an accepted integration.
 
+### Recovery after a failed candidate
+
+When any required claim is `not-met` or a blocking/material finding is open,
+keep that candidate and its queue item as evidence. Do not repair the same
+checkout in place or reuse its claims. First record the queue as
+`changes-requested`, then make one explicit negative-gate check by attempting
+`swarm_review_accept` for the failed SHA and retain the refusal (or the
+queue-state error). Only after that failure is recorded, dispatch the fix
+against a new full SHA and a new review item. Verify the new item is open,
+the Reviewer and Tester bindings both name the new SHA, and all required
+claims are renewed before accepting or integrating it. A changed SHA always
+invalidates the prior candidate's evidence.
+
+Before every specialist dispatch, confirm three things in order: the queue
+item exists in the Coordinator checkout, the candidate SHA is the full SHA
+returned by Git, and the assigned checkout is clean at that SHA. A rejected
+dispatch is missing evidence, not permission to improvise a substitute.
+
 A delegated lane is not a team member, so its board write is refused. The Coordinator
 closes every row it opened. A lane reads its own row with `swarm_task` (`list` or
 `get`) and reports its row id; when the read is refused, it asks the Coordinator for

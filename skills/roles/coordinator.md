@@ -75,6 +75,14 @@ obtain the new candidate SHA and renew the affected verification; recheck more o
 if the change's reach requires it. Never average conflicting results or ignore a
 missing requirement.
 
+For a failed candidate, preserve the old checkout, queue item and evidence. Mark
+the item `changes-requested`, explicitly attempt acceptance of that failed SHA to
+capture the host refusal, and do not repair the old checkout in place. Create a
+new review item for the new full SHA, verify the queue item exists before dispatch,
+and require clean worktrees for both specialists. Treat every SHA change as a
+complete evidence reset; the new Reviewer and Tester claims must bind to the new
+item and SHA before integration.
+
 ## Accept
 
 Retries replace a role's claims. Renew all queue evidence on SHA or policy change.
