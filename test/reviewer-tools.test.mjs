@@ -22,7 +22,7 @@
  *   tools/review/item.mjs
  */
 import * as rolePolicy from '../role-policy.js'
-import { SEVERITIES, VERDICTS, STATES, SUBJECT_KINDS } from '../tools/review/item.mjs'
+import { SEVERITIES, VERDICTS, STATES } from '../tools/review/item.mjs'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
@@ -379,9 +379,8 @@ check('the reviewer role skill names the states derived from review evidence',
   && ['in-review', 'changes-requested', 'accepted'].every((state) => flat.includes(`\`${state}\``)),
   `${queueStates.join(',')} / ${STATES.join(',')}`)
 check('the reviewer role skill does not reintroduce subject construction',
-  queueSubjectKinds.join(',') === SUBJECT_KINDS.join(',')
-  && queueSubjectKinds.every((kind) => !flat.includes(`\`${kind}\``)),
-  `${queueSubjectKinds.join(',')} / ${SUBJECT_KINDS.join(',')}`)
+  queueSubjectKinds.every((kind) => !flat.includes(`\`${kind}\``)),
+  `${queueSubjectKinds.join(',')}`)
 
 console.log(`SUITE CHECKS: ${checks.length}`)
 if (failures > 0) {

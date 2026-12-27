@@ -15,12 +15,14 @@ export function normalizePackageSubject(raw) {
   const forbidden = ['kind', 'path', 'repo', 'branch', 'upstream', 'base', 'head']
   const legacy = forbidden.find(key => Object.prototype.hasOwnProperty.call(subject, key))
   if (legacy) fail(`refuses legacy subject field ${legacy}; use components[]`)
-  if (!Number.isInteger(subject.revision) || subject.revision < 1) fail('requires a positive integer subject.revision')
+  if (Object.keys(subject).some(key => !['revision','digest','components'].includes(key))) fail('unknown subject field')
+  if (!Number.isSafeInteger(subject.revision) || subject.revision < 1) fail('requires a positive integer subject.revision')
   if (typeof subject.digest !== 'string' || subject.digest.trim() === '') fail('requires subject.digest')
   if (!Array.isArray(subject.components) || subject.components.length === 0) fail('requires at least one subject component')
   const ids = new Set()
   const components = subject.components.map((rawComponent) => {
     const component = rawComponent !== null && typeof rawComponent === 'object' ? rawComponent : {}
+    if (Object.keys(component).some(key => !['id','repo','base','head','scope'].includes(key))) fail('unknown component field')
     const id = typeof component.id === 'string' ? component.id.trim() : ''
     if (!ID.test(id) || ids.has(id)) fail(`requires unique component id, got ${JSON.stringify(component.id)}`)
     ids.add(id)
@@ -47,7 +49,7 @@ export function normalizePackageSubject(raw) {
 export function packageDigest({ revision, components }) {
   if (!Number.isInteger(revision) || revision < 1) fail('cannot digest an invalid revision')
   const normalized = normalizePackageSubject({ revision, digest: 'placeholder', components })
-  const ordered = [...normalized.components].sort((a, b) => a.id.localeCompare(b.id))
+  const ordered = [...normalized.components].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
   return createHash('sha256').update(canonical({ revision: normalized.revision, components: ordered })).digest('hex')
 }
 

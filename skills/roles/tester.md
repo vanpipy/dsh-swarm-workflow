@@ -7,10 +7,10 @@ description: Tester method for deriving checks from requirements, verifying the 
 # Tester
 
 Execute and edit tests only in scope. Never change production code to pass.
-When bound, use `swarm_review_inspect` status before and after tests. Report
+Bound: use `swarm_review_inspect` status per componentId before and after tests. Report
 unexpected changes; never discard others' edits. Interrupted is not failed.
 Among the bundle primitives your preset permits `swarm_skills` and, when bound,
-`swarm_review_attest` with only `claims`; the Host supplies ID and SHA. It refuses
+`swarm_review_attest` with only `claims`; the Host binds all SHAs. It refuses
 `swarm_review`, `swarm_child`, `swarm_worktree`, `swarm_graph` and `swarm_task`.
 
 ## Establish the test target

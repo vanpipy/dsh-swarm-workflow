@@ -4,7 +4,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { recordReview } from '../tools/review/store.mjs'
+import { packageDigest } from '../tools/review/package.mjs'
+import { writeItem } from '../tools/review/store.mjs'
 
 const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 assert.equal(manifest.exports['./role-policy'], './role-policy.js')
@@ -77,7 +78,9 @@ function runSpecialization() {
     const candidate = git('-C', developer, 'rev-parse', 'HEAD')
     assert.notEqual(base, candidate)
     // Simulate a persisted item created by the previous workflow without a policy.
-    recordReview(workspace, { id: 'missing-policy', state: 'in-review', subject: { kind: 'requirement-set', head: candidate } })
+    const subject = { revision: 1, components: [{ id: 'app', repo: workspace, base, head: candidate, scope: ['candidate.txt'] }] }
+    subject.digest = packageDigest(subject)
+    writeItem(workspace, { id: 'missing-policy', schema: 'swarm.review/2', state: 'in-review', subject, evidence: [], findings: [] })
     git('worktree', 'add', '-q', '--detach', join(sandbox, 'base-tree'), base)
     git('worktree', 'add', '-q', '--detach', join(sandbox, 'dirty-tree'), base)
     writeFileSync(join(sandbox, 'dirty-tree', 'untracked.txt'), 'dirty')
@@ -87,7 +90,7 @@ function runSpecialization() {
       env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', DSH_HOME: home,
         DSH_AGENTS_HOME: join(sandbox, '.agents'), DSH_TELEMETRY_DISABLED: '1', DEEPSEEK_API_KEY: '',
         SWARM_BOARD_PROBE: board, SWARM_SCHEMA_PROBE: mode === 'danger-full-access' ? '' : mode, SWARM_PROBE_APPROVAL: approval,
-        SWARM_FIXTURE_ROOT: sandbox, SWARM_FIXTURE_BASE: base, SWARM_FIXTURE_CANDIDATE: candidate },
+        SWARM_FIXTURE_DIGEST: subject.digest, SWARM_FIXTURE_ROOT: sandbox, SWARM_FIXTURE_BASE: base, SWARM_FIXTURE_CANDIDATE: candidate },
       encoding: 'utf8', timeout: 90_000, windowsHide: true,
     })
     for (const mode of ['read-only', 'workspace-write']) for (const approval of ['ask', 'never']) {

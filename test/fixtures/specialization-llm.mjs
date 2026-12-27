@@ -16,10 +16,10 @@ const base = process.env.SWARM_FIXTURE_BASE
 const candidate = process.env.SWARM_FIXTURE_CANDIDATE
 const reviewId = 'fixture-review'
 const checks = [
-  { id: 'read-source', role: 'reviewer', description: 'Inspect candidate text' },
-  { id: 'run-comparison', role: 'tester', description: 'Execute file comparisons' },
+  { id: 'read-source', role: 'reviewer', components: ['app'], description: 'Inspect candidate text' },
+  { id: 'run-comparison', role: 'tester', components: ['app'], description: 'Execute file comparisons' },
 ]
-const policy = { schema: 'swarm.acceptance/2', criteria: [{ id: 'AC-1', roles: ['reviewer', 'tester'], description: 'Verify candidate evidence', checks }] }
+const policy = { schema: 'swarm.acceptance/3', criteria: [{ id: 'AC-1', roles: ['reviewer', 'tester'], description: 'Verify candidate evidence', checks }] }
 const fixturePath = name => join(process.env.SWARM_FIXTURE_ROOT, ...(
   ['review-tree', 'test-tree'].includes(name) ? ['coordinator', name] : [name]
 ))
@@ -114,7 +114,7 @@ function lead(messages, tools, calls, last, result, toolError) {
       assert.match(result, /requires .*acceptance\.json before dispatch/)
       assert.doesNotMatch(result, /started subagent/)
     }
-    if (!already('swarm_review_open')) return call('swarm_review_open', { id: reviewId, subject: { kind: 'requirement-set', base, head: sha }, criteria: policy.criteria })
+    if (!already('swarm_review_open')) return call('swarm_review_open', { id: reviewId, subject: { revision: 1, components: [{ id: 'app', repo: fixturePath('coordinator'), base, head: sha, scope: ['candidate.txt'] }] }, criteria: policy.criteria })
     if (!reviewRequests.some(call => JSON.parse(call.arguments).prompt === 'WRONG_QUEUE_SHA')) {
       assert.notEqual(toolError, true, result)
       assert.match(result, /wrote/)
@@ -133,13 +133,13 @@ function lead(messages, tools, calls, last, result, toolError) {
   }
   if (last === 'swarm_delegate_tester') checkReceipt(result, 'tester', 'test-tree', sha)
   if (notices.includes(`TEST_FAILED ${sha}`) && !already('subagent')) {
-    if (!already('swarm_review_accept')) return call('swarm_review_accept', { id: reviewId, sha })
+    if (!already('swarm_review_accept')) return call('swarm_review_accept', { id: reviewId, digest: process.env.SWARM_FIXTURE_DIGEST })
     assert.equal(toolError, true, result)
     if (!already('swarm_review_integrate')) {
       assert.match(result, /AC-1\/run-comparison \(tester\): not-met/i)
-      return call('swarm_review_integrate', { id: reviewId, sha })
+      return call('swarm_review_integrate', { id: reviewId, digest: process.env.SWARM_FIXTURE_DIGEST })
     }
-    assert.match(result, /currently accepted review/)
+    assert.match(result, /currently accepted package/)
     return call('subagent', { prompt: 'DO_GENERIC', name: 'generic', description: 'Check ordinary worker route' })
   }
   if (notices.includes('GENERIC_PASSED') && !already('probe_coordinator_child')) {
@@ -401,7 +401,9 @@ export function apply(ctx) {
         assert.deepEqual(getSpecialistAssignment(agent), {
           role, parentId: agent.session.header.parentSession, workspace, sha,
           queueRoot: canonical(fixturePath('coordinator')),
-          ...(role === 'developer' ? {} : { reviewId, base, criteria: checks.filter(c => c.role === role).map(({ id, description }) => ({ requirementId: 'AC-1', id, roles: [role], description })),
+          ...(role === 'developer' ? {} : { reviewId, digest: process.env.SWARM_FIXTURE_DIGEST,
+            components: [{ id: 'app', workspace, base, sha, common: canonical(join(fixturePath('coordinator'), '.git')) }],
+            criteria: checks.filter(c => c.role === role).map(c => ({ requirementId: 'AC-1', ...c })),
             policyDigest: createHash('sha256').update(JSON.stringify(policy, null, 2) + '\n').digest('hex') }),
         })
       }

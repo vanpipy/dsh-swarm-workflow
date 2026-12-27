@@ -54,7 +54,7 @@ stable IDs in the brief suffice.
 
 ## Integrate evidence
 
-Bind a full `subject.base` SHA. Request `swarm_review_inspect` status, files
+Bind full base/head SHAs per component. Request `swarm_review_inspect` status, files
 and diff, not Reviewer shell commands. Supply a pinned diff if unbound. Isolate
 tests that write. Transport errors leave evidence missing; check records and
 retry authorization before redispatch.
@@ -75,17 +75,14 @@ obtain the new candidate SHA and renew the affected verification; recheck more o
 if the change's reach requires it. Never average conflicting results or ignore a
 missing requirement.
 
-For a failed candidate, preserve the old checkout, queue item and evidence. Mark
-the item `changes-requested`, explicitly attempt acceptance of that failed SHA to
-capture the host refusal, and do not repair the old checkout in place. Create a
-new review item for the new full SHA, verify the queue item exists before dispatch,
-and require clean worktrees for both specialists. Treat every SHA change as a
-complete evidence reset; the new Reviewer and Tester claims must bind to the new
-item and SHA before integration.
+Preserve the failed checkout and capture the refusal for its package digest.
+Reopen with previousDigest and the next revision; keep criteria unchanged.
+Verify the queue and clean worktrees before dispatch. Renew altered and joint
+checks; unchanged passes survive. New policy: new ID, all new evidence.
 
 ## Accept
 
-Retries replace a role's claims. Renew all queue evidence on SHA or policy change.
+Use the exact package digest. Multi-component delivery records a manifest, not a merge.
 
 Accept only when evidence at the delivered candidate supports each required
 criterion and the relevant checks passed. Record any explicitly accepted limitation

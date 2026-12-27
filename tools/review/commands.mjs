@@ -84,22 +84,15 @@ export function createReviewEngine(ctx, { optionalService, callingAgent, session
         },
         subject: {
           type: 'object',
-          description: 'What the item covers.',
           properties: {
-            kind: {
-              type: 'string',
-              enum: ['requirement-set', 'reviewer-report'],
-              description: 'The kind of work the item covers.',
-            },
-            path: { type: 'string', description: 'The requirement set the item covers, relative to the workspace root.' },
-            repo: { type: 'string', description: 'The repository the work happened in, as a directory.' },
-            branch: { type: 'string', description: 'The feature branch the work is on.' },
-            upstream: { type: 'string', description: 'The branch the feature branch is based on, such as main.' },
-            base: { type: 'string', description: 'The base revision of the work.' },
-            head: { type: 'string', description: 'Full candidate commit SHA, required when recording evidence or accepting a review.' },
-          },
-          required: ['kind'],
-          additionalProperties: false,
+            revision: { type: 'integer' }, digest: { type: 'string', description: 'Optional; Host computes and verifies this digest.' },
+            components: { type: 'array', items: { type: 'object', additionalProperties: false,
+              properties: {
+                id: { type: 'string' }, repo: { type: 'string', description: 'Absolute Coordinator Git root' },
+                base: { type: 'string' }, head: { type: 'string' },
+                scope: { type: 'array', items: { type: 'string' }, description: 'Exact files or directory prefixes ending in /' },
+              }, required: ['id', 'repo', 'base', 'head', 'scope'] } },
+          }, required: ['revision', 'components'], additionalProperties: false,
         },
     },
     output: {
@@ -139,9 +132,9 @@ export function createReviewEngine(ctx, { optionalService, callingAgent, session
                 title: { type: 'string' },
                 state: { type: 'string' },
                 subject: { type: 'object' },
-                claims: { type: 'array' },
+                evidence: { type: 'array' },
                 findings: { type: 'array' },
-                roleEvidence: { type: 'object' },
+                approval: { type: 'object' }, policyDigest: { type: 'string' },
                 acceptanceReason: { type: 'string' },
                 provenance: { type: 'object' },
               },
@@ -190,14 +183,12 @@ export function createReviewEngine(ctx, { optionalService, callingAgent, session
           for (const item of value.items) lines.push(`  ${item.id} — ${item.state}${item.acceptanceReason ? ` — ${item.acceptanceReason}` : ''}`)
         }
         if (value.op === 'show') {
-          lines.push(`  ${value.item.id} — ${value.item.state} — ${value.item.claims.length} claim(s), ${value.item.findings.length} finding(s)`)
+          lines.push(`  ${value.item.id} — ${value.item.state} — ${value.item.evidence.length} claim(s), ${value.item.findings.length} finding(s)`)
           if (value.item.acceptanceReason) lines.push(`  ${value.item.acceptanceReason}`)
-          for (const [role, entry] of Object.entries(value.item.roleEvidence ?? {})) {
-            lines.push(`  ${role} at ${entry.head}: ${entry.claims.map(({ id, verdict }) => `${id}=${verdict}`).join(', ') || 'no claims'}`)
-          }
+          lines.push(JSON.stringify(value.item))
         }
         if (value.op === 'record' || value.op === 'attest' || value.op === 'open') {
-          lines.push(`  wrote ${value.written}`)
+          lines.push(`  wrote ${value.written} ${value.item.state} digest=${value.item.subject.digest} ${value.item.acceptanceReason ?? ''}`)
         }
         return [textBlock(lines.join('\n'))]
       },
@@ -231,12 +222,17 @@ export function createReviewEngine(ctx, { optionalService, callingAgent, session
         const dispatch = await import('../../specialist-dispatch.js')
         binding = dispatch.getSpecialistAssignment(agent.id)
         if (!binding?.reviewId || binding.role !== role || args.id !== binding.reviewId
-          || args.subject?.head?.toLowerCase() !== binding.sha
+          || args.digest !== binding.digest
           || !sessionRoot || resolvePath(realpathSync.native(sessionRoot)) !== resolvePath(binding.workspace)
           || await dispatch.readCheckoutHead(binding.workspace, exec.signal) !== binding.sha) {
           throw new Error('swarm_review specialist evidence must match its assigned queue item, worktree and candidate SHA')
         }
-        await dispatch.assertCleanCheckout(binding.workspace, exec.signal)
+        const delivery = await import('./delivery.mjs')
+        for (const entry of binding.components) await delivery.verifyCheckout(entry, exec.signal)
+        delivery.verifyBinding(binding)
+        if (!args.claims?.every(claim => binding.criteria.some(c => c.id === claim.id))) {
+          throw new Error('Cannot submit an unassigned check')
+        }
       }
       const root = writing
         ? review.resolveReviewWriteRoot(args?.root, binding?.queueRoot ?? sessionRoot, op === 'open')
@@ -257,8 +253,11 @@ export function createReviewEngine(ctx, { optionalService, callingAgent, session
         return { op, root, item, degraded: false, degradedReason: '' }
       }
       if (writing) {
-        if (binding && review.readItem(root, binding.reviewId)?.subject.base !== binding.base) {
-          throw new Error('Review base changed after dispatch; request a fresh binding.')
+        if (op === 'open') {
+          const model = await import('./package.mjs')
+          const delivery = await import('./delivery.mjs')
+          const subject = review.normalizeSubject({ ...args.subject, digest: args.subject?.digest ?? model.packageDigest(args.subject) })
+          await delivery.validateComponents(root, subject, exec.signal)
         }
         const request = {
           id: args?.id,
@@ -267,7 +266,7 @@ export function createReviewEngine(ctx, { optionalService, callingAgent, session
           findings: args?.findings,
           title: args?.title,
           subject: args?.subject,
-          session: args?.session,
+          digest: args.digest, previousDigest: args.previousDigest,
         }
         const actor = { role, id: agent?.id, bound: binding !== undefined, policyDigest: binding?.policyDigest }
         const recorded = op === 'open' ? review.openReview(root, { ...request, criteria: args.criteria }, actor)
@@ -290,42 +289,43 @@ export function createReviewEngine(ctx, { optionalService, callingAgent, session
 export function buildReviewCommands(ctx, role, binding, helpers) {
   const { callingAgent, textBlock } = helpers
   const engine = createReviewEngine(ctx, helpers)
-  const { claims: legacyClaims, findings: legacyFindings, id, title, subject: legacySubject } = engine.fields
+  const { claims: legacyClaims, findings: legacyFindings, id, title, subject } = engine.fields
   const claims = { ...legacyClaims, items: { ...legacyClaims.items, required: ['id', 'verdict', 'evidence'] } }
   const findings = { ...legacyFindings, items: { ...legacyFindings.items, required: ['id', 'severity', 'summary', 'open'] } }
-  const subject = { ...legacySubject, required: ['kind', 'head'] }
+  const digest = { type: 'string', description: 'Exact package digest returned by open' }
   const command = (name, description, properties, required, execute) => ({
     name, description, parameters: { type: 'object', additionalProperties: false, properties, required },
     output: engine.output, execute,
   })
   if (role === 'coordinator') return [
-    command('swarm_review_open', 'Use a new ID. For role-specific acceptance give every requirement checks covering every required role: static Reviewer checks, execution Tester checks. Only omit checks for legacy shared verdicts.', {
-      id, title, subject, criteria: { type: 'array', minItems: 1, items: { type: 'object', additionalProperties: false,
+    command('swarm_review_open', 'Open revision 1 or replace with revision +1 using previousDigest and identical criteria. Assign explicit component IDs to each check.', {
+      id, title, subject, previousDigest: digest, criteria: { type: 'array', minItems: 1, items: { type: 'object', additionalProperties: false,
         properties: { id: { type: 'string' }, description: { type: 'string', description: 'Observable acceptance condition' },
           checks: { type: 'array', minItems: 1, description: 'Atomic obligations. Each check ID must be unique and distinct from requirement IDs.',
-            items: { type: 'object', additionalProperties: false, required: ['id', 'role', 'description'], properties: {
+            items: { type: 'object', additionalProperties: false, required: ['id', 'role', 'description', 'components'], properties: {
+              components: { type: 'array', items: { type: 'string' } },
               id: { type: 'string' }, role: { type: 'string', enum: ['reviewer', 'tester'] }, description: { type: 'string' },
             } } },
           roles: { type: 'array', minItems: 1, items: { type: 'string', enum: ['reviewer', 'tester'] } } },
-        required: ['id', 'description', 'roles'] } },
+        required: ['id', 'description', 'roles', 'checks'] } },
     }, ['id', 'subject', 'criteria'], (args, exec) => engine.execute({ ...args, op: 'open' }, exec)),
     command('swarm_review_accept', 'Accept the exact candidate only when independent required evidence passes.', {
-      id, sha: { type: 'string', description: 'Full candidate SHA' },
-    }, ['id', 'sha'], (args, exec) => engine.execute({ op: 'record', id: args.id, state: 'accepted', subject: { head: args.sha } }, exec)),
-    { name: 'swarm_review_integrate', description: 'Fast-forward the Coordinator checkout to the exact accepted SHA. Retain the review and policy files. Divergent history requires a new candidate.',
-      parameters: { type: 'object', additionalProperties: false, properties: { id, sha: { type: 'string' } }, required: ['id', 'sha'] },
-      output: { schema: { type: 'object', properties: { id: { type: 'string' }, previousHead: { type: 'string' }, head: { type: 'string' }, status: { type: 'string' }, policyDigest: { type: 'string' } }, required: ['id', 'previousHead', 'head', 'status', 'policyDigest'], additionalProperties: false },
-        render: (_args, value) => [textBlock(`Integrated accepted review ${value.id}: ${value.previousHead} -> ${value.head}`)] },
+      id, digest,
+    }, ['id', 'digest'], (args, exec) => engine.execute({ op: 'record', id: args.id, state: 'accepted', digest: args.digest }, exec)),
+    { name: 'swarm_review_integrate', description: 'Deliver an accepted digest once. Single component: exact fast-forward; multiple: manifest-only receipt, no Git merge.',
+      parameters: { type: 'object', additionalProperties: false, properties: { id, digest }, required: ['id', 'digest'] },
+      output: { schema: { type: 'object', properties: { digest, id: { type: 'string' }, previousHead: { type: 'string' }, head: { type: 'string' }, status: { type: 'string' }, policyDigest: { type: 'string' } }, required: ['id', 'previousHead', 'head', 'status', 'policyDigest'], additionalProperties: false },
+        render: (_args, value) => [textBlock(`${value.status} accepted review ${value.id}: ${value.previousHead} -> ${value.head}`)] },
       async execute(args, exec) {
         const dispatch = await import('../../specialist-dispatch.js')
-        return dispatch.integrateAcceptedReview(ctx, callingAgent(exec), args.id, args.sha, exec.signal)
+        return dispatch.integrateAcceptedReview(ctx, callingAgent(exec), args.id, args.digest, exec.signal)
       } },
   ]
   if (!binding?.reviewId || !['reviewer', 'tester'].includes(role)) return []
-  const bound = { id: binding.reviewId, subject: { head: binding.sha } }
-  if (role === 'tester') return [command('swarm_review_attest', 'Submit Tester claims for your assigned candidate. The Host supplies the item and SHA.',
+  const bound = { id: binding.reviewId, digest: binding.digest }
+  if (role === 'tester') return [command('swarm_review_attest', 'Submit Tester claims for your assigned candidate. The Host supplies the package and bindings.',
     { claims }, ['claims'], (args, exec) => engine.execute({ ...bound, op: 'attest', claims: args.claims }, exec))]
-  return [command('swarm_review_record', 'Submit Reviewer claims and findings for your assigned candidate.',
+  return [command('swarm_review_record', 'Submit checks and finding updates. Close an existing finding by ID with unchanged severity, resolution summary and open=false; omission preserves it.',
     { claims, findings }, ['claims', 'findings'], (args, exec) => engine.execute({ ...bound, op: 'record',
       state: args.claims.some(c => c.verdict === 'not-met' || c.verdict === 'not-demonstrated') || args.findings.some(f => f.open && f.severity !== 'non-blocking') ? 'changes-requested' : 'in-review',
       claims: args.claims, findings: args.findings }, exec))]

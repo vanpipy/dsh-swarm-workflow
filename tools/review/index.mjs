@@ -18,7 +18,6 @@ export {
   STATES,
   VERDICTS,
   SEVERITIES,
-  SUBJECT_KINDS,
   normalizeClaim,
   normalizeFinding,
   normalizeItem,

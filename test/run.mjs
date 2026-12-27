@@ -37,6 +37,8 @@ const suites = [
   'swarm-tools.test.mjs',
   'experiment-sessions.test.mjs',
   'swarm-graph.test.mjs',
+  'package-model.test.mjs',
+  'package-flow.test.mjs',
   'review-queue.test.mjs',
   'review-queue-page.test.mjs',
   'settings-config.test.mjs',

@@ -461,17 +461,20 @@ window.__ModuleLoader__.load({
       const title = typeof raw.title === 'string' && raw.title !== '' ? raw.title : id;
       const subject = raw.subject && typeof raw.subject === 'object' ? raw.subject : {};
       const provenance = raw.provenance && typeof raw.provenance === 'object' ? raw.provenance : {};
-      const claims = Array.isArray(raw.claims) ? raw.claims : [];
+      const components = Array.isArray(subject.components) ? subject.components : [];
+      const claims = Array.isArray(raw.evidence) ? raw.evidence.map(entry => ({
+        id: entry.checkId + ' (' + entry.role + ')', verdict: entry.verdict, evidence: entry.evidence,
+      })) : Array.isArray(raw.claims) ? raw.claims : [];
       const findings = Array.isArray(raw.findings) ? raw.findings : [];
       return {
         id,
         title,
-        subjectPath: typeof subject.path === 'string' ? subject.path : '',
-        repoDir: typeof subject.repo === 'string' ? subject.repo : '',
+        subjectPath: components.length ? 'r' + subject.revision + ' ' + subject.digest : typeof subject.path === 'string' ? subject.path : '',
+        repoDir: components.length ? components[0].repo : typeof subject.repo === 'string' ? subject.repo : '',
         repoBranch: typeof subject.branch === 'string' ? subject.branch : '',
         repoUpstream: typeof subject.upstream === 'string' ? subject.upstream : '',
-        repoBase: typeof subject.base === 'string' ? subject.base : '',
-        repoHead: typeof subject.head === 'string' ? subject.head : '',
+        repoBase: components.length ? components.map(c => c.id + ': ' + c.base).join(', ') : typeof subject.base === 'string' ? subject.base : '',
+        repoHead: components.length ? components.map(c => c.id + ': ' + c.head).join(', ') : typeof subject.head === 'string' ? subject.head : '',
         state: typeof raw.state === 'string' ? raw.state : '',
         claims: claims.map((claim) => ({
           id: claim && typeof claim.id === 'string' ? claim.id : '',

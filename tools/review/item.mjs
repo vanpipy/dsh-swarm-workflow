@@ -1,3 +1,4 @@
+import { PACKAGE_SCHEMA, normalizePackageSubject, packageDigest } from './package.mjs'
 /**
  * The item's shape.
  *
@@ -11,7 +12,7 @@
  */
 
 /** the schema every queue item carries */
-export const SCHEMA = 'swarm.review/1'
+export const SCHEMA = PACKAGE_SCHEMA
 
 /** the states a queue item may be in */
 export const STATES = ['needs-review', 'in-review', 'changes-requested', 'accepted', 'stale']
@@ -23,7 +24,7 @@ export const VERDICTS = ['met', 'not-met', 'not-demonstrated', 'not-in-scope']
 export const SEVERITIES = ['blocking', 'material', 'non-blocking']
 
 /** the kinds of work a queue item may cover */
-export const SUBJECT_KINDS = ['requirement-set', 'reviewer-report']
+
 
 /**
  * Refuse a value that is not in a list, and say what was allowed.
@@ -85,24 +86,10 @@ export function normalizeFinding(raw) {
   }
 }
 
-/**
- * Normalize the subject: what the item covers, and where that work lives.
- *
- * @param {unknown} raw - the subject the caller supplied.
- * @returns {object} the subject, with every field present.
- */
 export function normalizeSubject(raw) {
-  const subject = raw !== null && typeof raw === 'object' ? raw : {}
-  const kind = subject.kind === undefined ? 'requirement-set' : subject.kind
-  return {
-    kind: oneOf('the subject kind', kind, SUBJECT_KINDS),
-    path: typeof subject.path === 'string' ? subject.path : '',
-    repo: typeof subject.repo === 'string' ? subject.repo : '',
-    branch: typeof subject.branch === 'string' ? subject.branch : '',
-    upstream: typeof subject.upstream === 'string' ? subject.upstream : '',
-    base: typeof subject.base === 'string' && subject.base !== '' ? subject.base : null,
-    head: typeof subject.head === 'string' && subject.head !== '' ? subject.head : null,
-  }
+  const subject = normalizePackageSubject(raw)
+  if (subject.digest !== packageDigest(subject)) throw new Error('Package digest mismatch')
+  return subject
 }
 
 /**
@@ -131,32 +118,14 @@ export function normalizeProvenance(raw) {
  * @returns {object} the item, in the shape of the contract.
  */
 export function normalizeItem(raw, id) {
-  const item = raw !== null && typeof raw === 'object' ? raw : {}
-  const claims = Array.isArray(item.claims) ? item.claims.map((claim) => normalizeClaim(claim)) : []
-  const findings = Array.isArray(item.findings) ? item.findings.map((finding) => normalizeFinding(finding)) : []
-  const title = typeof item.title === 'string' && item.title.trim() !== '' ? item.title.trim() : id
-  const roleEvidence = {}
-  for (const role of ['reviewer', 'tester']) {
-    const entry = item.roleEvidence?.[role]
-    if (typeof entry?.session !== 'string' || typeof entry.head !== 'string'
-      || typeof entry.policy !== 'string' || !Array.isArray(entry.claims)) continue
-    roleEvidence[role] = {
-      session: entry.session,
-      head: entry.head,
-      policy: entry.policy,
-      claims: entry.claims.map(normalizeClaim),
-      findings: Array.isArray(entry.findings) ? entry.findings.map(normalizeFinding) : [],
-    }
+  if (raw?.schema !== SCHEMA || raw.id !== id || !Array.isArray(raw.evidence) || !Array.isArray(raw.findings)) {
+    throw new Error('Expected swarm.review/2 package item; historic items are read-only archives')
   }
   return {
-    schema: SCHEMA,
-    id,
-    title,
-    subject: normalizeSubject(item.subject),
-    state: oneOf('the item state', item.state, STATES),
-    claims,
-    findings,
-    ...(Object.keys(roleEvidence).length > 0 ? { roleEvidence } : {}),
-    provenance: normalizeProvenance(item.provenance),
+    schema: SCHEMA, id, title: raw.title || id, subject: normalizeSubject(raw.subject),
+    state: oneOf('the item state', raw.state, STATES), policyDigest: raw.policyDigest,
+    evidence: raw.evidence, findings: raw.findings.map(normalizeFinding),
+    provenance: normalizeProvenance(raw.provenance),
+    ...(raw.approval ? { approval: raw.approval } : {}),
   }
 }

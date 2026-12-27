@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply, getSpecialistAssignment } from '../specialist-dispatch.js'
-import { recordReview } from '../tools/review/store.mjs'
+import { openReview } from '../tools/review/store.mjs'
 import { inspectionTool } from '../tools/review/inspect.mjs'
 
 // Exercise the registered tools with real Git and queue checks, stopping at Host activation.
@@ -37,12 +37,13 @@ try {
   const roles = ['reviewer', 'tester']
   const requirements = join(workspace, '.agents', 'requirements')
   mkdirSync(requirements, { recursive: true })
-  recordReview(workspace, { id: 'stale', state: 'in-review', subject: { kind: 'requirement-set', head: 'a'.repeat(40) } })
-  for (const role of roles) {
-    recordReview(workspace, { id: role, state: 'in-review', subject: { kind: 'requirement-set', base, head: sha } })
-    writeFileSync(join(requirements, `${role}.acceptance.json`), JSON.stringify({
-      schema: 'swarm.acceptance/1', criteria: [{ id: 'AC-1', roles: [role] }],
-    }))
+  for (const role of [...roles, 'stale']) {
+    const assigned = role === 'stale' ? 'tester' : role
+    openReview(workspace, { id: role, subject: { revision: 1, components: [
+      { id: 'app', repo: workspace, base, head: role === 'stale' ? base : sha, scope: ['scope.txt'] },
+    ] }, criteria: [{ id: 'AC-1', description: 'Check app', roles: [assigned], checks: [
+      { id: 'check', role: assigned, description: 'Read app', components: ['app'] },
+    ] }] }, { role: 'coordinator', id: agent.id })
   }
   const signal = new AbortController().signal
   const dispatch = (role, options, parent = agent) => tools.get(`swarm_delegate_${role}`).execute(
@@ -60,7 +61,7 @@ try {
     assert.match(tools.get(`swarm_delegate_${role}`).parameters.properties.review_id.description, /empty string/)
     const bound = await dispatch(role, { review_id: role })
     assert.equal(bound.reviewId, role)
-    assert.deepEqual(bound.criteria, [{ id: 'AC-1', roles: [role] }])
+    assert.deepEqual(bound.criteria, [{ requirementId: 'AC-1', id: 'check', role, description: 'Read app', components: ['app'] }])
     assert.match(bound.policyDigest, /^[a-f0-9]{64}$/)
     assert.equal(getSpecialistAssignment(starts.at(-1).childId).reviewId, role)
     const child = { id: starts.at(-1).childId }
@@ -80,9 +81,9 @@ try {
     const file = join(workspace, '.agents', 'reviews', `${role}.json`)
     const original = readFileSync(file, 'utf8')
     const changed = JSON.parse(original)
-    changed.subject.base = sha
+    changed.subject.components[0].base = sha
     writeFileSync(file, JSON.stringify(changed))
-    await assert.rejects(inspect('diff'), /binding changed/)
+    await assert.rejects(inspect('diff'), /digest mismatch/)
     writeFileSync(file, original)
     checks += 9
     checks += 5

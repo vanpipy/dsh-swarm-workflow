@@ -212,7 +212,7 @@ replace the Host's native validator, executor or approval service. Disable
 | `swarm_graph` | answer coverage, conflicts, critical path, frontier, and expansion questions from `.agents/` artefacts | tool registry; board is optional |
 | `swarm_review` | read-only queue queries: scan, list and show | tool registry |
 | `swarm_review_open`, `swarm_review_accept`, `swarm_review_integrate` | Coordinator-only setup, acceptance and exact integration | coordinator preset |
-| `swarm_review_inspect` | bound Reviewer and Tester: `status` (checkout, clean flag, criteria), `files` and `diff` (full `subject.base` SHA required); follow `nextOffset` until null | specialist assignment, read-only |
+| `swarm_review_inspect` | bound Reviewer and Tester: `status` (checkout, clean flag, criteria), `files` and `diff` (select `componentId`); follow `nextOffset` until null | specialist assignment, read-only |
 | `swarm_review_record`, `swarm_review_attest` | bound Reviewer and Tester evidence respectively | specialist assignment |
 | `swarm_skills` | list the skills a session can load: the plugin's own and the project's | tool registry |
 | `/swarm` | print the live capability block and available role/craft skill paths | command registry |
@@ -226,33 +226,28 @@ not the candidate worktree; the child can only submit evidence for that bound it
 An unbound specialist reports to the Coordinator without a queue write.
 
 For queue-based acceptance, use the Coordinator's `swarm_review_open` tool with
-a new item ID, `subject.head` and the criteria below. It creates the policy at
+a new item ID, `subject: {revision:1,components:[{id,repo,base,head,scope}]}` and criteria. Use the absolute Coordinator root for repo, full commit IDs, and relative files or directory prefixes ending in `/` for scope. It creates the policy at
 `.agents/requirements/<id>.acceptance.json` and opens the queue item. Give every
 required criterion an observable description and its evidence roles:
 
 ```json
 {
-  "schema": "swarm.acceptance/2",
+  "schema": "swarm.acceptance/3",
   "criteria": [
     {"id": "R2", "description": "Invalid input is covered and the suite passes",
      "roles": ["reviewer", "tester"], "checks": [
-       {"id": "R2.assertions", "role": "reviewer", "description": "Inspect assertions for exact errors and unchanged inputs"},
-       {"id": "R2.run", "role": "tester", "description": "Run the suite and report command and exit status"},
-       {"id": "R2.boundary", "role": "tester", "description": "Probe invalid input independently on frozen state"}
+       {"id": "R2.assertions", "role": "reviewer", "components": ["app"], "description": "Inspect assertions for exact errors and unchanged inputs"},
+       {"id": "R2.run", "role": "tester", "components": ["app"], "description": "Run the suite and report command and exit status"},
+       {"id": "R2.boundary", "role": "tester", "components": ["app"], "description": "Probe invalid input independently on frozen state"}
      ]}
   ]
 }
 ```
 
-Pass only the `criteria` array alongside the review ID and subject. Providing
-`checks` selects v2 for the whole policy. Each requirement must cover every
-declared role. Check IDs are globally unique and distinct from requirement IDs.
-The Coordinator verifies that the checks together prove the original requirement;
-the Host validates assignments, not the meaning of free text. Omitting checks
-everywhere retains v1 shared criteria; old records are not silently reinterpreted.
+Pass only the `criteria` array alongside the review ID and subject. Each check names its component IDs; joint checks name all inputs. Every required role and component must be covered. Check IDs are globally unique and distinct from requirement IDs. Legacy records remain untouched and are reported as unsupported by the queue. Prepare clean registered worktrees for each head in the same repository. Pass one as the delegate workspace; the Host resolves the others by exact SHA.
 
 Dispatch binds the full policy digest but assigns only the role's checks. Submit
-claims by check ID, not parent ID. A retry replaces that role's entire claim set.
+claims by check ID, not parent ID. A retry updates only submitted checks. Reviewer findings describe the whole package.
 In v2 `swarm_review show` distinguishes `evidence-pending` (obtain missing proof)
 from `changes-requested` (demonstrated failure or unresolved material finding).
 `ready-for-acceptance` still requires explicit Coordinator approval. Only the
@@ -260,15 +255,13 @@ latter can proceed; missing, stale and out-of-scope claims never count as passes
 Reviewer writes claims and findings with `swarm_review_record`; Tester submits
 claims independently with `swarm_review_attest` and cannot change review state. Every required
 role must record a `met` claim with nonblank evidence for each assigned criterion
-at that SHA. The Coordinator then uses `swarm_review_accept` without replacing
-evidence and `swarm_review_integrate` to fast-forward to the exact accepted commit.
-The latter retains the queue and writes a policy/evidence snapshot under
-`.agents/integrations/`. It rejects divergent history rather than silently creating
-an unreviewed commit. Direct Git access is not locked down; Git integration outside
-this command is not an accepted integration receipt. A new SHA clears both roles' evidence; changing the policy requires fresh
-evidence. Approvals that no longer pass this gate, including historical approvals
-without role evidence, are displayed as `stale` without rewriting them. `list`
-and `scan` report damaged items separately.
+on the bound inputs. Pass id and the returned digest to swarm_review_accept and
+swarm_review_integrate. Single-component delivery fast-forwards exactly. Multiple
+components produce a manifest-only receipt under .agents/integrations/ without
+changing Git HEAD. Never treat it as a merge. For a fix use swarm_review_open
+with the same ID, previousDigest, revision +1 and identical policy. The Host
+archives the old revision, clears approval and retains only passing evidence for
+unchanged check inputs. New policy requires a new ID.
 
 Primitives wait for their services and register when a provider becomes
 available. A missing service removes only its own primitive. The capability

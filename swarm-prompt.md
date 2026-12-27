@@ -83,30 +83,26 @@ change, not as a ritual.
 
 ### The review queue and the board
 
-Open with `swarm_review_open`: new ID, `subject.head` (full SHA), criteria
-`[{id, description, roles, checks: [{id, role, description}]}]`. Keep user IDs;
+Open with `swarm_review_open`: new ID, subject `{revision:1, components:[{id,repo,base,head,scope}]}` (Coordinator root, full SHAs and relative files or directory prefixes ending in /). Use criteria
+`[{id, description, roles, checks: [{id, role, description, components}]}]`. Keep user IDs;
 give each check a distinct ID. Cover every required role per requirement.
-Assign static inspection to Reviewer, execution to Tester. Check the union covers
+Bind each check to its exact component IDs, including joint checks. Assign static inspection to Reviewer, execution to Tester. Check the union covers
 the full requirement. Retry missing proof; fix demonstrated defects. Never drop a
 check to pass. Pass `review_id` to required roles; dispatch binds
-policy and SHA. Reviewers use `swarm_review_record`, Testers `swarm_review_attest`.
+policy and package. Use one clean registered worktree per head. Reviewers use `swarm_review_record`, Testers `swarm_review_attest`.
 Use `swarm_review_accept` only after every required role has demonstrated every
-assigned criterion, then `swarm_review_integrate` for exact-SHA fast-forward.
+assigned criterion, then `swarm_review_integrate`. Pass id and package digest to both. One component fast-forwards; multiple produce a manifest-only receipt, never a merge.
 If divergent, verify a new candidate; do not bypass the gate with cherry-pick.
 Retain policy, item and receipt. Direct Git is not an accepted integration.
 
 ### Recovery after a failed candidate
 
 When any required claim is `not-met` or a blocking/material finding is open,
-keep that candidate and its queue item as evidence. Do not repair the same
-checkout in place or reuse its claims. First record the queue as
-`changes-requested`, then make one explicit negative-gate check by attempting
-`swarm_review_accept` for the failed SHA and retain the refusal (or the
-queue-state error). Only after that failure is recorded, dispatch the fix
-against a new full SHA and a new review item. Verify the new item is open,
-the Reviewer and Tester bindings both name the new SHA, and all required
-claims are renewed before accepting or integrating it. A changed SHA always
-invalidates the prior candidate's evidence.
+preserve the checkout and capture the refusal from swarm_review_accept for the
+failed digest before repair. Reopen the same ID using previousDigest, revision +1
+and identical criteria. Only passing checks on unchanged inputs survive. Inspect
+remaining gaps; redispatch for changed and joint checks and resolve open findings.
+A new policy needs a new ID and entirely fresh evidence.
 
 Before every specialist dispatch, confirm three things in order: the queue
 item exists in the Coordinator checkout, the candidate SHA is the full SHA

@@ -1,0 +1,123 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { apply, getSpecialistAssignment } from '../specialist-dispatch.js'
+import { buildReviewCommands } from '../index.js'
+import { inspectionTool } from '../tools/review/inspect.mjs'
+import { verifyBinding } from '../tools/review/delivery.mjs'
+import { readItem } from '../tools/review/store.mjs'
+
+// Real Git; only the Host activation boundary is simulated.
+const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'package-flow-')))
+const repo = join(dir, 'main')
+const a = join(dir, 'a'), b = join(dir, 'b')
+const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+function commit(cwd, file, content) {
+  writeFileSync(join(cwd, file), content)
+  git(cwd, 'add', file)
+  git(cwd, '-c', 'user.name=Pilot', '-c', 'user.email=pilot@example.invalid', 'commit', '-qm', content)
+  return git(cwd, 'rev-parse', 'HEAD')
+}
+const tools = new Map(), cleanups = []
+const parent = { id: 'lead', session: { header: {}, cwd: repo }, ctx: { preset: 'swarm-coordinator', effect: fn => cleanups.push(fn()) } }
+let child
+const ctx = {
+  effect: fn => fn(), tools: { register: tool => tools.set(tool.name, tool) },
+  agentPresets: { composedPreset: c => c.preset },
+  workingDirectory: { host: () => undefined, ensure: agent => agent.session.cwd, get: session => session.cwd },
+  subagents: { rootOf: () => parent, startActivation({ childId, cwd, agentPreset }) {
+    child = { id: childId, session: { header: { origin: 'subagent' }, cwd }, ctx: { preset: agentPreset } }
+    return { name: agentPreset }
+  } },
+}
+apply(ctx)
+const signal = new AbortController().signal
+const run = (name, args) => tools.get(`swarm_review_${name}`).execute(args, { agent: parent, signal })
+const id = 'dual'
+const dispatch = async (role, workspace, sha) => {
+  await tools.get(`swarm_delegate_${role}`).execute({ workspace, sha, review_id: id, prompt: 'check', description: 'check' }, { agent: parent, signal })
+  const agent = child
+  const binding = getSpecialistAssignment(agent)
+  const [command] = buildReviewCommands(ctx, role, binding)
+  return {
+    agent, binding,
+    diff: componentId => inspectionTool(binding).execute({ action: 'diff', componentId }, { agent, signal }),
+    submit: (claims, findings = []) => command.execute(role === 'reviewer' ? { claims, findings } : { claims }, { agent, signal }),
+  }
+}
+const claim = (id, verdict = 'met') => ({ id, verdict, evidence: `fixture check: ${id}` })
+try {
+  git(dir, 'init', '-q', repo)
+  const base = commit(repo, 'common', 'base')
+  for (const cwd of [a, b]) git(repo, 'worktree', 'add', '--quiet', '--detach', cwd, base)
+  const first = commit(a, 'a.txt', 'Alpha')
+  const second = commit(b, 'b.txt', 'Beta')
+  const components = [{ id: 'a', repo, base, head: first, scope: ['a.txt'] }, { id: 'b', repo, base, head: second, scope: ['b.txt'] }]
+  const criteria = [{ id: 'R', description: 'Both work', roles: ['reviewer', 'tester'], checks: [
+    { id: 'A', role: 'reviewer', description: 'Inspect A', components: ['a'] },
+    { id: 'B', role: 'reviewer', description: 'Inspect B', components: ['b'] },
+    { id: 'joint', role: 'tester', description: 'Exercise both', components: ['a', 'b'] },
+  ] }]
+  const open = (revision, previousDigest) => run('open', { id, subject: { revision, components }, previousDigest, criteria })
+  const read = () => readItem(repo, id)
+  components[1].scope = ['wrong']
+  await assert.rejects(open(1), /outside/)
+  components[1].scope = ['b.txt']
+  const { item } = await open(1)
+  const previous = item.subject.digest
+  assert.equal(item.schema, 'swarm.review/2')
+  const reviewer = await dispatch('reviewer', a, first)
+  const tester = await dispatch('tester', b, second)
+  await assert.rejects(reviewer.diff('unknown'), /componentId/)
+  await assert.rejects(reviewer.diff(undefined), /componentId/)
+  assert.match((await reviewer.diff('a')).text, /\+Alpha/)
+  assert.match((await reviewer.diff('b')).text, /\+Beta/)
+  await assert.rejects(tester.submit([claim('A')]), /unassigned/)
+  await assert.rejects(tester.submit([{ ...claim('joint'), evidence: ' ' }]), /Invalid/)
+  await assert.rejects(tester.submit([claim('joint'), claim('joint')]), /duplicate/)
+  await reviewer.submit([claim('A'), claim('B')], [{ id: 'defect', severity: 'material', summary: 'Beta', open: true }])
+  await tester.submit([claim('joint', 'not-met')])
+  await assert.rejects(run('accept', { id, digest: previous }), /changes-requested.*findings.*joint/)
+  assert.deepEqual(read().evidence.find(e => e.checkId === 'joint').bindings.map(e => e.head), [first, second])
+  components[1].head = commit(b, 'b.txt', 'Fixed')
+  await assert.rejects(reviewer.submit([claim('B')]), /candidate SHA changed/)
+  await assert.rejects(open(2, 'stale'), /previousDigest/)
+  const { item: revised } = await open(2, previous)
+  const digest = revised.subject.digest
+  assert.notEqual(digest, previous)
+  assert.deepEqual(revised.evidence.map(e => e.checkId), ['A'])
+  assert.equal(revised.evidence[0].session, reviewer.agent.id)
+  assert.throws(() => verifyBinding(reviewer.binding), /binding changed/)
+  await assert.rejects(reviewer.diff('a'), /binding changed/)
+  await assert.rejects(run('accept', { id, digest: previous }), /stale/)
+  const fresh = await dispatch('reviewer', a, first)
+  assert.deepEqual(fresh.binding.criteria.map(c => c.id), ['B'])
+  await assert.rejects(fresh.submit([claim('A')]), /unassigned/)
+  await fresh.submit([claim('B')])
+  await assert.rejects(run('accept', { id, digest }), /open Reviewer findings/)
+  await fresh.submit([claim('B')], [{ id: 'defect', severity: 'material', summary: 'Verified fix', open: false }])
+  await assert.rejects(run('accept', { id, digest }), /joint/)
+  const retry = await dispatch('tester', b, components[1].head)
+  await retry.submit([claim('joint')])
+  assert.equal(read().acceptanceReason, 'ready-for-acceptance')
+  await assert.rejects(run('integrate', { id, digest }), /currently accepted/)
+  await run('accept', { id, digest })
+  await assert.rejects(fresh.submit([claim('B')]), /binding changed/)
+  const result = await run('integrate', { id, digest })
+  assert.equal(result.status, 'manifest-only')
+  assert.equal(git(repo, 'rev-parse', 'HEAD'), base)
+  assert.deepEqual(await run('integrate', { id, digest }), result)
+  assert.equal(readdirSync(join(repo, '.agents', 'integrations')).length, 1)
+  const file = join(repo, '.agents', 'reviews', `${id}.json`)
+  const changed = JSON.parse(readFileSync(file, 'utf8'))
+  changed.evidence[0].bindings[0].head = second
+  writeFileSync(file, JSON.stringify(changed))
+  assert.equal(read().state, 'stale')
+  await assert.rejects(run('integrate', { id, digest }), /currently accepted/)
+  console.log('SUITE CHECKS: 31')
+} finally {
+  for (const cleanup of cleanups) cleanup()
+  rmSync(dir, { recursive: true, force: true })
+}

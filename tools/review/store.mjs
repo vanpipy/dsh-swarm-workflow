@@ -10,10 +10,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 
-import { normalizeItem, STATES } from './item.mjs'
-import { repoFacts } from './repo.mjs'
-import { findProposal } from './scan.mjs'
-import { assessEvidence, assertAcceptanceEvidence, assertPolicyBinding, captureEvidence, readAcceptancePolicy } from './acceptance.mjs'
+import { normalizeFinding, normalizeItem, normalizeSubject, SCHEMA, STATES } from './item.mjs'
+import { ACCEPTANCE_SCHEMA, packageDigest } from './package.mjs'
+import { assessEvidence, approvalDigest, compilePolicy, currentEvidence, digestOf, captureEvidence, readAcceptancePolicy } from './acceptance.mjs'
 
 /** the directory that marks a workspace root */
 export const SWARM_DIR = '.agents'
@@ -26,7 +25,7 @@ export const MAX_PARENTS = 5
 
 /** the shape an id may take: the base name of the item's own file */
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
-const COMMIT_PATTERN = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i
+
 
 function statIfPresent(file) {
   try {
@@ -180,23 +179,18 @@ export function readItem(root, id) {
   const file = itemPath(root, id)
   if (!checkedQueueDir(root) || !checkedEntry(file, false)) return null
   const item = readItemFile(file, path.basename(file, '.json'))
+  const policy = readAcceptancePolicy(root, id, item.subject)
+  if (!policy || policy.digest !== item.policyDigest) return { ...item, state: 'stale', acceptanceReason: 'Policy changed or missing' }
+  const assessment = assessEvidence(policy, item)
   if (item.state === 'accepted') {
-    try {
-      assertAcceptanceEvidence(root, item.id, item.subject.head, item.roleEvidence)
-    } catch (error) {
-      return { ...item, state: 'stale', acceptanceReason: error.message }
+    if (assessment.status !== 'ready-for-acceptance' || !item.approval?.session || item.approval.digest !== approvalDigest(item)) {
+      return { ...item, state: 'stale', acceptanceReason: 'Acceptance evidence changed' }
     }
+    return item
   }
-  if (['in-review', 'changes-requested'].includes(item.state) && item.subject.head) {
-    const policy = readAcceptancePolicy(root, item.id)
-    if (policy?.requirements) {
-      const assessment = assessEvidence(policy, item.subject.head, item.roleEvidence)
-      const details = [...assessment.failed, ...assessment.pending]
-      if (assessment.findings) details.unshift('open Reviewer findings')
-      return { ...item, state: reviewState(assessment), acceptanceReason: [assessment.status, ...details].join('; ') }
-    }
-  }
-  return item
+  const details = [...assessment.failed, ...assessment.pending]
+  if (assessment.findings) details.unshift('open Reviewer findings')
+  return { ...item, state: reviewState(assessment), acceptanceReason: [assessment.status, ...details].join('; ') }
 }
 
 // Readiness is not authorization. Only an explicit Coordinator acceptance
@@ -292,190 +286,93 @@ function timestamp() {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}${sign}${hours}:${minutes}`
 }
 
-/**
- * Is a path a directory?
- *
- * @param {string} dir - the path to look at.
- * @returns {boolean} whether it is a directory.
- */
-function isDirectory(dir) {
-  try {
-    return fs.statSync(dir).isDirectory()
-  } catch {
-    return false
-  }
-}
-
-/**
- * The subject of the item, with the repository facts filled in.
- *
- * The caller's facts win. The facts that are missing are kept from the item
- * already in the queue, and the ones that are missing there are read from the
- * repository: the directory the work happened in, the branch it is on, and
- * the branch it is based on. A directory that holds no repository yields no
- * facts, and the subject is then what the caller gave.
- *
- * @param {string} root - the workspace root.
- * @param {object} subject - the subject the caller or the queue chose.
- * @param {object | null} existing - the item already in the queue.
- * @returns {object} the subject, with the facts filled in.
- */
-function subjectWithFacts(root, subject, existing) {
-  const given = subject !== null && typeof subject === 'object' ? subject : {}
-  const old = existing !== null && typeof existing === 'object' && existing.subject !== null && typeof existing.subject === 'object'
-    ? existing.subject
-    : {}
-  // The first of the two values that is a string and is not empty.
-  const pick = (key) => {
-    const fromCaller = typeof given[key] === 'string' ? given[key] : ''
-    if (fromCaller !== '') return fromCaller
-    const fromQueue = typeof old[key] === 'string' ? old[key] : ''
-    return fromQueue
-  };
-  const base = {
-    kind: given.kind ?? old.kind ?? 'requirement-set',
-    path: pick('path'),
-    repo: pick('repo'),
-    branch: pick('branch'),
-    upstream: pick('upstream'),
-    base: given.base ?? old.base ?? null,
-    head: given.head ?? old.head ?? null,
-  }
-  if (base.repo !== '' && base.branch !== '' && base.upstream !== '') return base
-  const dir = base.repo !== '' && isDirectory(base.repo) ? base.repo : root
-  const revision = base.head ?? ''
-  const facts = repoFacts(dir, typeof revision === 'string' ? revision : '')
-  return {
-    ...base,
-    repo: base.repo !== '' ? base.repo : facts.repo,
-    branch: base.branch !== '' ? base.branch : facts.branch,
-    upstream: base.upstream !== '' ? base.upstream : facts.upstream,
-  }
-}
-
-/**
- * Record a review into one item.
- *
- * The claims, the findings and the state are the caller's. The title, the
- * subject and the provenance are kept from the item already in the queue, or
- * taken from the proposal the workspace's own artefacts make, when the item
- * is new. The repository facts the subject is missing are read from the
- * repository the work happened in.
- *
- * @param {string} root - the workspace root.
- * @param {object} request - the recording the caller made.
- * @returns {{item: object, file: string}} the item as written, and its file.
- */
-export function recordReview(root, request, actor) {
-  const { id, state, claims, findings, title, subject, session } = request ?? {}
-  const existing = readItem(root, id)
-  const proposal = existing === null ? findProposal(root, id) : null
-  const requirementSet = existing?.provenance?.requirementSet ?? proposal?.requirementSet ?? ''
-  const report = existing?.provenance?.report ?? proposal?.report ?? ''
-  const chosen = subject ?? existing?.subject ?? {
-    kind: requirementSet === '' ? 'reviewer-report' : 'requirement-set',
-    path: requirementSet === '' ? report : requirementSet,
-  }
-  const suppliedHead = subject?.head
-  if (suppliedHead != null && (typeof suppliedHead !== 'string' || !COMMIT_PATTERN.test(suppliedHead))) {
-    throw new Error('swarm_review record requires a full candidate commit SHA in subject.head')
-  }
-  const head = typeof suppliedHead === 'string' ? suppliedHead.toLowerCase() : undefined
-  const oldHead = existing?.subject?.head?.toLowerCase()
-  const sameRevision = head !== undefined && head === oldHead
-  if (actor?.bound && !sameRevision) {
-    throw new Error('swarm_review specialist evidence requires a queue item opened at its assigned SHA')
-  }
-  if (state === 'accepted' && (!sameRevision || !['in-review', 'accepted'].includes(existing.state))) {
-    if (sameRevision && existing.acceptanceReason) throw new Error(`swarm_review cannot accept: ${existing.acceptanceReason}`)
-    throw new Error('swarm_review acceptance requires the exact full SHA of the candidate already in review')
-  }
-  if (state === 'accepted' && (claims !== undefined || findings !== undefined
-    || existing.claims.some(({ verdict }) => verdict === 'not-met' || verdict === 'not-demonstrated')
-    || existing.findings.some(({ open, severity }) => open && severity !== 'non-blocking'))) {
-    if (existing.acceptanceReason) throw new Error(`swarm_review cannot accept: ${existing.acceptanceReason}`)
-    throw new Error('swarm_review acceptance cannot change evidence or accept unresolved criteria or findings')
-  }
-  if (head === undefined && (claims?.length || findings?.length)) {
-    throw new Error('swarm_review recording evidence requires the full candidate commit SHA in subject.head')
-  }
-  const keepEvidence = head === undefined || sameRevision
-  const roleEvidence = keepEvidence ? { ...existing?.roleEvidence } : {}
-  if (state === 'accepted') assertAcceptanceEvidence(root, existing.id, head, roleEvidence)
-  let nextState = state
-  if (actor?.role === 'reviewer' && head !== undefined && (claims !== undefined || findings !== undefined)) {
-    const policy = readAcceptancePolicy(root, typeof id === 'string' ? id.trim() : id)
-    if (actor.bound && !policy) throw new Error('swarm_review specialist evidence requires an acceptance policy for its item')
-    assertPolicyBinding(policy, actor.policyDigest)
-    if (policy) {
-      const previous = roleEvidence.reviewer?.policy === policy.digest ? roleEvidence.reviewer : undefined
-      roleEvidence.reviewer = captureEvidence(policy, 'reviewer', actor.id, head,
-        claims ?? previous?.claims ?? [], findings ?? previous?.findings ?? [])
-      if (policy.requirements && actor.bound) nextState = reviewState(assessEvidence(policy, head, roleEvidence))
-    }
-  }
-  const merged = {
-    title: title ?? existing?.title ?? proposal?.title ?? id,
-    subject: state === 'accepted' || actor?.bound ? existing.subject : subjectWithFacts(root, head === undefined ? chosen : { ...chosen, head }, existing),
-    state: nextState,
-    claims: claims ?? (keepEvidence ? existing?.claims : undefined) ?? [],
-    findings: findings ?? (keepEvidence ? existing?.findings : undefined) ?? [],
-    roleEvidence,
-    provenance: {
-      requirementSet,
-      report,
-      session: actor?.bound ? actor.id : (session ?? existing?.provenance?.session ?? ''),
-      updatedAt: timestamp(),
-    },
-  }
-  const item = normalizeItem(merged, typeof id === 'string' ? id.trim() : id)
+function publish(root, raw, actor) {
+  const item = normalizeItem({ ...raw, provenance: { session: actor.id, updatedAt: timestamp() } }, raw.id)
   const file = writeItem(root, item)
-  return { item, file }
+  return { item: readItem(root, item.id), file }
 }
 
-/** Establish the policy before publishing a new candidate item. Never overwrite an existing policy. */
-export function openReview(root, { id, subject, title, criteria }, actor) {
-  if (actor?.role !== 'coordinator' || actor.bound) throw new Error('Only the Coordinator may open a review')
-  if (typeof id !== 'string' || !ID_PATTERN.test(id) || !COMMIT_PATTERN.test(subject?.head ?? '')) {
-    throw new Error('Opening a review requires a valid item ID and full candidate SHA')
+// Reuse only passing checks whose complete inputs are unchanged. A new
+// revision always revokes approval; old assignments cannot append to it.
+export function openReview(root, { id, subject: input, title, criteria, previousDigest }, actor) {
+  if (actor?.role !== 'coordinator' || actor.bound || !actor.id) throw new Error('Only the Coordinator may open a review')
+  if (typeof id !== 'string' || !ID_PATTERN.test(id)) throw new Error('Invalid review ID')
+  const subject = normalizeSubject({ ...input, digest: input?.digest ?? packageDigest(input) })
+  const source = { schema: ACCEPTANCE_SCHEMA, criteria }
+  const policy = compilePolicy(source, subject)
+  const bytes = JSON.stringify(source, null, 2) + '\n'
+  policy.digest = digestOf(bytes)
+  const old = readItem(root, id)
+  const item = { schema: SCHEMA, id, subject, title: title ?? old?.title, state: 'in-review',
+    policyDigest: policy.digest, evidence: [], findings: [] }
+  if (old) {
+    if (old.state === 'stale' || previousDigest !== old.subject.digest || subject.revision !== old.subject.revision + 1
+      || old.policyDigest !== policy.digest) throw new Error('Revision requires previousDigest, next revision and unchanged policy; use a new ID for new policy')
+    const unchanged = new Set(subject.components.filter(component => old.subject.components.some(previous =>
+      JSON.stringify(previous) === JSON.stringify(component))).map(c => c.id))
+    item.evidence = old.evidence.filter(e => e?.verdict === 'met' && currentEvidence(policy, subject, e)
+      && e.bindings.every(b => unchanged.has(b.componentId)) && old.evidence.filter(other => other.checkId === e.checkId).length === 1)
+    item.findings = old.findings
+    const history = path.join(root, SWARM_DIR, 'review-history')
+    if (!checkedEntry(history, true)) fs.mkdirSync(history)
+    const archive = path.join(history, `${id}-${old.subject.digest}.json`)
+    const snapshot = JSON.stringify(old, null, 2) + '\n'
+    if (!checkedEntry(archive, false)) fs.writeFileSync(archive, snapshot, { flag: 'wx' })
+    else if (fs.readFileSync(archive, 'utf8') !== snapshot) throw new Error('Conflicting revision archive')
+    return publish(root, item, actor)
   }
-  if (readItem(root, id)) throw new Error(`Review ${id} already exists; use a new item ID for a new policy`)
-  if (!Array.isArray(criteria) || !criteria.length || criteria.some(c => typeof c?.description !== 'string' || !c.description.trim())) {
-    throw new Error('Opening a review requires criteria with observable descriptions')
-  }
+  if (subject.revision !== 1 || previousDigest !== undefined) throw new Error('New review must start at revision 1')
   const directory = path.join(root, SWARM_DIR, 'requirements')
   if (!checkedEntry(directory, true)) fs.mkdirSync(directory)
   const file = path.join(directory, `${id}.acceptance.json`)
-  const schema = criteria.some(c => c.checks !== undefined) ? 'swarm.acceptance/2' : 'swarm.acceptance/1'
-  fs.writeFileSync(file, JSON.stringify({ schema, criteria }, null, 2) + '\n', { flag: 'wx' })
+  fs.writeFileSync(file, bytes, { flag: 'wx' })
   try {
-    readAcceptancePolicy(root, id)
-    return recordReview(root, { id, subject, title, state: 'in-review' }, actor)
+    return publish(root, item, actor)
   } catch (error) {
-    fs.unlinkSync(file)
+    if (!fs.existsSync(itemPath(root, id))) fs.unlinkSync(file)
     throw error
   }
 }
 
-/** A Tester submits evidence without overwriting the Reviewer's claims or findings. */
-export function recordTestEvidence(root, { id, subject, claims }, actor) {
-  if (actor?.role !== 'tester' || !actor.id) throw new Error('swarm_review attest requires a Swarm Tester')
-  const existing = readItem(root, id)
-  const head = typeof subject?.head === 'string' && COMMIT_PATTERN.test(subject.head) ? subject.head.toLowerCase() : undefined
-  if (!head || existing?.subject.head?.toLowerCase() !== head) {
-    throw new Error('swarm_review attest requires the exact full SHA of an existing candidate item')
+function submit(root, request, actor, role) {
+  const item = readItem(root, request.id)
+  if (!item || item.state === 'stale' || request.digest !== item.subject.digest) throw new Error('Missing or stale package digest')
+  if (request.state === 'accepted') {
+    if (role !== 'reviewer' || actor?.role !== 'coordinator' || actor.bound || !actor.id || request.claims || request.findings) {
+      throw new Error('Only Coordinator may accept; cannot change evidence')
+    }
+    if (item.state === 'accepted') return { item, file: itemPath(root, item.id) }
+    if (item.acceptanceReason !== 'ready-for-acceptance') throw new Error(`swarm_review cannot accept: ${item.acceptanceReason}`)
+    item.state = 'accepted'
+    item.approval = { session: actor.id, digest: approvalDigest(item) }
+    return publish(root, item, actor)
   }
-  if (!Array.isArray(claims) || claims.length === 0) throw new Error('swarm_review attest requires Tester claims')
-  const policy = readAcceptancePolicy(root, existing.id)
-  if (!policy) throw new Error(`swarm_review attest requires .agents/requirements/${existing.id}.acceptance.json`)
-  assertPolicyBinding(policy, actor.policyDigest)
-  const roleEvidence = { ...existing.roleEvidence, tester: captureEvidence(policy, 'tester', actor.id, head, claims) }
-  const item = normalizeItem({
-    ...existing,
-    state: policy.requirements ? reviewState(assessEvidence(policy, head, roleEvidence))
-      : existing.state === 'accepted' ? 'in-review' : existing.state,
-    roleEvidence,
-    provenance: { ...existing.provenance, updatedAt: timestamp() },
-  }, existing.id)
-  return { item, file: writeItem(root, item) }
+  if (actor?.role !== role || !actor.bound || item.state === 'accepted') throw new Error('Expected bound specialist on open revision')
+  const policy = readAcceptancePolicy(root, item.id, item.subject)
+  const updates = captureEvidence(policy, actor, item.subject, request.claims)
+  if (role === 'reviewer') {
+    if (!Array.isArray(request.findings)) throw new Error('Reviewer must supply findings')
+    // Missing findings are not resolutions. A reviewer must explicitly close
+    // a prior finding by ID, including after a partial retry or revision.
+    const updatesById = new Map()
+    for (const raw of request.findings) {
+      const finding = normalizeFinding(raw)
+      if (updatesById.has(finding.id) || !finding.summary.trim()) throw new Error('Duplicate or empty finding')
+      const prior = item.findings.find(f => f.id === finding.id)
+      if (prior && prior.severity !== finding.severity) throw new Error('Cannot change finding severity')
+      updatesById.set(finding.id, finding)
+    }
+    item.findings = [...item.findings.filter(f => !updatesById.has(f.id)), ...updatesById.values()]
+  } else if (request.findings !== undefined) throw new Error('Tester cannot submit findings')
+  item.evidence = [...item.evidence.filter(e => !updates.some(update => update.checkId === e.checkId)), ...updates]
+  item.state = reviewState(assessEvidence(policy, item))
+  return publish(root, item, actor)
+}
+
+export function recordReview(root, request, actor) {
+  return submit(root, request, actor, 'reviewer')
+}
+
+export function recordTestEvidence(root, request, actor) {
+  return submit(root, request, actor, 'tester')
 }

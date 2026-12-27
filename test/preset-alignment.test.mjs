@@ -415,7 +415,7 @@ const testerRole = plain(read('skills/roles/tester.md'))
 check('B11-4 the Developer role skill states the same worker boundary as its persona',
   developerRole.includes(developerPersonaClause), developerRole)
 check('B11-4 the Tester role skill states the same worker boundary as its persona',
-  testerRole.includes('swarm_review_attest with only claims; the Host supplies ID and SHA. It refuses swarm_review, swarm_child, swarm_worktree, swarm_graph and swarm_task.'), testerRole)
+  testerRole.includes('swarm_review_attest with only claims; the Host binds all SHAs. It refuses swarm_review, swarm_child, swarm_worktree, swarm_graph and swarm_task.'), testerRole)
 const reviewerRole = collapse(read('skills/roles/reviewer.md'))
 check('B11-4 the Reviewer role skill opens with the read-only boundary and its single allowed write',
   reviewerRole.includes('You provide a read-only review. Inspect the revision, its diff and contracts. Never edit the candidate, run its code or install dependencies. Your one write is the queue item under `.agents/reviews/`.'),
@@ -426,10 +426,10 @@ check('B11-4 the Reviewer role skill opens with the read-only boundary and its s
 // after the last checked clause cannot quietly contradict the boundary.
 // Whitespace is collapsed, so rewrapping alone does not change the digest.
 const reviewedRoleDigests = {
-  coordinator: 'fe81c6ec10297fcf1863b772eefe2761ee75bb7e1b343d3a59eeed090652db2f',
+  coordinator: '06171108d7ed09b9fc7a61bf5580291d314d9731d0665ee43fce5ae445bcf3d9',
   developer: '01c1c95b61a577ef61802e5baed1fc833b13c58c91f5a10bd6ec18c97efde5d9',
-  reviewer: '764c8f1ff7172e3838e0116585a1f2242b98b1db8ae77e39ece0782662378811',
-  tester: '919debc67bddc5d320b0ef7f34025ac96b9d8b7ced113f6f09c305d59bf66e04',
+  reviewer: 'cfd436559140610026587250efa761ccd3d4d76ee34fe7a2fa845b924895c3d9',
+  tester: 'd57ad0d93ffb3de69f45613b4c0e46b42a9c036b03129bb9c40faee1cb5f7b6e',
 }
 for (const [role, expected] of Object.entries(reviewedRoleDigests)) {
   const digest = createHash('sha256').update(collapse(read(`skills/roles/${role}.md`))).digest('hex')
