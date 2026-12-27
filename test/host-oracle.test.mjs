@@ -50,6 +50,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { apply, buildReviewCommands, buildSwarmToolDefinitions } from '../index.js'
 import { claimAgentRole } from '../role-registry.js'
 import { STATES } from '../tools/review/item.mjs'
+import { execFileSync } from 'node:child_process'
 import { inspectDefinitions, openHostOracle, ORACLE_ABSENT, ORACLE_OK, valueViolations } from './lib/host-oracle.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -65,7 +66,7 @@ const BUNDLE_DIRECTORIES = ['craft']
  * `tools/review/item.mjs` is one of them because `index.js` imports the
  * states from it at module scope: a copy without it cannot be imported at all.
  */
-const BUNDLE_NESTED_FILES = [['tools', 'experiment-sessions.mjs'], ['tools', 'skills', 'invocation.mjs'], ['tools', 'review', 'item.mjs'], ['tools', 'review', 'commands.mjs']]
+const BUNDLE_NESTED_FILES = [['tools', 'experiment-sessions.mjs'], ['tools', 'skills', 'invocation.mjs'], ['tools', 'review', 'package.mjs'], ['tools', 'review', 'item.mjs'], ['tools', 'review', 'commands.mjs']]
 const reviewSource = directory => join(directory, 'tools', 'review', 'commands.mjs')
 
 /** The description that precedes the repository node of the swarm_review output schema. */
@@ -589,11 +590,16 @@ try {
       const writableReview = buildReviewCommands({
         workingDirectory: { ensure: async () => answerRoot },
       }, 'coordinator').find(({ name }) => name === 'swarm_review_open')
+      const git = (...args) => execFileSync('git', args, { cwd: answerRoot, encoding: 'utf8' }).trim()
+      git('init', '-q')
+      git('-c', 'user.name=Oracle', '-c', 'user.email=test@example.invalid', 'commit', '--allow-empty', '-qm', 'baseline')
+      const head = git('rev-parse', 'HEAD')
       const recorded = await writableReview.execute({
         id: 'oracle-item',
         title: 'The oracle item',
-        subject: { kind: 'requirement-set', head: 'a'.repeat(40) },
-        criteria: [{ id: 'oracle-claim', description: 'Check oracle evidence', roles: ['reviewer'] }],
+        subject: { revision: 1, components: [{ id: 'app', repo: answerRoot, base: head, head, scope: ['app'] }] },
+        criteria: [{ id: 'oracle-claim', description: 'Check oracle evidence', roles: ['reviewer'],
+          checks: [{ id: 'inspect', role: 'reviewer', description: 'Inspect app', components: ['app'] }] }],
       }, { agent: actor })
       release()
       nonEmptyQueueAnswer = await reviewDefinition.execute({ op: 'list', root: answerRoot }, {})
