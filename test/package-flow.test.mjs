@@ -65,8 +65,22 @@ try {
   components[1].scope = ['wrong']
   await assert.rejects(open(1), /outside/)
   components[1].scope = ['b.txt']
-  const { item } = await open(1)
+  const initial = { id, subject: { revision: 1, components, digest: '' }, previousDigest: '', criteria, title: '  ' }
+  const { item } = await run('open', initial)
   const previous = item.subject.digest
+  assert.ok(previous)
+  assert.equal(item.title, id)
+  assert.equal(initial.subject.digest, '')
+  assert.equal(tools.get('swarm_review_open').parameters.properties.subject.properties.digest, undefined)
+  const invalid = { ...initial, subject: { ...initial.subject, digest: 'auto' } }
+  await assert.rejects(run('open', invalid), /digest mismatch/i)
+  await assert.rejects(run('open', invalid), /repeated/i)
+  await assert.rejects(run('open', invalid), /stop/i)
+  const other = { ...parent, session: { ...parent.session } }
+  await assert.rejects(tools.get('swarm_review_open').execute(invalid, { agent: other, signal }), /^Error: Package digest mismatch: omit/)
+  await assert.rejects(run('open', invalid), /stop/i)
+  await assert.rejects(run('open', { ...initial, previousDigest: previous }), /previousDigest/)
+  assert.equal(read().subject.digest, previous)
   assert.equal(item.schema, 'swarm.review/2')
   const reviewer = await dispatch('reviewer', a, first)
   const tester = await dispatch('tester', b, second)
@@ -84,6 +98,7 @@ try {
   components[1].head = commit(b, 'b.txt', 'Fixed')
   await assert.rejects(reviewer.submit([claim('B')]), /candidate SHA changed/)
   await assert.rejects(open(2, 'stale'), /previousDigest/)
+  await assert.rejects(open(2, '  '), /previousDigest/)
   const { item: revised } = await open(2, previous)
   const digest = revised.subject.digest
   assert.notEqual(digest, previous)
@@ -103,7 +118,9 @@ try {
   await retry.submit([claim('joint')])
   assert.equal(read().acceptanceReason, 'ready-for-acceptance')
   await assert.rejects(run('integrate', { id, digest }), /currently accepted/)
+  await assert.rejects(run('accept', { id, digest: '' }), /stale/)
   await run('accept', { id, digest })
+  await assert.rejects(run('integrate', { id, digest: '' }), /currently accepted/)
   await assert.rejects(fresh.submit([claim('B')]), /binding changed/)
   const result = await run('integrate', { id, digest })
   assert.equal(result.status, 'manifest-only')
@@ -116,7 +133,7 @@ try {
   writeFileSync(file, JSON.stringify(changed))
   assert.equal(read().state, 'stale')
   await assert.rejects(run('integrate', { id, digest }), /currently accepted/)
-  console.log('SUITE CHECKS: 31')
+  console.log('SUITE CHECKS: 45')
 } finally {
   for (const cleanup of cleanups) cleanup()
   rmSync(dir, { recursive: true, force: true })

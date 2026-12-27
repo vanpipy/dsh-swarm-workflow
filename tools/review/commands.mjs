@@ -85,7 +85,7 @@ export function createReviewEngine(ctx, { optionalService, callingAgent, session
         subject: {
           type: 'object',
           properties: {
-            revision: { type: 'integer' }, digest: { type: 'string', description: 'Optional; Host computes and verifies this digest.' },
+            revision: { type: 'integer' },
             components: { type: 'array', items: { type: 'object', additionalProperties: false,
               properties: {
                 id: { type: 'string' }, repo: { type: 'string', description: 'Absolute Coordinator Git root' },
@@ -253,12 +253,6 @@ export function createReviewEngine(ctx, { optionalService, callingAgent, session
         return { op, root, item, degraded: false, degradedReason: '' }
       }
       if (writing) {
-        if (op === 'open') {
-          const model = await import('./package.mjs')
-          const delivery = await import('./delivery.mjs')
-          const subject = review.normalizeSubject({ ...args.subject, digest: args.subject?.digest ?? model.packageDigest(args.subject) })
-          await delivery.validateComponents(root, subject, exec.signal)
-        }
         const request = {
           id: args?.id,
           state: args?.state,
@@ -267,6 +261,11 @@ export function createReviewEngine(ctx, { optionalService, callingAgent, session
           title: args?.title,
           subject: args?.subject,
           digest: args.digest, previousDigest: args.previousDigest,
+        }
+        if (op === 'open') {
+          Object.assign(request, prepareOpen(review, agent, request))
+          const delivery = await import('./delivery.mjs')
+          await delivery.validateComponents(root, request.subject, exec.signal)
         }
         const actor = { role, id: agent?.id, bound: binding !== undefined, policyDigest: binding?.policyDigest }
         const recorded = op === 'open' ? review.openReview(root, { ...request, criteria: args.criteria }, actor)
@@ -285,6 +284,25 @@ export function createReviewEngine(ctx, { optionalService, callingAgent, session
   }
 }
 
+// Cache only pure input failures. Never suppress a retry after Git, queue or I/O changes.
+const openFailures = new WeakMap()
+function prepareOpen(review, agent, request) {
+  const owner = agent.session ?? agent
+  const key = JSON.stringify([request.id, request.subject, request.previousDigest])
+  const last = openFailures.get(owner)
+  const count = last?.key === key ? last.count : 0
+  if (count >= 2) throw new Error(`Stop retrying unchanged review inputs: ${last.message}. Correct the arguments or report the blocker.`)
+  try {
+    const inputs = review.normalizeOpenInputs(request)
+    openFailures.delete(owner)
+    return inputs
+  } catch (error) {
+    const message = error.message === 'Package digest mismatch' ? `${error.message}: omit subject.digest; Host computes it` : error.message
+    openFailures.set(owner, { key, count: count + 1, message })
+    throw new Error(count ? `Repeated input failure: ${message}. Change the failing fields before retrying.` : message, { cause: error })
+  }
+}
+
 /** Preset-local commands use narrow schemas and derive the bound identifiers from the Host. */
 export function buildReviewCommands(ctx, role, binding, helpers) {
   const { callingAgent, textBlock } = helpers
@@ -298,8 +316,8 @@ export function buildReviewCommands(ctx, role, binding, helpers) {
     output: engine.output, execute,
   })
   if (role === 'coordinator') return [
-    command('swarm_review_open', 'Open revision 1 or replace with revision +1 using previousDigest and identical criteria. Assign explicit component IDs to each check.', {
-      id, title, subject, previousDigest: digest, criteria: { type: 'array', minItems: 1, items: { type: 'object', additionalProperties: false,
+    command('swarm_review_open', 'Host computes and returns the package digest. Open revision 1 or replace with revision +1 and identical criteria. Assign explicit component IDs to each check.', {
+      id, title, subject, previousDigest: { type: 'string', description: 'Omit for revision 1. For updates copy the exact current package digest.' }, criteria: { type: 'array', minItems: 1, items: { type: 'object', additionalProperties: false,
         properties: { id: { type: 'string' }, description: { type: 'string', description: 'Observable acceptance condition' },
           checks: { type: 'array', minItems: 1, description: 'Atomic obligations. Each check ID must be unique and distinct from requirement IDs.',
             items: { type: 'object', additionalProperties: false, required: ['id', 'role', 'description', 'components'], properties: {

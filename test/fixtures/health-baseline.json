@@ -544,68 +544,86 @@
     },
     {
       "path": "tools/review/commands.mjs",
-      "lineSpan": 345,
+      "lineSpan": 363,
       "longestFunction": {
         "name": "createReviewEngine",
         "span": 283,
         "start": 6
       },
-      "updatedBy": "Coordinator - native package lifecycle",
-      "updatedAt": "2026-12-27",
+      "updatedBy": "Coordinator - 023 open inputs and retry guard",
+      "updatedAt": "2026-12-28",
       "previous": {
         "path": "tools/review/commands.mjs",
         "lineSpan": 345,
         "longestFunction": {
           "name": "createReviewEngine",
-          "start": 6,
-          "span": 284
+          "span": 283,
+          "start": 6
         },
-        "updatedBy": "Coordinator — requirement-scoped checks and evidence assessment after 017",
-        "updatedAt": "2026-12-24",
+        "updatedBy": "Coordinator - native package lifecycle",
+        "updatedAt": "2026-12-27",
         "previous": {
           "path": "tools/review/commands.mjs",
-          "lineSpan": 341,
+          "lineSpan": 345,
           "longestFunction": {
             "name": "createReviewEngine",
-            "span": 284,
-            "start": 6
+            "start": 6,
+            "span": 284
           },
-          "updatedBy": "Coordinator — bound inspection and review base drift checks after 016",
+          "updatedBy": "Coordinator — requirement-scoped checks and evidence assessment after 017",
           "updatedAt": "2026-12-24",
           "previous": {
             "path": "tools/review/commands.mjs",
-            "lineSpan": 338,
+            "lineSpan": 341,
             "longestFunction": {
               "name": "createReviewEngine",
-              "span": 281,
+              "span": 284,
               "start": 6
             },
-            "updatedBy": "Coordinator — remove legacy write surface and extract shared review commands",
-            "updatedAt": "2026-12-23"
+            "updatedBy": "Coordinator — bound inspection and review base drift checks after 016",
+            "updatedAt": "2026-12-24",
+            "previous": {
+              "path": "tools/review/commands.mjs",
+              "lineSpan": 338,
+              "longestFunction": {
+                "name": "createReviewEngine",
+                "span": 281,
+                "start": 6
+              },
+              "updatedBy": "Coordinator — remove legacy write surface and extract shared review commands",
+              "updatedAt": "2026-12-23"
+            }
           }
         }
       }
     },
     {
       "path": "tools/review/index.mjs",
-      "lineSpan": 59,
+      "lineSpan": 60,
       "longestFunction": null,
-      "updatedBy": "Coordinator - native package lifecycle",
-      "updatedAt": "2026-12-27",
+      "updatedBy": "Coordinator - 023 open inputs and retry guard",
+      "updatedAt": "2026-12-28",
       "previous": {
         "path": "tools/review/index.mjs",
-        "lineSpan": 60,
+        "lineSpan": 59,
         "longestFunction": null,
-        "updatedBy": "Coordinator — acceptance workflow refactor: policy preflight, scoped commands, and exact integration receipt",
-        "updatedAt": "2026-12-23",
+        "updatedBy": "Coordinator - native package lifecycle",
+        "updatedAt": "2026-12-27",
         "previous": {
-          "lineSpan": 59,
+          "path": "tools/review/index.mjs",
+          "lineSpan": 60,
           "longestFunction": null,
-          "updatedBy": "Coordinator — exact candidate review and bound specialist dispatch",
-          "updatedAt": "2026-12-22",
+          "updatedBy": "Coordinator — acceptance workflow refactor: policy preflight, scoped commands, and exact integration receipt",
+          "updatedAt": "2026-12-23",
           "previous": {
-            "lineSpan": 58,
-            "longestFunction": null
+            "lineSpan": 59,
+            "longestFunction": null,
+            "updatedBy": "Coordinator — exact candidate review and bound specialist dispatch",
+            "updatedAt": "2026-12-22",
+            "previous": {
+              "lineSpan": 58,
+              "longestFunction": null
+            }
           }
         }
       }
@@ -660,49 +678,60 @@
     },
     {
       "path": "tools/review/store.mjs",
-      "lineSpan": 378,
+      "lineSpan": 393,
       "longestFunction": {
         "name": "openReview",
-        "span": 40,
-        "start": 297
+        "span": 41,
+        "start": 311
       },
-      "updatedBy": "Coordinator - native package lifecycle",
-      "updatedAt": "2026-12-27",
+      "updatedBy": "Coordinator - 023 open inputs and retry guard",
+      "updatedAt": "2026-12-28",
       "previous": {
         "path": "tools/review/store.mjs",
-        "lineSpan": 481,
+        "lineSpan": 378,
         "longestFunction": {
-          "name": "recordReview",
-          "start": 369,
-          "span": 68
+          "name": "openReview",
+          "span": 40,
+          "start": 297
         },
-        "updatedBy": "Coordinator — requirement-scoped checks and evidence assessment after 017",
-        "updatedAt": "2026-12-24",
+        "updatedBy": "Coordinator - native package lifecycle",
+        "updatedAt": "2026-12-27",
         "previous": {
           "path": "tools/review/store.mjs",
-          "lineSpan": 459,
+          "lineSpan": 481,
           "longestFunction": {
             "name": "recordReview",
-            "span": 64,
-            "start": 354
+            "start": 369,
+            "span": 68
           },
-          "updatedBy": "Coordinator — acceptance workflow refactor: policy preflight, scoped commands, and exact integration receipt",
-          "updatedAt": "2026-12-23",
+          "updatedBy": "Coordinator — requirement-scoped checks and evidence assessment after 017",
+          "updatedAt": "2026-12-24",
           "previous": {
-            "lineSpan": 430,
+            "path": "tools/review/store.mjs",
+            "lineSpan": 459,
             "longestFunction": {
               "name": "recordReview",
-              "span": 63,
-              "start": 350
+              "span": 64,
+              "start": 354
             },
-            "updatedBy": "Coordinator — exact candidate review and bound specialist dispatch",
-            "updatedAt": "2026-12-22",
+            "updatedBy": "Coordinator — acceptance workflow refactor: policy preflight, scoped commands, and exact integration receipt",
+            "updatedAt": "2026-12-23",
             "previous": {
-              "lineSpan": 389,
+              "lineSpan": 430,
               "longestFunction": {
                 "name": "recordReview",
-                "span": 49,
-                "start": 341
+                "span": 63,
+                "start": 350
+              },
+              "updatedBy": "Coordinator — exact candidate review and bound specialist dispatch",
+              "updatedAt": "2026-12-22",
+              "previous": {
+                "lineSpan": 389,
+                "longestFunction": {
+                  "name": "recordReview",
+                  "span": 49,
+                  "start": 341
+                }
               }
             }
           }
@@ -887,10 +916,10 @@
     }
   ],
   "updatedBy": "Coordinator",
-  "updatedAt": "2026-12-27",
+  "updatedAt": "2026-12-28",
   "round": "delivery-package-v2",
   "shippedModules": 34,
-  "shippedJavaScriptLines": 18099,
+  "shippedJavaScriptLines": 18133,
   "reviewQueueAuditNote": "The previous preset alignment round recorded 17074 lines in 26 modules. The queue audit adds workspace and link checks, atomic replacement, partial reads and revision-bound evidence: index.js 3174 to 3147 lines (tool definition span 1166 to 1163), tools/review/index.mjs 57 to 58, and tools/review/store.mjs 294 to 389 (longest function 46 to 49).",
   "previous": {
     "round": "Role tool audit",

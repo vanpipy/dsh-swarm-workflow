@@ -294,10 +294,25 @@ function publish(root, raw, actor) {
 
 // Reuse only passing checks whose complete inputs are unchanged. A new
 // revision always revokes approval; old assignments cannot append to it.
-export function openReview(root, { id, subject: input, title, criteria, previousDigest }, actor) {
+// Only opening a review accepts blank optional strings. Stored subjects stay strict.
+function optionalText(value) {
+  return typeof value === 'string' && !value.trim() ? undefined : value
+}
+
+export function normalizeOpenInputs({ subject: input, previousDigest, title }) {
+  const digest = optionalText(input?.digest) ?? packageDigest(input)
+  const subject = normalizeSubject({ ...input, digest })
+  const previous = optionalText(previousDigest)
+  if (subject.revision === 1 && previous !== undefined) throw new Error('Omit previousDigest for revision 1')
+  if (subject.revision > 1 && !previous) throw new Error('Supply the exact previousDigest for a revision update')
+  return { subject, previousDigest: previous, title: optionalText(title) }
+}
+
+export function openReview(root, request, actor) {
   if (actor?.role !== 'coordinator' || actor.bound || !actor.id) throw new Error('Only the Coordinator may open a review')
+  const { id, criteria } = request
   if (typeof id !== 'string' || !ID_PATTERN.test(id)) throw new Error('Invalid review ID')
-  const subject = normalizeSubject({ ...input, digest: input?.digest ?? packageDigest(input) })
+  const { subject, previousDigest, title } = normalizeOpenInputs(request)
   const source = { schema: ACCEPTANCE_SCHEMA, criteria }
   const policy = compilePolicy(source, subject)
   const bytes = JSON.stringify(source, null, 2) + '\n'

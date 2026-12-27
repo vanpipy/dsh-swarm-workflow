@@ -37,6 +37,7 @@ export {
 
 export {
   MAX_PARENTS,
+  normalizeOpenInputs,
   REVIEWS_DIR,
   SWARM_DIR,
   countByState,
