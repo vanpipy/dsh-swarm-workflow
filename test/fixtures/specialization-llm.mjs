@@ -207,7 +207,8 @@ function review(tools, calls, last, result, sha, toolError) {
 }
 
 function testCandidate(calls, last, result, sha, toolError) {
-  assert.notEqual(toolError, true, result)
+  if (calls.length === 4) assert.equal(toolError, true, result)
+  else assert.notEqual(toolError, true, result)
   if (!last) return call('swarm_review_inspect', { action: 'status', offset: 0 })
   if (calls.length === 1) {
     assert.ok(result.includes(sha) && result.includes('"clean":true') && result.includes('AC-1'), result)
@@ -217,6 +218,16 @@ function testCandidate(calls, last, result, sha, toolError) {
   if (calls.length === 2) {
     assert.doesNotMatch(result, /exit code: [1-9]/i)
     assert.doesNotMatch(result, /^diff --git/m)
+    return command(`echo '{"checkId":"run-comparison","expected":0,"actual":0}'`)
+  }
+  if (calls.length === 3) {
+    const proof = { id: 'run-comparison', verdict: 'met', evidence: result.trim() }
+    assert.equal(proof.evidence, '{"checkId":"run-comparison","expected":0,"actual":0}')
+    return call('swarm_review_attest', { claims: [proof, proof] })
+  }
+  if (calls.length === 4) {
+    // Real session/event must bind the line before the store checks duplicates.
+    assert.match(result, /duplicate/i)
     return command('git diff --no-index --exit-code -- candidate.txt expected-fail.txt')
   }
   if (last === 'swarm_review_attest') {

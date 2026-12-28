@@ -7,6 +7,7 @@ import { readItem } from './tools/review/store.mjs'
 import { bindCheckouts, deliver } from './tools/review/delivery.mjs'
 import { currentEvidence, readAcceptancePolicy } from './tools/review/acceptance.mjs'
 import { registerReviewCommands } from './index.js'
+import { budget, observe, proofGuide, reconcile, reserve, verifiedClaims } from './tools/attempts.mjs'
 
 export const name = 'swarm-specialist-dispatch'
 export const inject = ['agentPresets', 'subagents', 'tools', 'workingDirectory']
@@ -15,11 +16,16 @@ const gitExec = promisify(execFile)
 const FULL_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i
 const ROLES = ['developer', 'reviewer', 'tester']
 const REVIEWABLE_STATES = new Set(['in-review', 'changes-requested'])
-const assignments = new Map()
+const attempts = new Map()
+const books = new WeakMap()
+
+export function verifyTesterClaims(id, claims) {
+  return verifiedClaims(attempts.get(id), claims)
+}
 
 /** Look up a fixed dispatch in this Host lifetime, never in caller-supplied prompt text. */
 export function getSpecialistAssignment(agentOrId) {
-  return assignments.get(typeof agentOrId === 'string' ? agentOrId : agentOrId?.id)
+  return attempts.get(typeof agentOrId === 'string' ? agentOrId : agentOrId?.id)?.binding
 }
 
 export async function git(cwd, args, signal) {
@@ -155,7 +161,7 @@ function handoff(assignment) {
     + (assignment.criteria?.some(check => check.requirementId) ? '\nSubmit one verdict per assigned check id, not requirementId. Judge only its description. Use not-met for a demonstrated failure and not-demonstrated for missing proof. Other roles report separately.' : '')
     + (!reviewId ? '' : '\nUse swarm_review_inspect with componentId for each status and diff. '
       + (assignment.role === 'reviewer' ? 'Read the diff, not shell commands. Do not infer missing or truncated evidence.'
-        : 'Check status before and after tests. Report commands and results separately; interruption is not a failed assertion.'))
+        : `Check status before and after tests. ${proofGuide}`))
 }
 
 function specialistTool(ctx, role) {
@@ -172,6 +178,7 @@ function specialistTool(ctx, role) {
         description: { type: 'string', description: 'Short description of the delegated task, for display.' },
         name: { type: 'string', description: 'Optional unique lower-case child name; the Host assigns one when omitted.' },
         prompt: { type: 'string', description: 'Self-contained task and scope for the specialist.' },
+        recover_from: { type: 'string', description: 'Only with authorized SWARM_DISPATCH_BUDGET: prior failed session ID. Use a new name; original prompt is replayed, not replaced. Never retry business failures or uncertain side effects.' },
         workspace: { type: 'string', description: 'Absolute root of a local worktree in the Coordinator’s Git repository.' },
         sha: { type: 'string', description: specialist
           ? 'Full candidate commit SHA already checked out in this clean worktree.'
@@ -189,6 +196,7 @@ function specialistTool(ctx, role) {
         additionalProperties: false,
         properties: {
           kind: { type: 'string', const: 'activation' },
+          attemptId: { type: 'string' }, taskId: { type: 'string' }, attemptNumber: { type: 'integer' },
           name: { type: 'string' },
           workspace: { type: 'string' },
           sha: { type: 'string' },
@@ -201,35 +209,51 @@ function specialistTool(ctx, role) {
         },
         required: ['kind', 'name', 'workspace', 'sha', 'queueRoot'],
       },
-      render: (_args, value) => [{ type: 'text', text: `started subagent ${value.name}\n${handoff(value)}` }],
+      render: (_args, value) => [{ type: 'text', text: `started subagent ${value.name}\nTask ${value.taskId} attempt ${value.attemptNumber}: ${value.attemptId}\n${handoff(value)}` }],
       presentationMeta: (_args, value) => value,
     },
     isConcurrencySafe: () => true,
     async execute(args, { agent: parent, signal }) {
       assertCoordinator(ctx, parent)
+      if (!books.has(parent)) books.set(parent, { limits: budget(process.env.SWARM_DISPATCH_BUDGET), used: {}, retries: 0 })
+      const book = books.get(parent)
+      const prior = attempts.get(args.recover_from)
+      if (args.recover_from && (!prior || prior.book !== book || prior.binding.role !== role)) throw new Error('Unknown recovery attempt for this root and role')
       const assignment = await validateAssignment(ctx, role, args, parent, signal)
+      if (prior) {
+        await assertCleanCheckout(assignment.workspace, signal)
+        await reconcile(ctx, parent, prior, assignment, signal)
+      }
       assertCoordinator(ctx, parent)
       signal.throwIfAborted()
       const childId = `session-${randomUUID()}`
       // Child tools may run as soon as Host accepts the initial message.
-      assignments.set(childId, assignment)
+      reserve(book, role, prior)
+      const attempt = { id: childId, task: prior?.task ?? childId, number: (prior?.number ?? 0) + 1,
+        prompt: prior?.prompt ?? args.prompt, binding: assignment, book, calls: new Map(), proofs: new Map() }
+      attempts.set(childId, attempt)
       try {
-        parent.ctx.effect(() => () => assignments.delete(childId))
+        parent.ctx.effect(() => () => attempts.delete(childId))
         const started = await ctx.subagents.startActivation({
           provider: 'spawn', parent, childId, cwd: assignment.workspace, agentPreset: `swarm-${role}`,
           maxDepth: 1, label: args.description, ...(args.name === undefined ? {} : { name: args.name }),
-          prompt: [{ type: 'text', text: `${args.prompt}\n\n${handoff(assignment)}` }],
+          prompt: [{ type: 'text', text: `${attempt.prompt}\n\n${handoff(assignment)}` }],
           signal, delivery: 'parent',
         })
         const { workspace, sha, queueRoot, reviewId, criteria, policyDigest, components, digest } = assignment
-        return { kind: 'activation', name: started.name, workspace, sha, queueRoot,
+        return { kind: 'activation', attemptId: childId, taskId: attempt.task, attemptNumber: attempt.number, name: started.name, workspace, sha, queueRoot,
           ...(reviewId === undefined ? {} : { reviewId, criteria, policyDigest, components, digest }) }
       } catch (error) {
-        assignments.delete(childId)
+        attempts.delete(childId)
         throw error
       }
     },
   }
+}
+
+export function observeSpecialist(session, event) {
+  const attempt = attempts.get(session.id)
+  if (attempt) observe(attempt, event)
 }
 
 export function apply(ctx) {

@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { apply, getSpecialistAssignment } from '../specialist-dispatch.js'
+import { apply, getSpecialistAssignment, observeSpecialist as emit } from '../specialist-dispatch.js'
 import { buildReviewCommands } from '../index.js'
 import { inspectionTool } from '../tools/review/inspect.mjs'
 import { verifyBinding } from '../tools/review/delivery.mjs'
@@ -90,7 +90,7 @@ try {
   assert.match((await reviewer.diff('b')).text, /\+Beta/)
   await assert.rejects(tester.submit([claim('A')]), /unassigned/)
   await assert.rejects(tester.submit([{ ...claim('joint'), evidence: ' ' }]), /Invalid/)
-  await assert.rejects(tester.submit([claim('joint'), claim('joint')]), /duplicate/)
+  await assert.rejects(tester.submit([claim('joint', 'not-met'), claim('joint', 'not-met')]), /duplicate/)
   await reviewer.submit([claim('A'), claim('B')], [{ id: 'defect', severity: 'material', summary: 'Beta', open: true }])
   await tester.submit([claim('joint', 'not-met')])
   await assert.rejects(run('accept', { id, digest: previous }), /changes-requested.*findings.*joint/)
@@ -115,7 +115,19 @@ try {
   await fresh.submit([claim('B')], [{ id: 'defect', severity: 'material', summary: 'Verified fix', open: false }])
   await assert.rejects(run('accept', { id, digest }), /joint/)
   const retry = await dispatch('tester', b, components[1].head)
-  await retry.submit([claim('joint')])
+  const probe = (actual, expected, suffix = '') => {
+    const text = JSON.stringify({ checkId: 'joint', actual, expected })
+    emit(retry.agent, { seq: 87, type: 'tool/call', data: { name: 'pwsh', callId: 'test', arguments: '{}' } })
+    emit(retry.agent, { type: 'tool/result', data: { message: { toolCallId: 'test', content: [{ text: text + suffix }], isError: false } } })
+    return { ...claim('joint'), evidence: text }
+  }
+  await assert.rejects(retry.submit([claim('joint')]), /Missing or mismatched/)
+  const wrong = probe(1000000021, 1000021)
+  await assert.rejects(retry.submit([wrong]), /Missing or mismatched/)
+  await assert.rejects(retry.submit([{ ...wrong, evidence: wrong.evidence.replace('1000021', '1000000021') }]), /Missing or mismatched/)
+  await assert.rejects(retry.submit([probe(1, 1, '\n[exit code: 1]')]), /Missing or mismatched/)
+  await retry.submit([probe(1000000021, 1000000021)])
+  assert.match(read().evidence.find(e => e.checkId === 'joint').evidence, /Host call seq=87/)
   assert.equal(read().acceptanceReason, 'ready-for-acceptance')
   await assert.rejects(run('integrate', { id, digest }), /currently accepted/)
   await assert.rejects(run('accept', { id, digest: '' }), /stale/)
@@ -133,7 +145,7 @@ try {
   writeFileSync(file, JSON.stringify(changed))
   assert.equal(read().state, 'stale')
   await assert.rejects(run('integrate', { id, digest }), /currently accepted/)
-  console.log('SUITE CHECKS: 45')
+  console.log('SUITE CHECKS: 50')
 } finally {
   for (const cleanup of cleanups) cleanup()
   rmSync(dir, { recursive: true, force: true })

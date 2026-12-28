@@ -7,6 +7,41 @@ Swarm role prompts, and the roles they grant, load only in sessions that opt int
 a Swarm preset. The `swarm_*` primitives register globally in every session, and
 the plugin's skills synchronise on every prompt render.
 
+## Specialist recovery and Tester evidence
+
+Recovery is off by default. To opt in, set `SWARM_DISPATCH_BUDGET` in the
+Host environment before launch, for example in PowerShell:
+
+```powershell
+$env:SWARM_DISPATCH_BUDGET = '{"developer":3,"reviewer":2,"tester":2,"perTask":1,"total":2}'
+```
+
+The first three numbers limit normal activations per live Coordinator. The last
+two cap additional attempts per task and across that Coordinator. Reservations
+are spent before activation, including a failed start. Missing configuration
+leaves ordinary dispatch unchanged. A stricter user limit still applies.
+
+For a terminal transport failure, call the same fixed tool with a new name,
+the original checkout, SHA and review binding, and `recover_from` set to the
+last attempt's session ID. The original task ID and brief survive; the Host
+ignores replacement prompt text. This is **not** automatic retry. Only an
+observed eligible error and an inactive child with no potentially mutating
+calls can be replayed. Even a shell call requires reconciliation instead.
+Inspect dirty files, existing commits, queue evidence and delivery receipts
+before deciding what remains. Never reset a worktree or duplicate delivery.
+The ledger is in memory: after restart reconcile manually, not by replay.
+
+Bound Testers must run the required baseline and tests, assert results, then
+emit one compact JSON line per passing check from pwsh or bash, for example
+`{"checkId":"TA","expected":21,"actual":21}`. Use measured values, not a
+literal success message. Copy the entire line into `evidence` for `met`.
+For multiple cases aggregate the values in arrays. Keep each line within
+4096 characters and omit sensitive data. A failed shell clears prior proofs;
+run negative probes first. Record failures as `not-met`, unknowns as
+`not-demonstrated`. Disclose oracle corrections and rerun corrected checks.
+The Host checks output equality and records the call sequence and argument
+digest. It cannot establish that a chosen oracle or test is appropriate.
+
 ## Installation
 
 Use one installation method per DSH profile. Install from GitHub for regular

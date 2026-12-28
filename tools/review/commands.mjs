@@ -218,6 +218,7 @@ export function createReviewEngine(ctx, { optionalService, callingAgent, session
       }
       const sessionRoot = writing || !args?.root ? await sessionWorkingDirectory(ctx, exec) : undefined
       let binding
+      let claims = args.claims
       if (writing && (role === 'reviewer' || role === 'tester') && agent?.session?.header?.origin === 'subagent') {
         const dispatch = await import('../../specialist-dispatch.js')
         binding = dispatch.getSpecialistAssignment(agent.id)
@@ -233,6 +234,7 @@ export function createReviewEngine(ctx, { optionalService, callingAgent, session
         if (!args.claims?.every(claim => binding.criteria.some(c => c.id === claim.id))) {
           throw new Error('Cannot submit an unassigned check')
         }
+        if (role === 'tester') claims = dispatch.verifyTesterClaims(agent.id, claims)
       }
       const root = writing
         ? review.resolveReviewWriteRoot(args?.root, binding?.queueRoot ?? sessionRoot, op === 'open')
@@ -256,7 +258,7 @@ export function createReviewEngine(ctx, { optionalService, callingAgent, session
         const request = {
           id: args?.id,
           state: args?.state,
-          claims: args?.claims,
+          claims,
           findings: args?.findings,
           title: args?.title,
           subject: args?.subject,
@@ -341,7 +343,7 @@ export function buildReviewCommands(ctx, role, binding, helpers) {
   ]
   if (!binding?.reviewId || !['reviewer', 'tester'].includes(role)) return []
   const bound = { id: binding.reviewId, digest: binding.digest }
-  if (role === 'tester') return [command('swarm_review_attest', 'Submit Tester claims for your assigned candidate. The Host supplies the package and bindings.',
+  if (role === 'tester') return [command('swarm_review_attest', 'Submit Tester claims. For met copy the exact single JSON output line with checkId, expected and actual from a successful shell test. The Host supplies package and bindings.',
     { claims }, ['claims'], (args, exec) => engine.execute({ ...bound, op: 'attest', claims: args.claims }, exec))]
   return [command('swarm_review_record', 'Submit checks and finding updates. Close an existing finding by ID with unchanged severity, resolution summary and open=false; omission preserves it.',
     { claims, findings }, ['claims', 'findings'], (args, exec) => engine.execute({ ...bound, op: 'record',

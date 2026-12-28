@@ -1,7 +1,7 @@
 import Schema from '@deepseek-ai/schemastery'
 import { SWARM_ROLES, claimAgentRole } from './role-registry.js'
 import { registerReviewCommands } from './index.js'
-import { getSpecialistAssignment } from './specialist-dispatch.js'
+import { getSpecialistAssignment, observeSpecialist } from './specialist-dispatch.js'
 import { inspectionTool } from './tools/review/inspect.mjs'
 
 export const name = 'swarm-role-tool-policy'
@@ -232,6 +232,7 @@ export function apply(ctx, { role }) {
     if (role === 'coordinator') await enableCoordinatorTeams(ctx, agent, source, signal)
     const tools = agent.ctx.tools
     const binding = getSpecialistAssignment(agent)
+    if (binding && binding.role === role) agent.ctx.on('session/event', observeSpecialist)
     if (binding?.reviewId && binding.role === role && typeof tools.register === 'function') {
       registerReviewCommands(ctx, agent.ctx, role, binding)
       agent.ctx.effect(() => tools.register(inspectionTool(binding)))
