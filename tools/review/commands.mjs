@@ -270,7 +270,7 @@ export function createReviewEngine(ctx, { optionalService, callingAgent, session
           if (request.subject?.targetRef !== undefined) throw new Error('Only the Host may set targetRef')
           Object.assign(request, prepareOpen(review, agent, request))
           const delivery = await import('./delivery.mjs')
-          await delivery.validateComponents(root, request.subject, exec.signal)
+          if (args.compose !== true) await delivery.validateComponents(root, request.subject, exec.signal)
         }
         const actor = { role, id: agent?.id, bound: binding !== undefined, policyDigest: binding?.policyDigest }
         const publish = subject => review.openReview(root, { ...request, subject, criteria: args.criteria }, actor)

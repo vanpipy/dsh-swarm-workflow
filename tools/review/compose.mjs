@@ -2,7 +2,7 @@ import { mkdtemp, realpath } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { git, readCheckoutHead, assertCleanCheckout } from '../../specialist-dispatch.js'
 import { packageDigest } from './package.mjs'
-import { branch, validateComponents } from './delivery.mjs'
+import { branch, resolveCheckouts, validateComponents } from './delivery.mjs'
 
 // Compose before publication. Never touch the destination index or resolve conflicts here.
 export async function compose(root, input, signal, publish) {
@@ -13,6 +13,7 @@ export async function compose(root, input, signal, publish) {
     || new Set(sources.map(c => c.head)).size !== sources.length) {
     throw new Error('Composition needs distinct changed heads based on current HEAD; combined is reserved')
   }
+  await resolveCheckouts(root, input, signal)
   let head = sources[0].head
   for (const next of sources.slice(1)) {
     let tree

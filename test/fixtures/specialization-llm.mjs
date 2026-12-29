@@ -84,6 +84,22 @@ function lead(messages, tools, calls, last, result, toolError) {
   if (last === 'probe_missing_preset') {
     assert.match(result, /swarm-missing/)
     assert.doesNotMatch(result, /started subagent/)
+    return call('swarm_worktree', { name: 'fixture-first', from: base })
+  }
+  if (last === 'swarm_worktree') {
+    const count = calls.filter(c => c.name === last).length
+    if (count === 2) {
+      assert.equal(toolError, true, result)
+      assert.match(result, /nested lane.*exit_worktree/)
+    } else {
+      assert.match(result, /Worktree ready/)
+      if (count === 1) return call('swarm_worktree', { name: 'fixture-next', from: base })
+    }
+    return call('exit_worktree', {})
+  }
+  if (last === 'exit_worktree') {
+    assert.notEqual(toolError, true, result)
+    if (calls.filter(c => c.name === last).length === 1) return call('swarm_worktree', { name: 'fixture-next', from: base })
   }
   const invalidCalls = calls.filter(call => call.name === 'swarm_delegate_reviewer' && JSON.parse(call.arguments).prompt === 'NEVER_START')
   if (calls.at(-1) === invalidCalls.at(-1)) {
@@ -318,6 +334,9 @@ class FixtureAdapter extends LlmAdapter {
     const input = messages.find(message => message.role === 'user' && ['user', 'agent-message'].includes(message.source?.kind))
     const initialText = input?.content.find(block => block.type === 'text' && /^(DO_|SPECIALIZATION_ROOT_ONLY)/.test(block.text))?.text ?? ''
     const task = initialText.split('\n')[0]
+    if (process.platform === 'win32' && /^(DO_DEVELOP|DO_TEST )/.test(task)) {
+      assert.match(initialText, /Windows Host \((?:powershell|pwsh)\.exe\): check \$PSVersionTable/i)
+    }
     if (process.env.SWARM_SCHEMA_PROBE) {
       const mode = process.env.SWARM_SCHEMA_PROBE
       const expected = mode === 'workspace-write' ? ['danger-full-access'] : ['workspace-write', 'danger-full-access']

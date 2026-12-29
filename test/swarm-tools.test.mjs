@@ -190,6 +190,19 @@ check('the plugin builds no LSP tool of its own, on a host that has the seam or 
   const rendered = tool(tools, 'swarm_worktree').output.render({}, result)
   check('swarm_worktree renders its result as text', rendered[0]?.type === 'text' && rendered[0].text.includes('D:/worktrees/lane'))
   check('swarm_worktree states the working-directory side effect', rendered[0].text.includes('your working directory is now D:/worktrees/lane'))
+  let cwd = 'D:/repo'
+  const lane = tool(buildSwarmTools(hostCtx({ ...ctx, workingDirectory: { ensure: async () => cwd }, worktrees: ctx.worktrees })), 'swarm_worktree')
+  const create = () => lane.execute({}, { agent, signal })
+  const first = create()
+  await checkThrows('concurrent lane creation refused', create, 'exit_worktree')
+  await first
+  cwd = 'D:\\repo\\.agents\\worktrees\\need'
+  await checkThrows('040 nested lane refused', create, 'exit_worktree')
+  cwd = 'D:/repo/.agents/worktrees/need/src'
+  await checkThrows('nested lane subdirectory refused', create, 'exit_worktree')
+  cwd = 'D:/repo'
+  await create()
+  check('only sibling creations reached host', calls.length === 4)
 
   await checkThrows('swarm_worktree refuses a call without an agent',
     () => tool(tools, 'swarm_worktree').execute({}, { signal }), 'no agent')

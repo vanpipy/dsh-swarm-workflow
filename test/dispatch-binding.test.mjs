@@ -62,10 +62,11 @@ try {
       const receipt = await dispatch(role, options)
       const request = starts.at(-1)
       assert.equal(request.agentPreset, `swarm-${role}`)
+      assert.equal(request.prompt[0].text.includes('$PSVersionTable.PSVersion'), process.platform === 'win32' && role === 'tester')
       for (const value of [receipt, getSpecialistAssignment(request.childId)]) {
         for (const key of ['reviewId', 'criteria', 'policyDigest']) assert.ok(!(key in value))
       }
-      checks += 7
+      checks += 8
     }
     assert.match(tools.get(`swarm_delegate_${role}`).parameters.properties.review_id.description, /empty string/)
     const bound = await dispatch(role, { review_id: role })
@@ -123,6 +124,8 @@ try {
   git('checkout', '-q', '--detach', sha)
   rmSync(join(workspace, 'untracked.txt'))
   const original = await dispatch('developer', {})
+  assert.equal(starts.at(-1).prompt[0].text.includes('PowerShell 5.1 syntax: no && or ||'), process.platform === 'win32')
+  checks++
   const lane = buildSwarmToolDefinitions({ subagents: {} }).find(t => t.name === 'swarm_child')
   const preview = async (target = original.attemptId, caller = agent) => {
     const args = { action: 'inspect', target }

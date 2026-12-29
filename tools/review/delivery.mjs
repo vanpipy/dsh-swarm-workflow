@@ -30,6 +30,12 @@ export async function validateComponents(root, subject, signal) {
 
 export async function bindCheckouts(root, subject, workspace, sha, signal) {
   if (!subject.components.some(c => c.head === sha)) throw new Error('Workspace HEAD is not a package component')
+  return resolveCheckouts(root, subject, signal, workspace, sha)
+}
+
+// Before composition there is no preferred dispatch checkout. Each source
+// must resolve uniquely, just as it must when dispatching on combined.
+export async function resolveCheckouts(root, subject, signal, workspace, sha) {
   const common = await validateComponents(root, subject, signal)
   const records = (await git(root, ['worktree', 'list', '--porcelain', '-z'], signal)).split('\0\0')
   const bound = []
@@ -57,7 +63,7 @@ export async function verifyCheckout(entry, signal, clean = true) {
     || await gitRoot(workspace, '--git-common-dir', signal) !== common || await readCheckoutHead(workspace, signal) !== sha) {
     throw new Error(`Component ${entry.id} checkout or candidate SHA changed`)
   }
-  if (clean) await assertCleanCheckout(workspace, signal)
+  if (clean) await assertCleanCheckout(workspace, signal, undefined, entry)
 }
 
 export function verifyBinding(binding) {

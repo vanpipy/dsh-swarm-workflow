@@ -47,6 +47,10 @@ function runSpecialization() {
       '- id: agent-default-model',
       '  config: { provider: swarm-fixture, model: specialization }',
       '- insert:',
+      '    - id: worktree',
+      '      name: "@deepseek-ai/dsh-experimental-worktree"',
+      '    - id: tool-worktree',
+      '      name: "@deepseek-ai/dsh-experimental-tool-worktree"',
       '    - id: preset-standard',
       '      name: "@deepseek-ai/dsh-agent-preset"',
       '      config: { id: standard, plugins: [] }',
@@ -111,11 +115,14 @@ function runSpecialization() {
     assert.equal(final?.type, 'final', result.stdout)
     assert.match(final?.text ?? '', /SPECIALIZATION_OK: [a-f0-9]{40,64}; reviewer=passed; tester=failed; acceptance=blocked/, result.stdout + result.stderr)
     assert.equal(existsSync(join(workspace, 'review-tree', 'forbidden.txt')), false)
+    for (const lane of ['fixture-first', 'fixture-next']) {
+      assert.equal(git('-C', join(workspace, '.agents', 'worktrees', lane), 'rev-parse', 'HEAD'), base)
+    }
     assert.equal(existsSync(join(workspace, 'developer-proof.txt')), false)
     assert.equal(readFileSync(join(developer, 'developer-proof.txt'), 'utf8').trimEnd(), 'specialization developer ran here')
     assert.equal(existsSync(join(workspace, '.agents', 'reviews', 'fixture-review.json')), true)
     console.log(final.text)
-    console.log('SUITE CHECKS: 33')
+    console.log('SUITE CHECKS: 35')
   } finally {
     rmSync(sandbox, { recursive: true, force: true })
   }

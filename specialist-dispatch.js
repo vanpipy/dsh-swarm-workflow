@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
-import { isAbsolute, parse } from 'node:path'
+import { isAbsolute, parse, relative, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { readItem } from './tools/review/store.mjs'
 import { bindCheckouts, deliver } from './tools/review/delivery.mjs'
@@ -18,6 +18,16 @@ const ROLES = ['developer', 'reviewer', 'tester']
 const REVIEWABLE_STATES = new Set(['in-review', 'changes-requested'])
 const attempts = new Map()
 const books = new WeakMap()
+
+// The tool name alone does not distinguish Windows PowerShell from PowerShell 7.
+function shellGuidance(ctx, role) {
+  if (process.platform !== 'win32' || role === 'reviewer') return ''
+  const program = ctx.get?.('shell')?.program
+  if (program && program.dialect !== 'pwsh') return ''
+  const binary = /(?:^|[\\/])(powershell|pwsh)\.exe$/i.exec(program?.executable)?.[1]
+  const host = binary ? `Windows Host (${binary}.exe)` : 'Windows Host'
+  return `\n\n${host}: check $PSVersionTable.PSVersion in your first pwsh call. Until confirmed 7+, use PowerShell 5.1 syntax: no && or ||. Use separate calls or guard each native command with if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }.`
+}
 
 export function verifyTesterClaims(id, claims) {
   return verifiedClaims(attempts.get(id), claims)
@@ -56,12 +66,19 @@ export async function readCheckoutHead(workspace, signal) {
 }
 
 /** Throw unless Git sees a clean index and worktree, including untracked files and submodule changes. */
-export async function assertCleanCheckout(workspace, signal, recovery) {
-  const clean = await git(workspace, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=none'], signal) === ''
-  if (recovery) recovery.worktreeClean = clean
-  if (!clean) throw new Error(recovery
-    ? `${recovery.role} recovery requires a clean Git worktree. Preserve and inspect uncommitted changes; do not reset or replay.`
-    : 'Prepare a clean Git worktree for the candidate SHA.')
+export async function assertCleanCheckout(workspace, signal, recovery, component) {
+  const status = await git(workspace, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=none'], signal)
+  if (recovery) recovery.worktreeClean = !status
+  if (!status) return
+  if (recovery) throw new Error(`${recovery.role} recovery requires a clean Git worktree. Preserve and inspect uncommitted changes; do not reset or replay.`)
+  const records = await git(workspace, ['worktree', 'list', '--porcelain', '-z'], signal)
+  const nested = records.split('\0').filter(row => row.startsWith('worktree '))
+    .map(row => relative(workspace, row.slice(9)))
+    .find(path => path && !isAbsolute(path) && path !== '..' && !path.startsWith(`..${sep}`))
+  const label = component ? `Component ${component.id} at ${component.sha}. ` : ''
+  const hint = nested ? ` Nested registered worktree: ${JSON.stringify(nested)}. Use sibling checkouts.` : ''
+  const sample = status.split('\0', 5).filter(Boolean).map(row => row.slice(0, 300))
+  throw new Error(`${label}Prepare a clean Git worktree for the candidate SHA. Workspace: ${workspace}. Git status: ${JSON.stringify(sample)}.${hint}`)
 }
 
 function isAbsoluteWorkspace(workspace) {
@@ -121,7 +138,8 @@ async function validateAssignment(ctx, role, args, parent, signal, recovery) {
   }
   const sha = await readCheckoutHead(workspace, signal)
   if (recovery) recovery.currentSha = sha
-  if (role !== 'developer' || recovery) await assertCleanCheckout(workspace, signal, recovery)
+  // Bound reviews check every component with its identity in bindCheckouts.
+  if (recovery || (role !== 'developer' && !reviewId)) await assertCleanCheckout(workspace, signal, recovery)
   if (recovery && recovery.originalSha !== sha) {
     throw new Error(`HEAD changed from ${recovery.originalSha} to ${sha}. Verify ancestry, provenance and scope before reviewing existing work; do not replay.`)
   }
@@ -269,7 +287,7 @@ function specialistTool(ctx, role) {
         const started = await ctx.subagents.startActivation({
           provider: 'spawn', parent, childId, cwd: assignment.workspace, agentPreset: `swarm-${role}`,
           maxDepth: 1, label: args.description, ...(args.name === undefined ? {} : { name: args.name }),
-          prompt: [{ type: 'text', text: `${attempt.prompt}\n\n${handoff(assignment)}` }],
+          prompt: [{ type: 'text', text: `${attempt.prompt}\n\n${handoff(assignment)}${shellGuidance(ctx, role)}` }],
           signal, delivery: 'parent',
         })
         const { workspace, sha, queueRoot, reviewId, criteria, policyDigest, components, digest } = assignment

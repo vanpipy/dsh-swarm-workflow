@@ -1815,7 +1815,7 @@ export function buildSwarmToolDefinitions(ctx) {
     {
       name: 'swarm_worktree',
       description:
-        "Create this host's own retained Git worktree for a lane: a fresh branch and a clean checkout at a pinned revision, while the source checkout keeps its uncommitted files. Use it to give a lane its own files instead of editing a shared tree. The host publishes the new checkout as the calling session's working directory, so the relative paths you resolve after this call point at that checkout.",
+        "Create a retained lane worktree at a pinned revision. This switches your working directory. Save the returned path and call exit_worktree before creating each sibling or opening a review from the Coordinator root.",
       parameters: {
         type: 'object',
         properties: {
@@ -1837,7 +1837,7 @@ export function buildSwarmToolDefinitions(ctx) {
           additionalProperties: false,
         },
         render: (args, value) => [textBlock(
-          `Worktree ready\n  path: ${value.path}\n  branch: ${value.branch}\n  base: ${value.baseCommit}\n  repository: ${value.repositoryRoot}\nyour working directory is now ${value.path}`,
+          `Worktree ready\n  path: ${value.path}\n  branch: ${value.branch}\n  base: ${value.baseCommit}\n  repository: ${value.repositoryRoot}\nyour working directory is now ${value.path}\nCall exit_worktree before creating another lane or opening a review.`,
         )],
       },
       execute: async (args, exec) => {
@@ -1847,12 +1847,7 @@ export function buildSwarmToolDefinitions(ctx) {
         const request = {}
         if (typeof args?.name === 'string' && args.name.length > 0) request.name = args.name
         if (typeof args?.from === 'string' && args.from.length > 0) request.from = args.from
-        let created
-        try {
-          created = await worktrees.create(agent, request, exec.signal)
-        } catch (error) {
-          throw new Error(`swarm_worktree could not create the worktree: ${error?.message ?? String(error)}`)
-        }
+        const created = await createLane(ctx, exec, worktrees, agent, request)
         // The output schema declares the four fields as required strings, and a
         // tool result may not carry an undefined value. A checkout the host
         // gave no path for is no checkout at all, so it is reported as the
@@ -2493,6 +2488,24 @@ export function buildReviewEngine(ctx) {
 }
 
 const reviewHelpers = { optionalService, callingAgent, sessionWorkingDirectory, textBlock }
+
+const creatingLane = new WeakSet()
+
+async function createLane(ctx, exec, worktrees, agent, request) {
+  if (creatingLane.has(agent)) throw new Error('Wait for worktree creation, then call exit_worktree before creating a sibling.')
+  creatingLane.add(agent)
+  try {
+    const cwd = await sessionWorkingDirectory(ctx, exec)
+    if (cwd && /(?:^|[\\/])\.agents[\\/]worktrees[\\/][^\\/]+(?:[\\/]|$)/i.test(cwd)) {
+      throw new Error(`Refusing a nested lane under ${cwd}. Call exit_worktree to return to the Coordinator root first.`)
+    }
+    return await worktrees.create(agent, request, exec.signal)
+  } catch (error) {
+    throw new Error(`swarm_worktree could not create the worktree: ${error?.message ?? String(error)}`)
+  } finally {
+    creatingLane.delete(agent)
+  }
+}
 
 /**
  * The session's own working directory, when the host names one.
