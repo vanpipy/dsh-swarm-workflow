@@ -321,6 +321,7 @@ export function openReview(root, request, actor) {
   const item = { schema: SCHEMA, id, subject, title: title ?? old?.title, state: 'in-review',
     policyDigest: policy.digest, evidence: [], findings: [] }
   if (old) {
+    if (old.subject.targetRef !== subject.targetRef) throw new Error('Delivery mode or target changed; use a new review ID')
     if (old.state === 'stale' || previousDigest !== old.subject.digest || subject.revision !== old.subject.revision + 1
       || old.policyDigest !== policy.digest) throw new Error('Revision requires previousDigest, next revision and unchanged policy; use a new ID for new policy')
     const unchanged = new Set(subject.components.filter(component => old.subject.components.some(previous =>

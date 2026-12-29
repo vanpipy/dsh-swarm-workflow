@@ -15,7 +15,7 @@ export function normalizePackageSubject(raw) {
   const forbidden = ['kind', 'path', 'repo', 'branch', 'upstream', 'base', 'head']
   const legacy = forbidden.find(key => Object.prototype.hasOwnProperty.call(subject, key))
   if (legacy) fail(`refuses legacy subject field ${legacy}; use components[]`)
-  if (Object.keys(subject).some(key => !['revision','digest','components'].includes(key))) fail('unknown subject field')
+  if (Object.keys(subject).some(key => !['revision','digest','components','targetRef'].includes(key))) fail('unknown subject field')
   if (!Number.isSafeInteger(subject.revision) || subject.revision < 1) fail('requires a positive integer subject.revision')
   if (typeof subject.digest !== 'string' || subject.digest.trim() === '') fail('requires subject.digest')
   if (!Array.isArray(subject.components) || subject.components.length === 0) fail('requires at least one subject component')
@@ -42,15 +42,21 @@ export function normalizePackageSubject(raw) {
       scope: [...component.scope],
     }
   })
-  return { revision: subject.revision, digest: subject.digest, components }
+  const result = { revision: subject.revision, digest: subject.digest, components }
+  if (subject.targetRef !== undefined) {
+    if (typeof subject.targetRef !== 'string' || !subject.targetRef.startsWith('refs/heads/') || components.length < 3
+      || !ids.has('combined') || components.some(c => c.base !== components[0].base || c.repo !== components[0].repo)) fail('invalid combined target')
+    result.targetRef = subject.targetRef
+  }
+  return result
 }
 
 /** Stable package identity; callers must assign the resulting digest to subject.digest. */
-export function packageDigest({ revision, components }) {
+export function packageDigest({ revision, components, targetRef }) {
   if (!Number.isInteger(revision) || revision < 1) fail('cannot digest an invalid revision')
-  const normalized = normalizePackageSubject({ revision, digest: 'placeholder', components })
+  const normalized = normalizePackageSubject({ revision, digest: 'placeholder', components, targetRef })
   const ordered = [...normalized.components].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
-  return createHash('sha256').update(canonical({ revision: normalized.revision, components: ordered })).digest('hex')
+  return createHash('sha256').update(canonical({ revision: normalized.revision, components: ordered, targetRef })).digest('hex')
 }
 
 export function componentMap(subject) {

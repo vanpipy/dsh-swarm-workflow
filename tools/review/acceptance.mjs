@@ -34,6 +34,9 @@ export function compilePolicy(source, subject) {
     if (roles.some(role => !assigned.some(check => check.role === role))) throw new Error(`Missing required role check for ${id}`)
     return assigned
   })
+  if (subject.targetRef && EVIDENCE_ROLES.some(role => !criteria.some(c => c.role === role && c.components.includes('combined')))) {
+    throw new Error('Both reviewer and tester need checks referencing combined')
+  }
   if (subject.components.some(c => !criteria.some(check => check.components.includes(c.id)))) {
     throw new Error('Every component needs a check')
   }

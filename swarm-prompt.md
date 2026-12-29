@@ -91,7 +91,7 @@ the full requirement. Retry missing proof; fix demonstrated defects. Never drop 
 check to pass. Pass `review_id` to required roles; dispatch binds
 policy and package. Use one clean registered worktree per head. Reviewers use `swarm_review_record`, Testers `swarm_review_attest`.
 Use `swarm_review_accept` only after every required role has demonstrated every
-assigned criterion, then `swarm_review_integrate`. Pass id and package digest to both. One component fast-forwards; multiple produce a manifest-only receipt, never a merge.
+assigned criterion, then `swarm_review_integrate`. Pass id and digest to both. Single or composed packages fast-forward; others are manifest-only. For same-repo integration open with compose=true on every revision, require both roles to check `combined` and dispatch on its returned workspace and SHA.
 If divergent, verify a new candidate; do not bypass the gate with cherry-pick.
 Retain policy, item and receipt. Direct Git is not an accepted integration.
 

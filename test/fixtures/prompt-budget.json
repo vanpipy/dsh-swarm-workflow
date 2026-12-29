@@ -14,7 +14,7 @@
   },
   "corpus": {
     "files": 21,
-    "totalBytes": 165487,
+    "totalBytes": 165616,
     "perFileBytes": {
       "craft/craft-notice.md": 731,
       "prompt-overlay.md": 4989,
@@ -35,7 +35,7 @@
       "skills/workflow/swarm-correct.md": 8453,
       "skills/workflow/swarm-create-verification-skill.md": 7204,
       "skills/workflow/swarm-eval.md": 9923,
-      "swarm-prompt.md": 8336,
+      "swarm-prompt.md": 8465,
       "worker-prompt.md": 3918
     },
     "duplicatedParagraphs": {
@@ -51,10 +51,10 @@
   },
   "shippedPromptFiles": {
     "files": 7,
-    "totalBytes": 30579,
+    "totalBytes": 30708,
     "perFileBytes": {
       "prompt-overlay.md": 4989,
-      "swarm-prompt.md": 8336,
+      "swarm-prompt.md": 8465,
       "worker-prompt.md": 3918,
       "skills/roles/coordinator.md": 5109,
       "skills/roles/developer.md": 2730,

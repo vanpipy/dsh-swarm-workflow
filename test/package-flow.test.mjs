@@ -7,6 +7,7 @@ import { apply, getSpecialistAssignment, observeSpecialist as emit } from '../sp
 import { buildReviewCommands } from '../index.js'
 import { inspectionTool } from '../tools/review/inspect.mjs'
 import { verifyBinding } from '../tools/review/delivery.mjs'
+import { compose } from '../tools/review/compose.mjs'
 import { readItem } from '../tools/review/store.mjs'
 import { observe, verifiedClaims } from '../tools/attempts.mjs'
 
@@ -48,7 +49,7 @@ function commit(cwd, file, content) {
   return git(cwd, 'rev-parse', 'HEAD')
 }
 const tools = new Map(), cleanups = []
-const parent = { id: 'lead', session: { header: {}, cwd: repo }, ctx: { preset: 'swarm-coordinator', effect: fn => cleanups.push(fn()) } }
+let parent = { id: 'lead', session: { header: {}, cwd: repo }, ctx: { preset: 'swarm-coordinator', effect: fn => cleanups.push(fn()) } }
 let child
 const ctx = {
   effect: fn => fn(), tools: { register: tool => tools.set(tool.name, tool) },
@@ -62,7 +63,7 @@ const ctx = {
 apply(ctx)
 const signal = new AbortController().signal
 const run = (name, args) => tools.get(`swarm_review_${name}`).execute(args, { agent: parent, signal })
-const id = 'dual'
+let id = 'dual'
 const dispatch = async (role, workspace, sha) => {
   await tools.get(`swarm_delegate_${role}`).execute({ workspace, sha, review_id: id, prompt: 'check', description: 'check' }, { agent: parent, signal })
   const agent = child
@@ -142,10 +143,10 @@ try {
   await fresh.submit([claim('B')], [{ id: 'defect', severity: 'material', summary: 'Verified fix', open: false }])
   await assert.rejects(run('accept', { id, digest }), /joint/)
   const retry = await dispatch('tester', b, components[1].head)
-  const probe = (actual, expected, suffix = '') => {
+  const probe = (actual, expected, suffix = '', agent = retry.agent) => {
     const text = JSON.stringify({ checkId: 'joint', actual, expected })
-    emit(retry.agent, { seq: 87, type: 'tool/call', data: { name: 'pwsh', callId: 'test', arguments: '{}' } })
-    emit(retry.agent, { type: 'tool/result', data: { message: { toolCallId: 'test', content: [{ text: text + suffix }], isError: false } } })
+    emit(agent, { seq: 87, type: 'tool/call', data: { name: 'pwsh', callId: 'test', arguments: '{}' } })
+    emit(agent, { type: 'tool/result', data: { message: { toolCallId: 'test', content: [{ text: text + suffix }], isError: false } } })
     return { ...claim('joint'), evidence: text }
   }
   await assert.rejects(retry.submit([claim('joint')]), /Missing or mismatched/)
@@ -172,7 +173,50 @@ try {
   writeFileSync(file, JSON.stringify(changed))
   assert.equal(read().state, 'stale')
   await assert.rejects(run('integrate', { id, digest }), /currently accepted/)
-  console.log('SUITE CHECKS: 56')
+  parent = { ...parent, id: 'composition-lead' }
+  id = 'auto'
+  const auto = { id, compose: true, subject: { revision: 1, components }, criteria }
+  await assert.rejects(compose(repo, { components: [components[0], components[0]] }, signal), /distinct changed heads/)
+  await assert.rejects(run('open', auto), /referencing combined/)
+  criteria[0].checks[1].components.push('combined')
+  criteria[0].checks[2].components.push('combined')
+  const conflict = commit(b, 'a.txt', 'Other')
+  await assert.rejects(run('open', { ...auto, subject: { revision: 1, components: [components[0],
+    { ...components[1], head: conflict, scope: ['a.txt', 'b.txt'] }] } }), /Composition conflict/)
+  assert.equal(read(), null)
+  git(b, 'switch', '-q', '--detach', components[1].head)
+  const opened = await run('open', auto)
+  const candidate = git(opened.workspace, 'rev-parse', 'HEAD')
+  assert.equal(read().subject.components.at(-1).head, candidate)
+  assert.equal(git(repo, 'rev-parse', 'HEAD'), base)
+  await assert.rejects(dispatch('tester', a, first), /combined candidate/)
+  const staticLane = await dispatch('reviewer', opened.workspace, candidate)
+  assert.match((await staticLane.diff('combined')).text, /Alpha[\s\S]*Fixed/)
+  await staticLane.submit([claim('A'), claim('B')])
+  const dynamic = await dispatch('tester', opened.workspace, candidate)
+  await dynamic.submit([claim('joint', 'not-met')])
+  const old = opened.item.subject.digest
+  await assert.rejects(run('accept', { id, digest: old }), /changes-requested/)
+  components[1].head = commit(b, 'b.txt', 'Compatible')
+  const updated = await run('open', { ...auto, previousDigest: old, subject: { revision: 2, components } })
+  assert.deepEqual(read().evidence.map(e => e.checkId), ['A'])
+  const head = git(updated.workspace, 'rev-parse', 'HEAD')
+  assert.notEqual(head, candidate)
+  const approval = { id, digest: updated.item.subject.digest }
+  await assert.rejects(run('accept', approval), /joint/)
+  await (await dispatch('reviewer', updated.workspace, head)).submit([claim('B')])
+  const final = await dispatch('tester', updated.workspace, head)
+  const actual = ['a.txt', 'b.txt'].map(name => readFileSync(join(updated.workspace, name), 'utf8'))
+  await final.submit([probe(actual, ['Alpha', 'Compatible'], '', final.agent)])
+  await run('accept', approval)
+  git(repo, 'switch', '-qc', 'other')
+  await assert.rejects(run('integrate', approval), /target drift/)
+  git(repo, 'switch', '-q', '-')
+  const receipt = await run('integrate', approval)
+  assert.equal(receipt.status, 'integrated')
+  assert.equal(git(repo, 'rev-parse', 'HEAD'), head)
+  assert.deepEqual(await run('integrate', approval), receipt)
+  console.log('SUITE CHECKS: 71')
 } finally {
   for (const cleanup of cleanups) cleanup()
   rmSync(dir, { recursive: true, force: true })

@@ -161,6 +161,7 @@ export function createReviewEngine(ctx, { optionalService, callingAgent, session
           },
           total: { type: 'number', description: 'How many items the queue holds, for op=list.' },
           written: { type: 'string', description: 'The file op=record wrote, relative to the workspace root.' },
+          workspace: { type: 'string' },
           degraded: { type: 'boolean', description: 'Whether the answer is degraded.' },
           degradedReason: { type: 'string', description: 'Why the answer is degraded.' },
         },
@@ -189,6 +190,7 @@ export function createReviewEngine(ctx, { optionalService, callingAgent, session
         }
         if (value.op === 'record' || value.op === 'attest' || value.op === 'open') {
           lines.push(`  wrote ${value.written} ${value.item.state} digest=${value.item.subject.digest} ${value.item.acceptanceReason ?? ''}`)
+          if (value.workspace) lines.push(`Dispatch both roles: ${JSON.stringify({ workspace: value.workspace, sha: value.item.subject.components.find(c => c.id === 'combined').head, targetRef: value.item.subject.targetRef })}`)
         }
         return [textBlock(lines.join('\n'))]
       },
@@ -265,17 +267,22 @@ export function createReviewEngine(ctx, { optionalService, callingAgent, session
           digest: args.digest, previousDigest: args.previousDigest,
         }
         if (op === 'open') {
+          if (request.subject?.targetRef !== undefined) throw new Error('Only the Host may set targetRef')
           Object.assign(request, prepareOpen(review, agent, request))
           const delivery = await import('./delivery.mjs')
           await delivery.validateComponents(root, request.subject, exec.signal)
         }
         const actor = { role, id: agent?.id, bound: binding !== undefined, policyDigest: binding?.policyDigest }
-        const recorded = op === 'open' ? review.openReview(root, { ...request, criteria: args.criteria }, actor)
+        const publish = subject => review.openReview(root, { ...request, subject, criteria: args.criteria }, actor)
+        const recorded = op === 'open' && args.compose === true
+          ? await (await import('./compose.mjs')).compose(root, request.subject, exec.signal, publish)
+          : op === 'open' ? publish(request.subject)
           : op === 'attest' ? review.recordTestEvidence(root, request, actor) : review.recordReview(root, request, actor)
         return {
           op,
           root,
           item: recorded.item,
+          ...(recorded.workspace ? { workspace: recorded.workspace } : {}),
           written: `${review.REVIEWS_DIR}/${recorded.item.id}.json`,
           degraded: false,
           degradedReason: '',
@@ -319,6 +326,7 @@ export function buildReviewCommands(ctx, role, binding, helpers) {
   })
   if (role === 'coordinator') return [
     command('swarm_review_open', 'Host computes and returns the package digest. Open revision 1 or replace with revision +1 and identical criteria. Assign explicit component IDs to each check.', {
+      compose: { type: 'boolean', description: 'True for same-repo auto-integration from current HEAD. Supply only source components; include combined in both reviewer and tester checks, dispatch both on returned workspace and SHA. Repeat on revisions. Otherwise multiple components are manifest-only.' },
       id, title, subject, previousDigest: { type: 'string', description: 'Omit for revision 1. For updates copy the exact current package digest.' }, criteria: { type: 'array', minItems: 1, items: { type: 'object', additionalProperties: false,
         properties: { id: { type: 'string' }, description: { type: 'string', description: 'Observable acceptance condition' },
           checks: { type: 'array', minItems: 1, description: 'Atomic obligations. Each check ID must be unique and distinct from requirement IDs.',
@@ -332,7 +340,7 @@ export function buildReviewCommands(ctx, role, binding, helpers) {
     command('swarm_review_accept', 'Accept the exact candidate only when independent required evidence passes.', {
       id, digest,
     }, ['id', 'digest'], (args, exec) => engine.execute({ op: 'record', id: args.id, state: 'accepted', digest: args.digest }, exec)),
-    { name: 'swarm_review_integrate', description: 'Deliver an accepted digest once. Single component: exact fast-forward; multiple: manifest-only receipt, no Git merge.',
+    { name: 'swarm_review_integrate', description: 'Deliver an accepted digest once. Single or composed: exact fast-forward. Other packages: manifest-only.',
       parameters: { type: 'object', additionalProperties: false, properties: { id, digest }, required: ['id', 'digest'] },
       output: { schema: { type: 'object', properties: { digest, id: { type: 'string' }, previousHead: { type: 'string' }, head: { type: 'string' }, status: { type: 'string' }, policyDigest: { type: 'string' } }, required: ['id', 'previousHead', 'head', 'status', 'policyDigest'], additionalProperties: false },
         render: (_args, value) => [textBlock(`${value.status} accepted review ${value.id}: ${value.previousHead} -> ${value.head}`)] },

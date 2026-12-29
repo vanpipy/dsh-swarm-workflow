@@ -139,6 +139,9 @@ async function validateAssignment(ctx, role, args, parent, signal, recovery) {
       throw new Error(`Review queue item ${item.id} must be open for workspace HEAD ${sha}; reopen it for this candidate before dispatch.`)
     }
     digest = item.subject.digest
+    if (item.subject.targetRef && item.subject.components.find(c => c.id === 'combined').head !== sha) {
+      throw new Error('Dispatch both roles on the combined candidate SHA')
+    }
     components = await bindCheckouts(queueRoot, item.subject, workspace, sha, signal)
     policy = readAcceptancePolicy(queueRoot, item.id, item.subject)
     if (!policy) throw new Error(`Review queue item ${item.id} requires .agents/requirements/${item.id}.acceptance.json before dispatch.`)

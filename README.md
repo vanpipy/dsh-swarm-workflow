@@ -302,11 +302,22 @@ claims independently with `swarm_review_attest` and cannot change review state. 
 role must record a `met` claim with nonblank evidence for each assigned criterion
 on the bound inputs. Pass id and the returned digest to swarm_review_accept and
 swarm_review_integrate. Single-component delivery fast-forwards exactly. Multiple
-components produce a manifest-only receipt under .agents/integrations/ without
+components by default produce a manifest-only receipt under .agents/integrations/ without
 changing Git HEAD. Never treat it as a merge. For a fix use swarm_review_open
 with the same ID, previousDigest, revision +1 and identical policy. The Host
 archives the old revision, clears approval and retains only passing evidence for
 unchanged check inputs. New policy requires a new ID.
+
+For same-repository integration, set `compose: true` on `swarm_review_open`
+on every revision. Supply only distinct changed source heads based on the current
+branch HEAD. Keep their clean worktrees. Include `combined` in at least one
+Reviewer and one Tester check (for example, both reference `['a','b','combined']`).
+The Host folds sources in ID order using `git merge-tree --write-tree` and
+`git commit-tree`. A conflict stops publication. Dispatch both roles on the
+returned detached workspace and SHA; test the actual combined behavior there.
+The digest binds the target branch and combined commit. Integration fast-forwards
+only that branch from the original base to that exact commit. Worktrees remain
+registered for inspection; remove them with `git worktree remove` when no longer needed.
 
 Primitives wait for their services and register when a provider becomes
 available. A missing service removes only its own primitive. The capability

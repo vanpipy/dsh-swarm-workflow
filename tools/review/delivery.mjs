@@ -4,6 +4,10 @@ import { git, readCheckoutHead, assertCleanCheckout } from '../../specialist-dis
 import { readItem } from './store.mjs'
 import { readAcceptancePolicy } from './acceptance.mjs'
 
+export async function branch(root, signal) {
+  return (await git(root, ['symbolic-ref', 'HEAD'], signal)).trim()
+}
+
 const gitRoot = async (cwd, flag, signal) => realpath((await git(cwd, ['rev-parse', '--path-format=absolute', flag], signal)).replace(/\r?\n$/, ''))
 
 // Component repo denotes the Coordinator repository. Only registered, local
@@ -76,11 +80,13 @@ export async function deliver(ctx, parent, id, digest, signal) {
   if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('Integration receipt directory must be a real directory')
   const file = join(directory, `${item.id}-${digest}.json`)
   const prior = await lstat(file).catch(error => { if (error.code !== 'ENOENT') throw error })
-  const single = item.subject.components.length === 1
+  const { components, targetRef } = item.subject
+  const target = targetRef ? components.find(c => c.id === 'combined') : components.length === 1 ? components[0] : undefined
   const previousHead = await readCheckoutHead(root, signal)
-  const head = single ? item.subject.components[0].head : previousHead
-  const status = single ? 'integrated' : 'manifest-only'
-  const receipt = { id, digest, previousHead, head, status, policyDigest: policy.digest }
+  const head = target?.head ?? previousHead
+  const status = target ? 'integrated' : 'manifest-only'
+  if (targetRef && (await branch(root, signal) !== targetRef || ![target.base, head].includes(previousHead))) throw new Error('Composition target drift')
+  const receipt = { id, digest, previousHead: targetRef ? target.base : previousHead, head, status, policyDigest: policy.digest }
   if (prior) {
     if (!prior.isFile() || prior.isSymbolicLink()) throw new Error('Invalid receipt path')
     const saved = JSON.parse(await readFile(file, 'utf8'))
@@ -88,14 +94,15 @@ export async function deliver(ctx, parent, id, digest, signal) {
       || saved.receipt.digest !== digest || saved.receipt.status !== status || previousHead !== head) throw new Error('Receipt or checkout drift')
     return saved.receipt
   }
-  if (single) {
+  if (target) {
     if (await git(root, ['status', '--porcelain=v1', '-z', '--untracked-files=no'], signal)) throw new Error('Integration requires a clean tracked index and worktree')
     await git(root, ['merge-base', '--is-ancestor', previousHead, head], signal)
   }
   if (ctx.workingDirectory.get(parent.session) !== cwd || await readCheckoutHead(root, signal) !== previousHead
     || JSON.stringify(readItem(root, id)) !== JSON.stringify(item)) throw new Error('Review or checkout changed during integration')
-  if (single && previousHead !== head) await git(root, ['merge', '--ff-only', head], signal)
-  if (await readCheckoutHead(root, signal) !== head) throw new Error('Unexpected integration HEAD')
+  if (targetRef && await branch(root, signal) !== targetRef) throw new Error('Composition target drift')
+  if (target && previousHead !== head) await git(root, ['merge', '--ff-only', '--no-overwrite-ignore', head], signal)
+  if (await readCheckoutHead(root, signal) !== head || (targetRef && await branch(root, signal) !== targetRef)) throw new Error('Unexpected integration HEAD')
   try {
     await writeFile(file, JSON.stringify({ receipt, item, policy, session: parent.id, integratedAt: new Date().toISOString() }, null, 2) + '\n', { flag: 'wx' })
   } catch (cause) {
