@@ -211,6 +211,7 @@ function handoff(assignment) {
   return `Swarm checkout: ${JSON.stringify(workspace)}\nChecked-out SHA: ${sha}\nCoordinator review queue root: ${JSON.stringify(queueRoot)}`
     + (reviewId === undefined ? '\nNo review queue item was bound to this dispatch.' : `\nBound review queue item ID: ${reviewId}\nPackage digest: ${assignment.digest}\nComponent checkouts: ${JSON.stringify(assignment.components)}`)
     + (assignment.criteria ? `\nAssigned acceptance criteria: ${JSON.stringify(assignment.criteria)}` : '')
+    + (assignment.role === 'developer' ? '\nDerive boundary test expectations from the stated contract and language semantics, not the implementation. Do not reject valid inputs by adding unstated restrictions.' : '')
     + (assignment.criteria?.some(check => check.requirementId) ? '\nSubmit one verdict per assigned check id, not requirementId. Judge only its description. Use not-met for a demonstrated failure and not-demonstrated for missing proof. Other roles report separately.' : '')
     + (!reviewId ? '' : '\nUse swarm_review_inspect with componentId for each status and diff. '
       + (assignment.role === 'reviewer' ? 'Read the diff, not shell commands. Do not infer missing or truncated evidence.'

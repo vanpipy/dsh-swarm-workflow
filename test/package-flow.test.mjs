@@ -143,11 +143,11 @@ try {
   await fresh.submit([claim('B')], [{ id: 'defect', severity: 'material', summary: 'Verified fix', open: false }])
   await assert.rejects(run('accept', { id, digest }), /joint/)
   const retry = await dispatch('tester', b, components[1].head)
-  const probe = (actual, expected, suffix = '', agent = retry.agent) => {
-    const text = JSON.stringify({ checkId: 'joint', actual, expected })
+  const probe = (actual, expected, suffix = '', agent = retry.agent, checkId = 'joint') => {
+    const text = JSON.stringify({ checkId, actual, expected })
     emit(agent, { seq: 87, type: 'tool/call', data: { name: 'pwsh', callId: 'test', arguments: '{}' } })
     emit(agent, { type: 'tool/result', data: { message: { toolCallId: 'test', content: [{ text: text + suffix }], isError: false } } })
-    return { ...claim('joint'), evidence: text }
+    return { ...claim(checkId), evidence: text }
   }
   await assert.rejects(retry.submit([claim('joint')]), /Missing or mismatched/)
   const wrong = probe(1000000021, 1000021)
@@ -180,6 +180,9 @@ try {
   await assert.rejects(run('open', auto), /referencing combined/)
   criteria[0].checks[1].components.push('combined')
   criteria[0].checks[2].components.push('combined')
+  for (const component of ['a', 'b']) criteria[0].checks.push({
+    id: `${component}-run`, role: 'tester', description: `Exercise ${component}`, components: [component],
+  })
   const conflict = commit(b, 'a.txt', 'Other')
   await assert.rejects(run('open', { ...auto, subject: { revision: 1, components: [components[0],
     { ...components[1], head: conflict, scope: ['a.txt', 'b.txt'] }] } }), /Composition conflict/)
@@ -205,7 +208,18 @@ try {
   assert.match((await staticLane.diff('combined')).text, /Alpha[\s\S]*Fixed/)
   await staticLane.submit([claim('A'), claim('B')])
   const dynamic = await dispatch('tester', opened.workspace, candidate)
-  await dynamic.submit([claim('joint', 'not-met')])
+  // 042: no shell rerun allowed. Correct the rejected batch in the same session.
+  const passed = probe('Alpha', 'Alpha', '', dynamic.agent, 'a-run')
+  probe('Fixed', 'Compatible', '\n[exit code: 1]', dynamic.agent, 'b-run')
+  const failed = { ...claim('b-run', 'not-met'), evidence: 'Expected Compatible, got Fixed' }
+  const joint = probe(2, 2, '', dynamic.agent)
+  await assert.rejects(dynamic.submit([passed, failed, joint]), /No claims saved.*Invalidated by shell failure: a-run.*Available: joint.*not-demonstrated.*not-met.*resubmit/i)
+  assert.deepEqual(read().evidence.map(e => e.checkId), ['A', 'B'])
+  await dynamic.submit([{ ...claim('a-run', 'not-demonstrated'), evidence: 'Proof invalidated by later shell failure' }, failed, joint])
+  assert.deepEqual(read().evidence.slice(2).map(e => [e.checkId, e.verdict]), [
+    ['a-run', 'not-demonstrated'], ['b-run', 'not-met'], ['joint', 'met'],
+  ])
+  assert.match(read().evidence.at(-1).evidence, /Host call seq=87/)
   const old = opened.item.subject.digest
   await assert.rejects(run('accept', { id, digest: old }), /changes-requested/)
   components[1].head = commit(b, 'b.txt', 'Compatible')
@@ -218,7 +232,8 @@ try {
   await (await dispatch('reviewer', updated.workspace, head)).submit([claim('B')])
   const final = await dispatch('tester', updated.workspace, head)
   const actual = ['a.txt', 'b.txt'].map(name => readFileSync(join(updated.workspace, name), 'utf8'))
-  await final.submit([probe(actual, ['Alpha', 'Compatible'], '', final.agent)])
+  await final.submit([probe(actual, ['Alpha', 'Compatible'], '', final.agent),
+    probe(actual[0], 'Alpha', '', final.agent, 'a-run'), probe(actual[1], 'Compatible', '', final.agent, 'b-run')])
   await run('accept', approval)
   git(repo, 'switch', '-qc', 'other')
   await assert.rejects(run('integrate', approval), /target drift/)
@@ -227,7 +242,7 @@ try {
   assert.equal(receipt.status, 'integrated')
   assert.equal(git(repo, 'rev-parse', 'HEAD'), head)
   assert.deepEqual(await run('integrate', approval), receipt)
-  console.log('SUITE CHECKS: 75')
+  console.log('SUITE CHECKS: 79')
 } finally {
   for (const cleanup of cleanups) cleanup()
   rmSync(dir, { recursive: true, force: true })

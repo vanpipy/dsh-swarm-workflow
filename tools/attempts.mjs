@@ -72,18 +72,19 @@ export function verifiedClaims(attempt, claims) {
     return { ...claim, evidence: `${claim.evidence}\nHost call seq=${proof.seq} args-sha256=${proof.command}` }
   })
   if (missing.length || invalidated.length || mismatch.length) {
-    const details = ['Missing or mismatched execution.']
+    const details = ['Missing or mismatched execution. No claims saved from this batch.']
     if (missing.length) details.push(`Missing checks: ${missing.join(', ')}.`)
     if (invalidated.length) details.push(`Invalidated by shell failure: ${invalidated.join(', ')}.`)
     if (available.length) details.push(`Available: ${available.join(', ')}.`)
-    if (missing.length || invalidated.length) details.push('Rerun missing and invalidated checks. A failed shell command clears all execution proofs.')
+    if (missing.length || invalidated.length) details.push('A failed shell command clears all execution proofs. Rerun missing or invalidated checks only if permitted.')
     if (mismatch.length) details.push(`Evidence text mismatch: ${mismatch.join(', ')}. Copy the exact latest JSON line.`)
-    throw new Error([...details, proofGuide].join(' '))
+    details.push('For each unsupported met, use not-demonstrated and explain the proof gap in evidence. Keep actual failures as not-met and available met lines unchanged. If permitted, resubmit the full corrected batch with swarm_review_attest in this turn; this does not rerun tests.')
+    throw new Error(details.join(' '))
   }
   return verified
 }
 
-export const proofGuide = 'For each met check, run the required baseline and actual assertions in pwsh/bash, then print one compact JSON line (max 4096 characters) with checkId, expected and actual (equal, non-null; aggregate cases in arrays). Use that exact line as evidence. Never print invented values. Correct bad oracles explicitly and rerun; otherwise use not-demonstrated. For not-met give the actual failure.'
+export const proofGuide = 'For each met check, run the required baseline and actual assertions in pwsh/bash, then print one compact JSON line (max 4096 characters) with checkId, expected and actual (equal, non-null; aggregate cases in arrays). Use that exact line as evidence. Never print invented values. A shell failure clears all earlier proofs. Correct bad oracles explicitly. If proof is missing or invalidated and reruns are forbidden, submit not-demonstrated with the reason. Keep demonstrated failures as not-met with the actual failure.'
 
 // Operator policy, frozen per root. An omitted configuration grants no retries.
 export function budget(raw) {

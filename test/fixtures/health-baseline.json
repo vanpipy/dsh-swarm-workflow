@@ -370,111 +370,122 @@
     },
     {
       "path": "specialist-dispatch.js",
-      "lineSpan": 312,
+      "lineSpan": 313,
       "longestFunction": {
         "name": "specialistTool",
         "span": 84,
-        "start": 220
+        "start": 221
       },
-      "updatedBy": "Coordinator - 040 sibling worktrees, source preflight and shell guidance",
-      "updatedAt": "2026-12-29",
+      "updatedBy": "Coordinator - 042 no-rerun attestation recovery and contract-derived boundaries",
+      "updatedAt": "2026-12-30",
       "previous": {
         "path": "specialist-dispatch.js",
-        "lineSpan": 294,
+        "lineSpan": 312,
         "longestFunction": {
           "name": "specialistTool",
           "span": 84,
-          "start": 202
+          "start": 220
         },
-        "updatedBy": "Coordinator - same-repository composition",
+        "updatedBy": "Coordinator - 040 sibling worktrees, source preflight and shell guidance",
         "updatedAt": "2026-12-29",
         "previous": {
           "path": "specialist-dispatch.js",
-          "lineSpan": 291,
+          "lineSpan": 294,
           "longestFunction": {
             "name": "specialistTool",
             "span": 84,
-            "start": 199
+            "start": 202
           },
-          "updatedBy": "Coordinator - shared recovery validation and read-only child inspection",
+          "updatedBy": "Coordinator - same-repository composition",
           "updatedAt": "2026-12-29",
           "previous": {
             "path": "specialist-dispatch.js",
-            "lineSpan": 262,
+            "lineSpan": 291,
             "longestFunction": {
               "name": "specialistTool",
-              "span": 87,
-              "start": 167
+              "span": 84,
+              "start": 199
             },
-            "updatedBy": "Coordinator - 026 bounded recovery and 027 Host execution proof",
-            "updatedAt": "2026-12-28",
+            "updatedBy": "Coordinator - shared recovery validation and read-only child inspection",
+            "updatedAt": "2026-12-29",
             "previous": {
               "path": "specialist-dispatch.js",
-              "lineSpan": 238,
+              "lineSpan": 262,
               "longestFunction": {
                 "name": "specialistTool",
-                "span": 74,
-                "start": 161
+                "span": 87,
+                "start": 167
               },
-              "updatedBy": "Coordinator - native package lifecycle",
-              "updatedAt": "2026-12-27",
+              "updatedBy": "Coordinator - 026 bounded recovery and 027 Host execution proof",
+              "updatedAt": "2026-12-28",
               "previous": {
                 "path": "specialist-dispatch.js",
-                "lineSpan": 266,
+                "lineSpan": 238,
                 "longestFunction": {
                   "name": "specialistTool",
-                  "start": 191,
-                  "span": 72
+                  "span": 74,
+                  "start": 161
                 },
-                "updatedBy": "Coordinator — requirement-scoped checks and evidence assessment after 017",
-                "updatedAt": "2026-12-24",
+                "updatedBy": "Coordinator - native package lifecycle",
+                "updatedAt": "2026-12-27",
                 "previous": {
                   "path": "specialist-dispatch.js",
-                  "lineSpan": 265,
+                  "lineSpan": 266,
                   "longestFunction": {
                     "name": "specialistTool",
-                    "span": 72,
-                    "start": 190
+                    "start": 191,
+                    "span": 72
                   },
-                  "updatedBy": "Coordinator — bound inspection and review base drift checks after 016",
+                  "updatedBy": "Coordinator — requirement-scoped checks and evidence assessment after 017",
                   "updatedAt": "2026-12-24",
                   "previous": {
                     "path": "specialist-dispatch.js",
-                    "lineSpan": 259,
+                    "lineSpan": 265,
                     "longestFunction": {
                       "name": "specialistTool",
-                      "span": 71,
-                      "start": 185
+                      "span": 72,
+                      "start": 190
                     },
-                    "updatedBy": "Coordinator — 013 normalize unbound review IDs",
+                    "updatedBy": "Coordinator — bound inspection and review base drift checks after 016",
                     "updatedAt": "2026-12-24",
                     "previous": {
-                      "lineSpan": 256,
+                      "path": "specialist-dispatch.js",
+                      "lineSpan": 259,
                       "longestFunction": {
                         "name": "specialistTool",
-                        "span": 68,
+                        "span": 71,
                         "start": 185
                       },
-                      "updatedBy": "Coordinator — remove legacy write surface and extract shared review commands",
-                      "updatedAt": "2026-12-23",
+                      "updatedBy": "Coordinator — 013 normalize unbound review IDs",
+                      "updatedAt": "2026-12-24",
                       "previous": {
-                        "lineSpan": 258,
+                        "lineSpan": 256,
                         "longestFunction": {
                           "name": "specialistTool",
                           "span": 68,
                           "start": 185
                         },
-                        "updatedBy": "Coordinator — acceptance workflow refactor: policy preflight, scoped commands, and exact integration receipt",
+                        "updatedBy": "Coordinator — remove legacy write surface and extract shared review commands",
                         "updatedAt": "2026-12-23",
                         "previous": {
-                          "lineSpan": 200,
+                          "lineSpan": 258,
                           "longestFunction": {
                             "name": "specialistTool",
-                            "span": 66,
-                            "start": 132
+                            "span": 68,
+                            "start": 185
                           },
-                          "updatedBy": "Coordinator — exact candidate review and bound specialist dispatch",
-                          "updatedAt": "2026-12-22"
+                          "updatedBy": "Coordinator — acceptance workflow refactor: policy preflight, scoped commands, and exact integration receipt",
+                          "updatedAt": "2026-12-23",
+                          "previous": {
+                            "lineSpan": 200,
+                            "longestFunction": {
+                              "name": "specialistTool",
+                              "span": 66,
+                              "start": 132
+                            },
+                            "updatedBy": "Coordinator — exact candidate review and bound specialist dispatch",
+                            "updatedAt": "2026-12-22"
+                          }
                         }
                       }
                     }
@@ -1070,24 +1081,35 @@
     },
     {
       "path": "tools/attempts.mjs",
-      "lineSpan": 123,
+      "lineSpan": 124,
       "longestFunction": {
         "name": "verifiedClaims",
-        "span": 33,
+        "span": 34,
         "start": 56
       },
-      "updatedBy": "Coordinator - 032/033 per-check proof diagnostics",
-      "updatedAt": "2026-12-29",
+      "updatedBy": "Coordinator - 042 no-rerun attestation recovery and contract-derived boundaries",
+      "updatedAt": "2026-12-30",
       "previous": {
         "path": "tools/attempts.mjs",
-        "lineSpan": 93,
+        "lineSpan": 123,
         "longestFunction": {
-          "name": "observe",
-          "span": 36,
-          "start": 9
+          "name": "verifiedClaims",
+          "span": 33,
+          "start": 56
         },
-        "updatedBy": "Coordinator - shared recovery validation and read-only child inspection",
-        "updatedAt": "2026-12-29"
+        "updatedBy": "Coordinator - 032/033 per-check proof diagnostics",
+        "updatedAt": "2026-12-29",
+        "previous": {
+          "path": "tools/attempts.mjs",
+          "lineSpan": 93,
+          "longestFunction": {
+            "name": "observe",
+            "span": 36,
+            "start": 9
+          },
+          "updatedBy": "Coordinator - shared recovery validation and read-only child inspection",
+          "updatedAt": "2026-12-29"
+        }
       }
     },
     {

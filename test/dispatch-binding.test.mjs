@@ -125,7 +125,8 @@ try {
   rmSync(join(workspace, 'untracked.txt'))
   const original = await dispatch('developer', {})
   assert.equal(starts.at(-1).prompt[0].text.includes('PowerShell 5.1 syntax: no && or ||'), process.platform === 'win32')
-  checks++
+  assert.match(starts.at(-1).prompt[0].text, /Derive boundary test expectations from the stated contract/)
+  checks += 2
   const lane = buildSwarmToolDefinitions({ subagents: {} }).find(t => t.name === 'swarm_child')
   const preview = async (target = original.attemptId, caller = agent) => {
     const args = { action: 'inspect', target }
