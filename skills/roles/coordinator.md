@@ -41,12 +41,13 @@ partial report without new targets. Stop a lane that stays unresponsive or unsaf
 continue and record what was not completed.
 
 Yours are all six bundle primitives: `swarm_child` controls your child lanes
-(`list`, `steer`, `stop`), `swarm_task` the board, `swarm_review` the queue,
+(`list`, `inspect`, `steer`, `stop`), `swarm_task` the board, `swarm_review` the queue,
 `swarm_graph` coverage; `swarm_worktree` and `swarm_skills` stay available too.
 `list` shows each child and its session id; `steer` sends the child named by
 `target` the instruction in `message`; `stop` cancels that child. Only a
 continuable (`subagent`) lane can be steered; a one-shot or external lane can only
 be stopped. Read ids from `list`: an absent target is an error, not a no-op.
+`inspect` checks a specialist attempt without starting work or spending budget.
 
 Use Agent Teams only when the task needs shared claims, ordering, or teammate
 messages. Durable requirement files stay the source of requirements; otherwise

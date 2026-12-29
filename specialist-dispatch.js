@@ -56,10 +56,12 @@ export async function readCheckoutHead(workspace, signal) {
 }
 
 /** Throw unless Git sees a clean index and worktree, including untracked files and submodule changes. */
-export async function assertCleanCheckout(workspace, signal) {
-  if (await git(workspace, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=none'], signal) !== '') {
-    throw new Error('Reviewer and Tester need a clean Git worktree; prepare a clean worktree for the candidate SHA.')
-  }
+export async function assertCleanCheckout(workspace, signal, recovery) {
+  const clean = await git(workspace, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=none'], signal) === ''
+  if (recovery) recovery.worktreeClean = clean
+  if (!clean) throw new Error(recovery
+    ? `${recovery.role} recovery requires a clean Git worktree. Preserve and inspect uncommitted changes; do not reset or replay.`
+    : 'Prepare a clean Git worktree for the candidate SHA.')
 }
 
 function isAbsoluteWorkspace(workspace) {
@@ -83,7 +85,7 @@ export async function integrateAcceptedReview(ctx, parent, id, digest, signal) {
   return deliver(ctx, parent, id, digest, signal)
 }
 
-async function validateAssignment(ctx, role, args, parent, signal) {
+async function validateAssignment(ctx, role, args, parent, signal, recovery) {
   if (!isAbsoluteWorkspace(args.workspace)) throw new Error('Pass workspace as an absolute local Git worktree root.')
   if (args.sha !== undefined || role !== 'developer') {
     if (typeof args.sha !== 'string' || !FULL_SHA.test(args.sha)) {
@@ -117,8 +119,12 @@ async function validateAssignment(ctx, role, args, parent, signal) {
   if (!registeredPaths.some(path => path.status === 'fulfilled' && path.value === workspace)) {
     throw new Error('Workspace must be a registered Git worktree, not a copy of a checkout.')
   }
-  if (role !== 'developer') await assertCleanCheckout(workspace, signal)
   const sha = await readCheckoutHead(workspace, signal)
+  if (recovery) recovery.currentSha = sha
+  if (role !== 'developer' || recovery) await assertCleanCheckout(workspace, signal, recovery)
+  if (recovery && recovery.originalSha !== sha) {
+    throw new Error(`HEAD changed from ${recovery.originalSha} to ${sha}. Verify ancestry, provenance and scope before reviewing existing work; do not replay.`)
+  }
   if (args.sha !== undefined && args.sha.toLowerCase() !== sha) {
     throw new Error(`Workspace HEAD is ${sha}, not the requested candidate SHA ${args.sha}.`)
   }
@@ -151,6 +157,32 @@ async function validateAssignment(ctx, role, args, parent, signal) {
   return Object.freeze({ role, parentId: parent.id, workspace, sha, queueRoot,
     ...(reviewId === undefined ? {} : { reviewId, components, digest, policyDigest: policy.digest,
       criteria: Object.freeze(criteria.map(c => Object.freeze({ ...c, components: Object.freeze(c.components) }))) }) })
+}
+
+// A preview runs the dispatch checks on the original binding, never the reservation.
+// Queue evidence and delivery remain authoritative in swarm_review show.
+export async function inspectRecovery(parent, target, signal) {
+  const prior = attempts.get(target)
+  if (!prior || prior.book !== books.get(parent)) throw new Error('Unknown recovery attempt for this root')
+  const { ctx } = prior.book
+  assertCoordinator(ctx, parent)
+  const { role, workspace, sha, reviewId, digest } = prior.binding
+  const snapshot = { taskId: prior.task, attemptNumber: prior.number, role, workspace, originalSha: sha,
+    ...(reviewId ? { reviewId, digest } : {}) }
+  try {
+    await validateRecovery(ctx, parent, prior, { workspace, sha, review_id: reviewId }, signal, snapshot)
+  } catch (error) {
+    signal.throwIfAborted()
+    snapshot.blockedBy = error.message || 'Unknown recovery state; do not replay'
+  }
+  assertCoordinator(ctx, parent)
+  return { ...snapshot, possibleSideEffects: !!prior.sideEffects, replayAllowed: !snapshot.blockedBy }
+}
+
+async function validateRecovery(ctx, parent, prior, args, signal, snapshot = { role: prior.binding.role, originalSha: prior.binding.sha }) {
+  const assignment = await validateAssignment(ctx, prior.binding.role, args, parent, signal, snapshot)
+  await reconcile(ctx, parent, prior, assignment, signal)
+  return assignment
 }
 
 function handoff(assignment) {
@@ -215,15 +247,12 @@ function specialistTool(ctx, role) {
     isConcurrencySafe: () => true,
     async execute(args, { agent: parent, signal }) {
       assertCoordinator(ctx, parent)
-      if (!books.has(parent)) books.set(parent, { limits: budget(process.env.SWARM_DISPATCH_BUDGET), used: {}, retries: 0 })
+      if (!books.has(parent)) books.set(parent, { ctx, limits: budget(process.env.SWARM_DISPATCH_BUDGET), used: {}, retries: 0 })
       const book = books.get(parent)
       const prior = attempts.get(args.recover_from)
       if (args.recover_from && (!prior || prior.book !== book || prior.binding.role !== role)) throw new Error('Unknown recovery attempt for this root and role')
-      const assignment = await validateAssignment(ctx, role, args, parent, signal)
-      if (prior) {
-        await assertCleanCheckout(assignment.workspace, signal)
-        await reconcile(ctx, parent, prior, assignment, signal)
-      }
+      const assignment = prior ? await validateRecovery(ctx, parent, prior, args, signal)
+        : await validateAssignment(ctx, role, args, parent, signal)
       assertCoordinator(ctx, parent)
       signal.throwIfAborted()
       const childId = `session-${randomUUID()}`

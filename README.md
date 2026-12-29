@@ -9,19 +9,29 @@ the plugin's skills synchronise on every prompt render.
 
 ## Specialist recovery and Tester evidence
 
-Recovery is off by default. To opt in, set `SWARM_DISPATCH_BUDGET` in the
-Host environment before launch, for example in PowerShell:
+Recovery is off by default. To persist the budget for the current Windows
+user, run this in PowerShell (no administrator privileges needed):
 
 ```powershell
-$env:SWARM_DISPATCH_BUDGET = '{"developer":3,"reviewer":2,"tester":2,"perTask":1,"total":2}'
+$budget = '{"developer":3,"reviewer":2,"tester":2,"perTask":1,"total":2}'
+[Environment]::SetEnvironmentVariable('SWARM_DISPATCH_BUDGET', $budget, 'User')
+[Environment]::GetEnvironmentVariable('SWARM_DISPATCH_BUDGET', 'User')
 ```
+
+The last command verifies the saved value. Fully quit Desktop (including the
+tray) and reopen it from the Start menu. In a new Desktop session, check
+`$env:SWARM_DISPATCH_BUDGET` in PowerShell. For a one-off launch instead,
+set `$env:SWARM_DISPATCH_BUDGET = $budget` and start Desktop from that shell.
 
 The first three numbers limit normal activations per live Coordinator. The last
 two cap additional attempts per task and across that Coordinator. Reservations
 are spent before activation, including a failed start. Missing configuration
 leaves ordinary dispatch unchanged. A stricter user limit still applies.
 
-For a terminal transport failure, call the same fixed tool with a new name,
+For a terminal transport failure, use `swarm_child` with `action: "inspect"`
+and the attempt session ID as `target`. This checks the original binding without
+reserving budget. Check `swarm_review` show for bound evidence and receipts.
+Only if `replayAllowed` and authorized, call the same fixed tool with a new name,
 the original checkout, SHA and review binding, and `recover_from` set to the
 last attempt's session ID. The original task ID and brief survive; the Host
 ignores replacement prompt text. This is **not** automatic retry. Only an

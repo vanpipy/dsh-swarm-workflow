@@ -401,7 +401,7 @@ check('B11-4 the Coordinator role skill owns swarm_child once and names all six 
   (coordinatorRole.match(/swarm_child/g) ?? []).length === 1 && BUNDLE.every((name) => flatCoordinator.includes(name)),
   flatCoordinator)
 check('B11-4 the Coordinator role skill maps its tools and names the target and message fields',
-  flatCoordinator.includes('Yours are all six bundle primitives: `swarm_child` controls your child lanes (`list`, `steer`, `stop`), `swarm_task` the board, `swarm_review` the queue, `swarm_graph` coverage; `swarm_worktree` and `swarm_skills` stay available too. `list` shows each child and its session id; `steer` sends the child named by `target` the instruction in `message`; `stop` cancels that child.'),
+  flatCoordinator.includes('Yours are all six bundle primitives: `swarm_child` controls your child lanes (`list`, `inspect`, `steer`, `stop`), `swarm_task` the board, `swarm_review` the queue, `swarm_graph` coverage; `swarm_worktree` and `swarm_skills` stay available too. `list` shows each child and its session id; `steer` sends the child named by `target` the instruction in `message`; `stop` cancels that child.'),
   flatCoordinator)
 check('B11-4 the Coordinator role skill says only a continuable lane can be steered and others can be stopped',
   flatCoordinator.includes('Only a continuable (`subagent`) lane can be steered; a one-shot or external lane can only be stopped.'),
@@ -426,7 +426,7 @@ check('B11-4 the Reviewer role skill opens with the read-only boundary and its s
 // after the last checked clause cannot quietly contradict the boundary.
 // Whitespace is collapsed, so rewrapping alone does not change the digest.
 const reviewedRoleDigests = {
-  coordinator: '06171108d7ed09b9fc7a61bf5580291d314d9731d0665ee43fce5ae445bcf3d9',
+  coordinator: 'bc739afdfd593398c2c48fef27228721b24bf0c2c6416ea3fd3be443ee5f834c',
   developer: '01c1c95b61a577ef61802e5baed1fc833b13c58c91f5a10bd6ec18c97efde5d9',
   reviewer: 'cfd436559140610026587250efa761ccd3d4d76ee34fe7a2fa845b924895c3d9',
   tester: 'd57ad0d93ffb3de69f45613b4c0e46b42a9c036b03129bb9c40faee1cb5f7b6e',

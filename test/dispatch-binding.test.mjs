@@ -7,6 +7,7 @@ import { apply, getSpecialistAssignment, observeSpecialist as emit } from '../sp
 import { openReview } from '../tools/review/store.mjs'
 import { inspectionTool } from '../tools/review/inspect.mjs'
 import { budget, reserve } from '../tools/attempts.mjs'
+import { buildSwarmToolDefinitions } from '../index.js'
 
 // Exercise the registered tools with real Git and queue checks, stopping at Host activation.
 const workspace = mkdtempSync(join(tmpdir(), 'swarm-dispatch-'))
@@ -122,16 +123,35 @@ try {
   git('checkout', '-q', '--detach', sha)
   rmSync(join(workspace, 'untracked.txt'))
   const original = await dispatch('developer', {})
+  const lane = buildSwarmToolDefinitions({ subagents: {} }).find(t => t.name === 'swarm_child')
+  const preview = async (target = original.attemptId, caller = agent) => {
+    const args = { action: 'inspect', target }
+    const result = await lane.execute(args, { agent: caller, signal })
+    return JSON.parse(lane.output.render(args, result)[0].text)
+  }
+  await assert.rejects(preview('unknown'), /Unknown recovery/)
+  await assert.rejects(preview(original.attemptId, { ...agent }), /Unknown recovery/)
+  assert.equal((await preview()).replayAllowed, false)
   const recover = (id = original.attemptId) => dispatch('developer', { recover_from: id, prompt: 'replace brief' })
   const fail = id => emit({ id }, { type: 'turn/end', data: { reason: { kind: 'error', error: { code: 'PI_AI_ERROR', message: 'Upstream HTTP/2 stream failed' } } } })
   await assert.rejects(recover(), /terminated/)
   fail(original.attemptId)
   activity = 'running'
+  assert.match((await preview()).blockedBy, /termination/)
   await assert.rejects(recover(), /termination/)
   activity = 'inactive'
   writeFileSync(join(workspace, 'untracked.txt'), 'dirty')
+  const dirty = await preview()
+  assert.equal(dirty.worktreeClean, false)
+  assert.match(dirty.blockedBy, /developer recovery.*Preserve/)
   await assert.rejects(recover(), /clean Git/)
   rmSync(join(workspace, 'untracked.txt'))
+  git('checkout', '-q', '--detach', base)
+  const moved = await preview()
+  assert.deepEqual([moved.originalSha, moved.currentSha, moved.replayAllowed], [sha, base, false])
+  await assert.rejects(recover(), /HEAD changed.*provenance/)
+  git('checkout', '-q', '--detach', sha)
+  assert.equal((await preview()).replayAllowed, true)
   const results = await Promise.allSettled([recover(), recover()])
   assert.equal(results.filter(r => r.status === 'fulfilled').length, 1)
   const next = results.find(r => r.status === 'fulfilled').value
@@ -139,10 +159,13 @@ try {
   assert.equal(next.attemptNumber, 2)
   assert.match(starts.at(-1).prompt[0].text, /^Inspect only/)
   fail(next.attemptId)
+  assert.match((await preview(next.attemptId)).blockedBy, /budget exhausted/)
   await assert.rejects(recover(next.attemptId), /budget exhausted/)
   const last = await dispatch('developer', {})
   emit({ id: last.attemptId }, { type: 'tool/call', data: { name: 'pwsh' } })
   fail(last.attemptId)
+  assert.equal((await preview(last.attemptId)).possibleSideEffects, true)
+  checks += 11
   await assert.rejects(recover(last.attemptId), /side effects/)
   await assert.rejects(dispatch('developer', {}), /dispatch budget/)
   checks += 10

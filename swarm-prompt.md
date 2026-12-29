@@ -95,6 +95,16 @@ assigned criterion, then `swarm_review_integrate`. Pass id and package digest to
 If divergent, verify a new candidate; do not bypass the gate with cherry-pick.
 Retain policy, item and receipt. Direct Git is not an accepted integration.
 
+### Interrupted specialist
+
+After a transport failure use `swarm_child` inspect with the failed session ID as
+target. Only if replayAllowed and authorized, call the same fixed tool with
+`recover_from`, a new name and unchanged binding. Never bypass refusal by fresh dispatch.
+Preserve dirty files. For changed HEAD verify ancestry, authorship and scope before
+reviewing the existing commit. For bound work use `swarm_review` show: verify
+current evidence, acceptance and receipts before continuing only missing steps.
+Stop on uncertainty. A failed session neither invalidates nor proves its work.
+
 ### Recovery after a failed candidate
 
 When any required claim is `not-met` or a blocking/material finding is open,

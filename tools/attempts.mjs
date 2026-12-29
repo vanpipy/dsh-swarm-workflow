@@ -72,17 +72,22 @@ export function reserve(book, role, prior) {
     book.used[role] = count + 1
     return
   }
-  if (!prior.ended || prior.replaced || prior.sideEffects) throw new Error('Recovery unsafe: reconcile original attempt before dispatch')
-  if (book.retries >= book.limits.total || prior.number > book.limits.perTask) throw new Error('Recovery budget exhausted')
+  // Repeat the mutable checks synchronously: two callers can pass inspection together.
+  checkReplay(book, prior)
   prior.replaced = true
   book.retries++
 }
 
-export async function reconcile(ctx, parent, prior, binding, signal) {
+function checkReplay(book, prior) {
   if (!prior.ended || prior.replaced) throw new Error('Recovery requires a terminated infrastructure failure, not a running, unknown or replaced attempt')
+  if (prior.sideEffects) throw new Error('Possible side effects: inspect worktree, commits, evidence and receipts; do not replay')
+  if (book.retries >= book.limits.total || prior.number > book.limits.perTask) throw new Error('Recovery budget exhausted')
+}
+
+export async function reconcile(ctx, parent, prior, binding, signal) {
   const rows = await ctx.subagents.listDescendants(parent.id, signal)
   const child = rows.find(row => row.kind === 'child' && row.parentId === parent.id && row.id === prior.id)
   if (child?.activity !== 'inactive') throw new Error('Original child termination not confirmed')
   if (!isDeepStrictEqual(binding, prior.binding)) throw new Error('Assignment changed; reconcile HEAD, package, evidence and receipt without replay')
-  if (prior.sideEffects) throw new Error('Possible side effects: inspect worktree, commits, evidence and receipts; do not replay')
+  checkReplay(prior.book, prior)
 }

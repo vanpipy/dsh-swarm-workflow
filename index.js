@@ -2226,16 +2226,16 @@ export function buildSwarmToolDefinitions(ctx) {
     {
       name: 'swarm_child',
       description:
-        "List, steer or stop the child lanes of this session. Use it to see which children are still running, to steer a running child with a new instruction, or to stop a child that is stuck. A `subagent` child is continuable and can be steered; a one-shot or external child cannot be steered, but any live child of this session can be stopped.",
+        'List, steer or stop child lanes. Inspect a fixed specialist attempt before recovery (read-only; no budget spent). Only continuable children can be steered.',
       parameters: {
         type: 'object',
         properties: {
           action: {
             type: 'string',
-            enum: ['list', 'steer', 'stop'],
-            description: 'List the child lanes, steer one with a message, or stop one.',
+            enum: ['list', 'inspect', 'steer', 'stop'],
+            description: 'Inspect checks current replay eligibility. Dispatch rechecks; use swarm_review show for evidence and receipts.',
           },
-          target: { type: 'string', description: 'The child session id. Required for steer and stop.' },
+          target: { type: 'string', description: 'The child session id. Required except for list.' },
           message: { type: 'string', description: 'The message to steer into the child. Required for steer.' },
         },
         required: ['action'],
@@ -2249,10 +2249,12 @@ export function buildSwarmToolDefinitions(ctx) {
             messageId: { type: 'string' },
             target: { type: 'string' },
             stopped: { type: 'string' },
+            recovery: { type: 'object' },
           },
           additionalProperties: false,
         },
         render: (args, value) => {
+          if (value.recovery) return [textBlock(JSON.stringify(value.recovery))]
           if (Array.isArray(value.children)) {
             const rows = value.children.map((child) => `  ${child.id} [${child.mode}]${child.label ? ` ${child.label}` : ''}`)
             return [textBlock(`${value.children.length} child lane(s)\n${rows.join('\n')}`)]
@@ -2280,6 +2282,10 @@ export function buildSwarmToolDefinitions(ctx) {
         const target = args?.target
         if (typeof target !== 'string' || target.length === 0) {
           throw new Error(`The "${action}" action needs a target: the child session id.`)
+        }
+        if (action === 'inspect') {
+          const { inspectRecovery } = await import('./specialist-dispatch.js')
+          return { target, recovery: await inspectRecovery(agent, target, exec.signal) }
         }
         let children
         try {
