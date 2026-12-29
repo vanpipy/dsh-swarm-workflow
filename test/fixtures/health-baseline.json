@@ -971,24 +971,24 @@
     },
     {
       "path": "tools/attempts.mjs",
-      "lineSpan": 93,
+      "lineSpan": 123,
       "longestFunction": {
-        "name": "observe",
-        "span": 36,
-        "start": 9
+        "name": "verifiedClaims",
+        "span": 33,
+        "start": 56
       },
-      "updatedBy": "Coordinator - shared recovery validation and read-only child inspection",
+      "updatedBy": "Coordinator - 032/033 per-check proof diagnostics",
       "updatedAt": "2026-12-29",
       "previous": {
         "path": "tools/attempts.mjs",
-        "lineSpan": 88,
+        "lineSpan": 93,
         "longestFunction": {
           "name": "observe",
           "span": 36,
           "start": 9
         },
-        "updatedBy": "Coordinator - 026 bounded recovery and 027 Host execution proof",
-        "updatedAt": "2026-12-28"
+        "updatedBy": "Coordinator - shared recovery validation and read-only child inspection",
+        "updatedAt": "2026-12-29"
       }
     }
   ],

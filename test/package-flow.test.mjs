@@ -8,6 +8,33 @@ import { buildReviewCommands } from '../index.js'
 import { inspectionTool } from '../tools/review/inspect.mjs'
 import { verifyBinding } from '../tools/review/delivery.mjs'
 import { readItem } from '../tools/review/store.mjs'
+import { observe, verifiedClaims } from '../tools/attempts.mjs'
+
+// 033: a later failed probe invalidated two exact JSON lines before attestation.
+{
+  const criteria = ['R1', 'R2', 'R3'].map(id => ({ id }))
+  const attempt = { binding: { role: 'tester', criteria }, proofs: new Map(), calls: new Map() }
+  const claims = criteria.map(({ id }) => ({ id, verdict: 'met', evidence: JSON.stringify({ checkId: id, expected: [1], actual: [1] }) }))
+  function shell(seq, text) {
+    observe(attempt, { seq, type: 'tool/call', data: { name: 'pwsh', callId: seq, arguments: '{}' } })
+    observe(attempt, { type: 'tool/result', data: { message: { toolCallId: seq, content: [{ text }], isError: false } } })
+  }
+  const submit = () => verifiedClaims(attempt, claims)
+  shell(40, claims.slice(0, 2).map(c => c.evidence).join('\n'))
+  shell(50, '[stderr]\nprivate diagnostic\n[exit code: 1]')
+  shell(55, claims[2].evidence)
+  assert.throws(submit, /Invalidated by shell failure: R1, R2.*Available: R3/)
+  shell(70, claims[0].evidence)
+  assert.throws(submit, /Invalidated by shell failure: R2\. Available: R1, R3/)
+  shell(75, claims[1].evidence)
+  assert.deepEqual(submit().map(c => c.evidence.match(/seq=(\d+)/)[1]), ['70', '75', '55'])
+  assert.throws(() => verifiedClaims(attempt, [{ ...claims[0], evidence: claims[0].evidence + ' ' }]), /Evidence text mismatch: R1/)
+  observe(attempt, { type: 'tool/call', data: { name: 'bash', callId: 80 } })
+  assert.throws(submit, /Wait for pending shell/)
+  observe(attempt, { type: 'tool/result', data: { message: { toolCallId: 80, isError: true } } })
+  observe(attempt, { type: 'turn/start' })
+  assert.throws(submit, /Missing checks: R1, R2, R3/)
+}
 
 // Real Git; only the Host activation boundary is simulated.
 const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'package-flow-')))
@@ -145,7 +172,7 @@ try {
   writeFileSync(file, JSON.stringify(changed))
   assert.equal(read().state, 'stale')
   await assert.rejects(run('integrate', { id, digest }), /currently accepted/)
-  console.log('SUITE CHECKS: 50')
+  console.log('SUITE CHECKS: 56')
 } finally {
   for (const cleanup of cleanups) cleanup()
   rmSync(dir, { recursive: true, force: true })

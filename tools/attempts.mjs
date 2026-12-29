@@ -10,6 +10,7 @@ export function observe(attempt, { type, data, seq }) {
   if (type === 'turn/start') {
     attempt.ended = false
     attempt.proofs.clear()
+    attempt.invalidated?.clear()
   }
   if (type === 'turn/end') {
     const reason = data.reason
@@ -27,9 +28,18 @@ export function observe(attempt, { type, data, seq }) {
   const call = attempt.calls.get(message?.toolCallId)
   if (!call) return
   attempt.calls.delete(message.toolCallId)
+  recordProofs(attempt, call, message)
+}
+
+function recordProofs(attempt, call, message) {
   const text = message.content?.map(block => block.text ?? '').join('\n') ?? ''
   const failed = message.isError !== false || /\[exit code: (?!0\])|\[stderr\]|output truncated/i.test(text)
-  if (failed) attempt.proofs.clear()
+  if (failed) {
+    // Retain only assigned IDs for diagnostics, never the discarded proofs.
+    attempt.invalidated ??= new Set()
+    for (const [id, proof] of attempt.proofs) if (proof) attempt.invalidated.add(id)
+    attempt.proofs.clear()
+  }
   const invalid = new Set()
   for (const line of text.split(/\r?\n/)) {
     if (!line.startsWith('{') || line.length > 4096) continue
@@ -37,20 +47,40 @@ export function observe(attempt, { type, data, seq }) {
     try { result = JSON.parse(line) } catch { continue }
     const id = result.checkId
     if (!attempt.binding.criteria?.some(c => c.id === id)) continue
+    if (!failed) attempt.invalidated?.delete(id)
     if (failed || result.expected == null || !isDeepStrictEqual(result.expected, result.actual)) invalid.add(id)
     attempt.proofs.set(id, invalid.has(id) ? null : { ...call, output: hash(line) })
   }
 }
 
 export function verifiedClaims(attempt, claims) {
-  return claims.map(claim => {
+  const missing = [], invalidated = [], mismatch = [], available = []
+  const verified = claims.map(claim => {
     if (claim.verdict !== 'met' || !claim.evidence?.trim()) return claim
+    if (attempt?.calls.size) throw new Error('Wait for pending shell calls to finish before submitting execution evidence.')
     const proof = attempt?.proofs.get(claim.id)
-    if (!proof || attempt.calls.size || proof.output !== hash(claim.evidence)) {
-      throw new Error(`Missing or mismatched execution for ${claim.id}. ${proofGuide}`)
+    if (!proof) {
+      const ids = attempt?.invalidated?.has(claim.id) ? invalidated : missing
+      ids.push(claim.id)
+      return claim
     }
+    if (proof.output !== hash(claim.evidence)) {
+      mismatch.push(claim.id)
+      return claim
+    }
+    available.push(claim.id)
     return { ...claim, evidence: `${claim.evidence}\nHost call seq=${proof.seq} args-sha256=${proof.command}` }
   })
+  if (missing.length || invalidated.length || mismatch.length) {
+    const details = ['Missing or mismatched execution.']
+    if (missing.length) details.push(`Missing checks: ${missing.join(', ')}.`)
+    if (invalidated.length) details.push(`Invalidated by shell failure: ${invalidated.join(', ')}.`)
+    if (available.length) details.push(`Available: ${available.join(', ')}.`)
+    if (missing.length || invalidated.length) details.push('Rerun missing and invalidated checks. A failed shell command clears all execution proofs.')
+    if (mismatch.length) details.push(`Evidence text mismatch: ${mismatch.join(', ')}. Copy the exact latest JSON line.`)
+    throw new Error([...details, proofGuide].join(' '))
+  }
+  return verified
 }
 
 export const proofGuide = 'For each met check, run the required baseline and actual assertions in pwsh/bash, then print one compact JSON line (max 4096 characters) with checkId, expected and actual (equal, non-null; aggregate cases in arrays). Use that exact line as evidence. Never print invented values. Correct bad oracles explicitly and rerun; otherwise use not-demonstrated. For not-met give the actual failure.'
