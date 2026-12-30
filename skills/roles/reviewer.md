@@ -55,6 +55,9 @@ Give each finding an id, a summary, one of three severities and a boolean `open`
 The Host derives `in-review` or `changes-requested` from the verdicts
 and findings; `accepted` is the Coordinator's.
 
-Your one write is a file, `<root>/.agents/reviews/<id>.json`. Read your board row
-with `swarm_task` (`list` or `get`) and report its id; the Coordinator closes every
-row; you never claim, complete, release or set_dependencies.
+Your one write is a file, `<root>/.agents/reviews/<id>.json`. Only if the brief
+explicitly assigns a Board task ID, read that row with `swarm_task` (`list` or
+`get`) and report its ID. Never infer it from Timeline tasks, roles, review or
+check IDs. Without a Board assignment, skip the lookup and follow the bound checks
+or unbound brief. The Coordinator closes every row; you never claim, complete,
+release or set_dependencies.

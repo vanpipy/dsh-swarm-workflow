@@ -214,7 +214,7 @@ function handoff(assignment) {
     + (assignment.role === 'developer' ? '\nDerive boundary test expectations from the stated contract and language semantics, not the implementation. Do not reject valid inputs by adding unstated restrictions.' : '')
     + (assignment.criteria?.some(check => check.requirementId) ? '\nSubmit one verdict per assigned check id, not requirementId. Judge only its description. Use not-met for a demonstrated failure and not-demonstrated for missing proof. Other roles report separately.' : '')
     + (!reviewId ? '' : '\nUse swarm_review_inspect with componentId for each status and diff. '
-      + (assignment.role === 'reviewer' ? 'Read the diff, not shell commands. Do not infer missing or truncated evidence.'
+      + (assignment.role === 'reviewer' ? 'Read the diff, not shell commands. Do not infer missing or truncated evidence. Timeline IDs are not Board IDs. Unless explicitly assigned a Board task ID, skip swarm_task and inspect the bound candidate directly.'
         : `Check status before and after tests. ${proofGuide}`))
 }
 

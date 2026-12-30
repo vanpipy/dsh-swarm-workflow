@@ -69,7 +69,12 @@ try {
       checks += 8
     }
     assert.match(tools.get(`swarm_delegate_${role}`).parameters.properties.review_id.description, /empty string/)
-    const bound = await dispatch(role, { review_id: role })
+    const brief = 'Timeline: tree=tree-043; tasks=review'
+    const bound = await dispatch(role, { review_id: role, prompt: brief })
+    const handoff = starts.at(-1).prompt[0].text
+    assert.ok(handoff.includes(brief))
+    assert.equal(handoff.includes('Timeline IDs are not Board IDs. Unless explicitly assigned a Board task ID, skip swarm_task'), role === 'reviewer')
+    checks += 2
     assert.equal(bound.reviewId, role)
     assert.deepEqual(bound.criteria, [{ requirementId: 'AC-1', id: 'check', role, description: 'Read app', components: ['app'] }])
     assert.match(bound.policyDigest, /^[a-f0-9]{64}$/)

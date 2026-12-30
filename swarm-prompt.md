@@ -120,9 +120,11 @@ returned by Git, and the assigned checkout is clean at that SHA. A rejected
 dispatch is missing evidence, not permission to improvise a substitute.
 
 A delegated lane is not a team member, so its board write is refused. The Coordinator
-closes every row it opened. A lane reads its own row with `swarm_task` (`list` or
-`get`) and reports its row id; when the read is refused, it asks the Coordinator for
-the task text.
+closes every row it opened. Label any assigned Board task ID separately in the brief,
+using the ID returned by the Board. Timeline tasks track progress only. A bound
+review needs no Board row. Only for an explicit Board assignment does the Reviewer
+read the row with `swarm_task` (`list` or `get`) and report its ID. If unavailable,
+ask the Coordinator for the task text.
 
 ## Closing the task
 

@@ -252,7 +252,7 @@ replace the Host's native validator, executor or approval service. Disable
 | Surface | Purpose | Backing service |
 | --- | --- | --- |
 | `swarm_worktree` | create or enter a lane worktree; the Coordinator preset may call it, and Developer, Tester and Reviewer presets are refused | `worktrees` |
-| `swarm_task` | read and update the shared board: the Coordinator owns the writes and closes every row it opened; the Reviewer may read the board and reports its own row id | `agentTeams` |
+| `swarm_task` | read and update the shared board: the Coordinator owns the writes and closes every row it opened; the Reviewer reads and reports an explicitly assigned Board ID only, never a Timeline ID | `agentTeams` |
 | `swarm_child` | list, steer, or stop delegated children; the Coordinator preset controls lanes, and Developer, Tester and Reviewer presets are refused | `subagents` |
 | `swarm_graph` | answer coverage, conflicts, critical path, frontier, and expansion questions from `.agents/` artefacts | tool registry; board is optional |
 | `swarm_review` | read-only queue queries: scan, list and show | tool registry |

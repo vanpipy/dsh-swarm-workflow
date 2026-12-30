@@ -1,8 +1,8 @@
 {
   "version": 1,
   "round": "scoped-tool-schema",
-  "updatedBy": "Coordinator - shared recovery validation and read-only child inspection",
-  "updatedAt": "2026-12-29",
+  "updatedBy": "Coordinator - separate Timeline references from Board assignments",
+  "updatedAt": "2026-12-30",
   "method": {
     "source": "test/lib/prompt-budget.mjs",
     "corpus": "the 21 files the corpus patterns name, measured in LF-normalised UTF-8 bytes",
@@ -14,13 +14,13 @@
   },
   "corpus": {
     "files": 21,
-    "totalBytes": 165616,
+    "totalBytes": 166008,
     "perFileBytes": {
       "craft/craft-notice.md": 731,
       "prompt-overlay.md": 4989,
       "skills/roles/coordinator.md": 5109,
       "skills/roles/developer.md": 2730,
-      "skills/roles/reviewer.md": 2853,
+      "skills/roles/reviewer.md": 3055,
       "skills/roles/tester.md": 2644,
       "skills/swarm-engineering/developer.md": 7277,
       "skills/swarm-engineering/languages/go.md": 15414,
@@ -35,7 +35,7 @@
       "skills/workflow/swarm-correct.md": 8453,
       "skills/workflow/swarm-create-verification-skill.md": 7204,
       "skills/workflow/swarm-eval.md": 9923,
-      "swarm-prompt.md": 8465,
+      "swarm-prompt.md": 8655,
       "worker-prompt.md": 3918
     },
     "duplicatedParagraphs": {
@@ -51,14 +51,14 @@
   },
   "shippedPromptFiles": {
     "files": 7,
-    "totalBytes": 30708,
+    "totalBytes": 31100,
     "perFileBytes": {
       "prompt-overlay.md": 4989,
-      "swarm-prompt.md": 8465,
+      "swarm-prompt.md": 8655,
       "worker-prompt.md": 3918,
       "skills/roles/coordinator.md": 5109,
       "skills/roles/developer.md": 2730,
-      "skills/roles/reviewer.md": 2853,
+      "skills/roles/reviewer.md": 3055,
       "skills/roles/tester.md": 2644
     },
     "duplicatedParagraphs": {

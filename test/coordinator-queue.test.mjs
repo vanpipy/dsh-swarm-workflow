@@ -87,7 +87,7 @@ check('C31-1 the Coordinator prompt states the ordered review protocol and exact
   && collapse(coordinator).includes('only after every required role has demonstrated every assigned criterion'), coordinator)
 
 // C31-2: the board-closure policy and the lane's read path.
-const boardClause = collapse("A delegated lane is not a team member, so its board write is refused. The Coordinator closes every row it opened. A lane reads its own row with `swarm_task` (`list` or `get`) and reports its row id; when the read is refused, it asks the Coordinator for the task text.")
+const boardClause = collapse("A delegated lane is not a team member, so its board write is refused. The Coordinator closes every row it opened. Label any assigned Board task ID separately in the brief, using the ID returned by the Board. Timeline tasks track progress only. A bound review needs no Board row. Only for an explicit Board assignment does the Reviewer read the row with `swarm_task` (`list` or `get`) and report its ID. If unavailable, ask the Coordinator for the task text.")
 check('C31-2 the Coordinator prompt states who closes the board row and how a lane reads it',
   collapse(coordinator).includes(boardClause),
   `board clause present: ${collapse(coordinator).includes(boardClause)}`)
@@ -119,7 +119,7 @@ check("C31-4 the README lists the Reviewer's real tools, its one queue write and
   reviewerMissing.length === 0 && !readme.includes(reviewerOld) && !readme.includes(reviewerOldDeny),
   `missing sentences: ${reviewerMissing.length}; old claims present: ${readme.includes(reviewerOld) || readme.includes(reviewerOldDeny)}`)
 
-const taskRow = collapse('| `swarm_task` | read and update the shared board: the Coordinator owns the writes and closes every row it opened; the Reviewer may read the board and reports its own row id | `agentTeams` |')
+const taskRow = collapse('| `swarm_task` | read and update the shared board: the Coordinator owns the writes and closes every row it opened; the Reviewer reads and reports an explicitly assigned Board ID only, never a Timeline ID | `agentTeams` |')
 const reviewRow = collapse("| `swarm_review` | read-only queue queries: scan, list and show | tool registry |")
 const taskRowOld = collapse('| `swarm_task` | read and update the shared board | `agentTeams` |')
 const reviewRowOld = collapse('| `swarm_review` | read and update review queues under `.agents/reviews` | tool registry |')

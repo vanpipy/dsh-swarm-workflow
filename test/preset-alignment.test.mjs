@@ -428,7 +428,7 @@ check('B11-4 the Reviewer role skill opens with the read-only boundary and its s
 const reviewedRoleDigests = {
   coordinator: 'bc739afdfd593398c2c48fef27228721b24bf0c2c6416ea3fd3be443ee5f834c',
   developer: '01c1c95b61a577ef61802e5baed1fc833b13c58c91f5a10bd6ec18c97efde5d9',
-  reviewer: 'cfd436559140610026587250efa761ccd3d4d76ee34fe7a2fa845b924895c3d9',
+  reviewer: '79a3b46100280148e1afdaac8a1d18769412dfd62661df3de2a163fe8b933fb2',
   tester: 'd57ad0d93ffb3de69f45613b4c0e46b42a9c036b03129bb9c40faee1cb5f7b6e',
 }
 for (const [role, expected] of Object.entries(reviewedRoleDigests)) {
