@@ -31,6 +31,12 @@ export function observe(attempt, { type, data, seq }) {
   recordProofs(attempt, call, message)
 }
 
+function proofObject(line) {
+  // One JSON object, optionally introduced by a short ASCII output label.
+  const match = /^(?:[A-Za-z][A-Za-z0-9_.-]{0,31}[ \t]+)?(\{.*\})$/.exec(line)
+  return match && match[1].length <= 4096 ? match[1] : null
+}
+
 function recordProofs(attempt, call, message) {
   const text = message.content?.map(block => block.text ?? '').join('\n') ?? ''
   const failed = message.isError !== false || /\[exit code: (?!0\])|\[stderr\]|output truncated/i.test(text)
@@ -44,14 +50,15 @@ function recordProofs(attempt, call, message) {
   // A null entry marks rejected values; absence means no usable line was observed.
   const invalid = new Set()
   for (const line of text.split(/\r?\n/)) {
-    if (!line.startsWith('{') || line.length > 4096) continue
+    const proof = proofObject(line)
+    if (!proof) continue
     let result
-    try { result = JSON.parse(line) } catch { continue }
+    try { result = JSON.parse(proof) } catch { continue }
     const id = result.checkId
     if (!attempt.binding.criteria?.some(c => c.id === id)) continue
     attempt.invalidated?.delete(id)
     if (result.expected == null || !isDeepStrictEqual(result.expected, result.actual)) invalid.add(id)
-    attempt.proofs.set(id, invalid.has(id) ? null : { ...call, output: hash(line) })
+    attempt.proofs.set(id, invalid.has(id) ? null : { ...call, output: hash(proof) })
   }
 }
 
@@ -81,7 +88,7 @@ export function verifiedClaims(attempt, claims) {
     if (rejected.length) details.push(`Expected/actual mismatch: ${rejected.join(', ')}. Both values must be non-null and deeply equal. ${proofShape}`)
     if (available.length) details.push(`Available: ${available.join(', ')}.`)
     if (missing.length || invalidated.length || rejected.length) details.push('Rerun affected checks only if permitted.')
-    if (mismatch.length) details.push(`Evidence text mismatch: ${mismatch.join(', ')}. Copy the exact latest JSON line.`)
+    if (mismatch.length) details.push(`Evidence text mismatch: ${mismatch.join(', ')}. Copy the exact latest JSON object from { through }, without any label.`)
     details.push('For each unsupported met, use not-demonstrated and explain the proof gap in evidence. Keep actual failures as not-met and available met lines unchanged. If permitted, resubmit the full corrected batch with swarm_review_attest in this turn; this does not rerun tests.')
     throw new Error(details.join(' '))
   }
@@ -89,7 +96,7 @@ export function verifiedClaims(attempt, claims) {
 }
 
 const proofShape = 'Print the same expected and actual values you asserted, with matching structure. Keep arrays intact; never summarize or join one side.'
-export const proofGuide = `For each met check, run the required baseline and actual assertions in pwsh/bash, then print one compact JSON line (max 4096 characters) with checkId, expected and actual (equal, non-null). ${proofShape} Use that exact line as evidence. Never print invented values. A shell failure clears all earlier proofs. Correct bad oracles explicitly. If proof is unavailable and reruns are forbidden, submit not-demonstrated with the reason. Keep demonstrated failures as not-met with the actual failure.`
+export const proofGuide = `For each met check, run the required baseline and actual assertions in pwsh/bash, then print one compact JSON object line (max 4096 characters) with checkId, expected and actual (equal, non-null). ${proofShape} A short ASCII label and spaces before the object (for example RESULT_JSON {...}) are accepted, but submit only the JSON object itself, from { through }, as evidence. Never print invented values. A shell failure clears all earlier proofs. Correct bad oracles explicitly. If proof is unavailable and reruns are forbidden, submit not-demonstrated with the reason. Keep demonstrated failures as not-met with the actual failure.`
 
 // Operator policy, frozen per root. An omitted configuration grants no retries.
 export function budget(raw) {

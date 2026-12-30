@@ -75,6 +75,10 @@ try {
     assert.ok(handoff.includes(brief))
     assert.equal(handoff.includes('Timeline IDs are not Board IDs. Unless explicitly assigned a Board task ID, skip swarm_task'), role === 'reviewer')
     checks += 2
+    if (role === 'tester') {
+      assert.match(handoff, /A short ASCII label and spaces before the object.*submit only the JSON object itself/)
+      checks += 1
+    }
     assert.equal(bound.reviewId, role)
     assert.deepEqual(bound.criteria, [{ requirementId: 'AC-1', id: 'check', role, description: 'Read app', components: ['app'] }])
     assert.match(bound.policyDigest, /^[a-f0-9]{64}$/)
@@ -130,8 +134,9 @@ try {
   rmSync(join(workspace, 'untracked.txt'))
   const original = await dispatch('developer', {})
   assert.equal(starts.at(-1).prompt[0].text.includes('PowerShell 5.1 syntax: no && or ||'), process.platform === 'win32')
+  assert.equal(starts.at(-1).prompt[0].text.includes('PowerShell 5.1 writes UTF-16 for > and *> redirection'), process.platform === 'win32')
   assert.match(starts.at(-1).prompt[0].text, /Derive boundary test expectations from the stated contract/)
-  checks += 2
+  checks += 3
   const lane = buildSwarmToolDefinitions({ subagents: {} }).find(t => t.name === 'swarm_child')
   const preview = async (target = original.attemptId, caller = agent) => {
     const args = { action: 'inspect', target }

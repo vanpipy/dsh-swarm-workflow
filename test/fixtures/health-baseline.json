@@ -1093,44 +1093,55 @@
     },
     {
       "path": "tools/attempts.mjs",
-      "lineSpan": 129,
+      "lineSpan": 136,
       "longestFunction": {
         "name": "verifiedClaims",
         "span": 37,
-        "start": 58
+        "start": 65
       },
-      "updatedBy": "Coordinator - 048 distinguish rejected proof values from missing checks",
+      "updatedBy": "Coordinator - 056 accept labelled tester proof lines and warn on PowerShell 5.1 encoding",
       "updatedAt": "2026-12-30",
       "previous": {
         "path": "tools/attempts.mjs",
-        "lineSpan": 124,
+        "lineSpan": 129,
         "longestFunction": {
           "name": "verifiedClaims",
-          "span": 34,
-          "start": 56
+          "span": 37,
+          "start": 58
         },
-        "updatedBy": "Coordinator - 042 no-rerun attestation recovery and contract-derived boundaries",
+        "updatedBy": "Coordinator - 048 distinguish rejected proof values from missing checks",
         "updatedAt": "2026-12-30",
         "previous": {
           "path": "tools/attempts.mjs",
-          "lineSpan": 123,
+          "lineSpan": 124,
           "longestFunction": {
             "name": "verifiedClaims",
-            "span": 33,
+            "span": 34,
             "start": 56
           },
-          "updatedBy": "Coordinator - 032/033 per-check proof diagnostics",
-          "updatedAt": "2026-12-29",
+          "updatedBy": "Coordinator - 042 no-rerun attestation recovery and contract-derived boundaries",
+          "updatedAt": "2026-12-30",
           "previous": {
             "path": "tools/attempts.mjs",
-            "lineSpan": 93,
+            "lineSpan": 123,
             "longestFunction": {
-              "name": "observe",
-              "span": 36,
-              "start": 9
+              "name": "verifiedClaims",
+              "span": 33,
+              "start": 56
             },
-            "updatedBy": "Coordinator - shared recovery validation and read-only child inspection",
-            "updatedAt": "2026-12-29"
+            "updatedBy": "Coordinator - 032/033 per-check proof diagnostics",
+            "updatedAt": "2026-12-29",
+            "previous": {
+              "path": "tools/attempts.mjs",
+              "lineSpan": 93,
+              "longestFunction": {
+                "name": "observe",
+                "span": 36,
+                "start": 9
+              },
+              "updatedBy": "Coordinator - shared recovery validation and read-only child inspection",
+              "updatedAt": "2026-12-29"
+            }
           }
         }
       }

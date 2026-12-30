@@ -60,6 +60,36 @@ import { observe, verifiedClaims } from '../tools/attempts.mjs'
   assert.throws(submit, /Missing checks: R1, R2, R3/)
 }
 
+// 056: Tester labelled each proof line RESULT_JSON {...}; the Host ignored it.
+{
+  const criteria = ['R1', 'R2', 'R3'].map(id => ({ id }))
+  const attempt = { binding: { role: 'tester', criteria }, proofs: new Map(), calls: new Map() }
+  let seq = 0
+  function shell(text, failed = false) {
+    seq += 1
+    observe(attempt, { seq, type: 'tool/call', data: { name: 'pwsh', callId: seq, arguments: '{}' } })
+    observe(attempt, { type: 'tool/result', data: { message: { toolCallId: seq, content: [{ text }], isError: failed } } })
+  }
+  const proof = (id, expected, actual, pad = '') => JSON.stringify({ checkId: id, expected, actual, pad })
+  const first = { id: 'R1', verdict: 'met', evidence: proof('R1', [1], [1]) }
+  const rejected = { id: 'R2', verdict: 'met', evidence: proof('R2', [1], [2]) }
+  const base = proof('R3', [1], [1])
+  const exact = proof('R3', [1], [1], 'x'.repeat(4096 - base.length))
+  const overlong = proof('R3', [1], [1], 'x'.repeat(4097 - base.length))
+  assert.equal(exact.length, 4096)
+  assert.equal(overlong.length, 4097)
+  shell(`detail\nRESULT_JSON ${first.evidence}\nmore detail`)
+  shell(`RESULT_JSON ${rejected.evidence}`)
+  shell(`RESULT_JSON ${overlong}\n${'A'.repeat(33)} ${exact}\nRESULT_JSON: ${exact}\nRESULT_JSON ${exact} trailing`)
+  assert.throws(() => verifiedClaims(attempt, [first, rejected]), /Expected\/actual mismatch: R2.*Available: R1/)
+  assert.throws(() => verifiedClaims(attempt, [{ ...first, evidence: `RESULT_JSON ${first.evidence}` }]), /Evidence text mismatch: R1/)
+  assert.throws(() => verifiedClaims(attempt, [first, { id: 'R3', verdict: 'met', evidence: exact }]), /Missing checks: R3/)
+  shell(`RESULT_JSON ${exact}`)
+  const verified = verifiedClaims(attempt, [first, { id: 'R3', verdict: 'met', evidence: exact }])
+  assert.deepEqual(verified.map(c => [c.id, c.evidence.match(/seq=(\d+)/)[1]]), [['R1', '1'], ['R3', '4']])
+  assert.ok(verified[0].evidence.startsWith(`${first.evidence}\nHost call seq=1 args-sha256=`))
+}
+
 // Real Git; only the Host activation boundary is simulated.
 const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'package-flow-')))
 const repo = join(dir, 'main')

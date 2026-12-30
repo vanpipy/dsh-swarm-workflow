@@ -26,7 +26,7 @@ function shellGuidance(ctx, role) {
   if (program && program.dialect !== 'pwsh') return ''
   const binary = /(?:^|[\\/])(powershell|pwsh)\.exe$/i.exec(program?.executable)?.[1]
   const host = binary ? `Windows Host (${binary}.exe)` : 'Windows Host'
-  return `\n\n${host}: check $PSVersionTable.PSVersion in your first pwsh call. Until confirmed 7+, use PowerShell 5.1 syntax: no && or ||. Use separate calls or guard each native command with if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }.`
+  return `\n\n${host}: check $PSVersionTable.PSVersion in your first pwsh call. Until confirmed 7+, use PowerShell 5.1 syntax: no && or ||. Use separate calls or guard each native command with if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }. PowerShell 5.1 writes UTF-16 for > and *> redirection; when another program parses captured output, pipe to Out-File -Encoding utf8 or let the tool capture stdout directly.`
 }
 
 export function verifyTesterClaims(id, claims) {
