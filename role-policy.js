@@ -34,7 +34,7 @@ const reviewTools = new Set(REVIEW_TOOLS)
 const specialistTools = ['swarm_delegate_developer', 'swarm_delegate_reviewer', 'swarm_delegate_tester']
 const workerBoardDenied = ['team_task_create', 'team_task_update', 'team_task_get']
 const laneControl = [...specialistTools, 'subagent', 'subagent_fork', 'workflow', 'spawn_teammate', 'spawn_agent',
-  'interrupt_agent', 'experiment_create_sessions', 'enable_agent_teams']
+  'interrupt_agent', 'experiment_create_sessions', 'swarm_start_session', 'enable_agent_teams']
 
 // The three tools the Reviewer and the Coordinator share: the review queue,
 // the graph read, and the board. The queue writes the review item, the board

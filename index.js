@@ -16,6 +16,7 @@ import { craftMessage, createLedger, parseSections, selectCards } from './craft/
 import { buildReviewCommands as reviewCommands, buildReviewQuery, createReviewEngine } from './tools/review/commands.mjs'
 import { readInvocationPolicy } from './tools/skills/invocation.mjs'
 import { registerExperimentSessionTool } from './tools/experiment-sessions.mjs'
+import { registerSessionStartTool } from './tools/session-start.mjs'
 
 /**
  * Services this plugin needs: prompt assembly, the live agent registry, and the
@@ -2766,6 +2767,14 @@ export function apply(ctx) {
       return registerExperimentSessionTool(childCtx)
     } catch (error) {
       reportRefusedRegistration('experiment_create_sessions', error)
+      return undefined
+    }
+  })
+  registerWhenAvailable(ctx, ['tools', 'workspaceController', 'sessionController', 'workspaceRegistry'], 'swarm_start_session', (childCtx) => {
+    try {
+      return registerSessionStartTool(childCtx)
+    } catch (error) {
+      reportRefusedRegistration('swarm_start_session', error)
       return undefined
     }
   })

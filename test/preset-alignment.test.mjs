@@ -135,7 +135,7 @@ const OTHER_HOST_TOOLS = [
   'team_task_create', 'team_task_get', 'team_task_update',
   'timeline_tree', 'timeline_tasks', 'timeline_pull', 'timeline_read', 'timeline_reply',
   'lsp', 'cua', 'cua_run_code', 'computer_use', 'present', 'search_context', 'compress',
-  'swarm_delegate_generic', 'swarm_delegate_coordinator',
+  'swarm_delegate_generic', 'swarm_delegate_coordinator', 'swarm_start_session',
 ]
 
 /**
@@ -287,7 +287,7 @@ for (const role of ['developer', 'tester']) {
   const deny = scopes.at(-1)?.deny ?? []
   const expectedDeny = [...SPECIALISTS, 'swarm_child', 'swarm_worktree', 'swarm_graph', 'swarm_task', 'swarm_review']
   expectedDeny.push('team_task_create', 'team_task_update', 'team_task_get', 'subagent', 'subagent_fork',
-    'workflow', 'spawn_agent', 'spawn_teammate', 'interrupt_agent', 'experiment_create_sessions', 'enable_agent_teams',
+    'workflow', 'spawn_agent', 'spawn_teammate', 'interrupt_agent', 'experiment_create_sessions', 'swarm_start_session', 'enable_agent_teams',
     'swarm_review_open', 'swarm_review_accept', 'swarm_review_integrate', 'swarm_review_record')
   expectedDeny.push('swarm_review_attest', 'swarm_review_inspect')
   const rootDeny = (await announce(mount(role), { origin: 'main' })).at(-1)?.deny ?? []
