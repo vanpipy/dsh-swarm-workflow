@@ -35,6 +35,29 @@ import { observe, verifiedClaims } from '../tools/attempts.mjs'
   observe(attempt, { type: 'tool/result', data: { message: { toolCallId: 80, isError: true } } })
   observe(attempt, { type: 'turn/start' })
   assert.throws(submit, /Missing checks: R1, R2, R3/)
+
+  // 048: assertions passed, but only one side of each output was summarized.
+  const bad = [8, 9].map((count, i) => JSON.stringify({ checkId: claims[i].id,
+    expected: [['invalid', `RangeError x${count}`]], actual: [['invalid', Array(count).fill('RangeError').join(',')]] }))
+  shell(92, claims[2].evidence)
+  shell(97, bad[0])
+  shell(102, bad[1] + '\n' + claims[1].evidence)
+  assert.throws(submit, error => /Expected\/actual mismatch: R1, R2.*Available: R3/.test(error.message)
+    && !/Missing checks|shell failure|RangeError/.test(error.message))
+  for (const [i, count] of [8, 9].entries()) {
+    const expected = Array(count).fill('RangeError')
+    const actual = Array.from({ length: count }, () => new RangeError().name)
+    claims[i].evidence = JSON.stringify({ checkId: claims[i].id, expected, actual })
+    shell(110 + i, claims[i].evidence)
+  }
+  assert.deepEqual(submit().map(c => c.evidence.match(/seq=(\d+)/)[1]), ['110', '111', '92'])
+  shell(112, bad[0])
+  shell(113, claims[0].evidence + '\n[exit code: 1]')
+  assert.throws(submit, /Missing checks: R1\. Invalidated by shell failure: R2, R3/)
+  shell(114, '{bad json}\n{"checkId":"R1","expected":null,"actual":null}')
+  assert.throws(submit, /Expected\/actual mismatch: R1/)
+  observe(attempt, { type: 'turn/start' })
+  assert.throws(submit, /Missing checks: R1, R2, R3/)
 }
 
 // Real Git; only the Host activation boundary is simulated.

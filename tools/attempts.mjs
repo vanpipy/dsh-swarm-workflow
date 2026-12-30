@@ -39,7 +39,9 @@ function recordProofs(attempt, call, message) {
     attempt.invalidated ??= new Set()
     for (const [id, proof] of attempt.proofs) if (proof) attempt.invalidated.add(id)
     attempt.proofs.clear()
+    return
   }
+  // A null entry marks rejected values; absence means no usable line was observed.
   const invalid = new Set()
   for (const line of text.split(/\r?\n/)) {
     if (!line.startsWith('{') || line.length > 4096) continue
@@ -47,21 +49,22 @@ function recordProofs(attempt, call, message) {
     try { result = JSON.parse(line) } catch { continue }
     const id = result.checkId
     if (!attempt.binding.criteria?.some(c => c.id === id)) continue
-    if (!failed) attempt.invalidated?.delete(id)
-    if (failed || result.expected == null || !isDeepStrictEqual(result.expected, result.actual)) invalid.add(id)
+    attempt.invalidated?.delete(id)
+    if (result.expected == null || !isDeepStrictEqual(result.expected, result.actual)) invalid.add(id)
     attempt.proofs.set(id, invalid.has(id) ? null : { ...call, output: hash(line) })
   }
 }
 
 export function verifiedClaims(attempt, claims) {
-  const missing = [], invalidated = [], mismatch = [], available = []
+  const missing = [], invalidated = [], rejected = [], mismatch = [], available = []
   const verified = claims.map(claim => {
     if (claim.verdict !== 'met' || !claim.evidence?.trim()) return claim
     if (attempt?.calls.size) throw new Error('Wait for pending shell calls to finish before submitting execution evidence.')
     const proof = attempt?.proofs.get(claim.id)
     if (!proof) {
-      const ids = attempt?.invalidated?.has(claim.id) ? invalidated : missing
-      ids.push(claim.id)
+      if (proof === null) rejected.push(claim.id)
+      else if (attempt?.invalidated?.has(claim.id)) invalidated.push(claim.id)
+      else missing.push(claim.id)
       return claim
     }
     if (proof.output !== hash(claim.evidence)) {
@@ -71,12 +74,13 @@ export function verifiedClaims(attempt, claims) {
     available.push(claim.id)
     return { ...claim, evidence: `${claim.evidence}\nHost call seq=${proof.seq} args-sha256=${proof.command}` }
   })
-  if (missing.length || invalidated.length || mismatch.length) {
+  if (missing.length || invalidated.length || rejected.length || mismatch.length) {
     const details = ['Missing or mismatched execution. No claims saved from this batch.']
     if (missing.length) details.push(`Missing checks: ${missing.join(', ')}.`)
     if (invalidated.length) details.push(`Invalidated by shell failure: ${invalidated.join(', ')}.`)
+    if (rejected.length) details.push(`Expected/actual mismatch: ${rejected.join(', ')}. Both values must be non-null and deeply equal. ${proofShape}`)
     if (available.length) details.push(`Available: ${available.join(', ')}.`)
-    if (missing.length || invalidated.length) details.push('A failed shell command clears all execution proofs. Rerun missing or invalidated checks only if permitted.')
+    if (missing.length || invalidated.length || rejected.length) details.push('Rerun affected checks only if permitted.')
     if (mismatch.length) details.push(`Evidence text mismatch: ${mismatch.join(', ')}. Copy the exact latest JSON line.`)
     details.push('For each unsupported met, use not-demonstrated and explain the proof gap in evidence. Keep actual failures as not-met and available met lines unchanged. If permitted, resubmit the full corrected batch with swarm_review_attest in this turn; this does not rerun tests.')
     throw new Error(details.join(' '))
@@ -84,7 +88,8 @@ export function verifiedClaims(attempt, claims) {
   return verified
 }
 
-export const proofGuide = 'For each met check, run the required baseline and actual assertions in pwsh/bash, then print one compact JSON line (max 4096 characters) with checkId, expected and actual (equal, non-null; aggregate cases in arrays). Use that exact line as evidence. Never print invented values. A shell failure clears all earlier proofs. Correct bad oracles explicitly. If proof is missing or invalidated and reruns are forbidden, submit not-demonstrated with the reason. Keep demonstrated failures as not-met with the actual failure.'
+const proofShape = 'Print the same expected and actual values you asserted, with matching structure. Keep arrays intact; never summarize or join one side.'
+export const proofGuide = `For each met check, run the required baseline and actual assertions in pwsh/bash, then print one compact JSON line (max 4096 characters) with checkId, expected and actual (equal, non-null). ${proofShape} Use that exact line as evidence. Never print invented values. A shell failure clears all earlier proofs. Correct bad oracles explicitly. If proof is unavailable and reruns are forbidden, submit not-demonstrated with the reason. Keep demonstrated failures as not-met with the actual failure.`
 
 // Operator policy, frozen per root. An omitted configuration grants no retries.
 export function budget(raw) {
