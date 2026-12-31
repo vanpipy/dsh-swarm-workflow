@@ -1,0 +1,161 @@
+{
+  "schema": "swarm.acceptance/3",
+  "criteria": [
+    {
+      "id": "R1",
+      "description": "swarm_start_session is registered for ordinary root sessions, refuses non-root callers, requires no Teams service, and is denied to worker roles.",
+      "roles": [
+        "reviewer",
+        "tester"
+      ],
+      "checks": [
+        {
+          "id": "rev-r1",
+          "role": "reviewer",
+          "description": "Inspect production registration, root-only gate, role-policy worker denial, preset alignment and registration tests for R1.",
+          "components": [
+            "launcher"
+          ]
+        },
+        {
+          "id": "t-r1",
+          "role": "tester",
+          "description": "Execute registration/root-gate/role-policy evidence on the candidate and report whether ordinary roots can use the tool while subagents and worker roles are refused.",
+          "components": [
+            "launcher"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "description": "The tool exposes a strict closed input schema, validates all input before side effects, requires an existing absolute directory and non-whitespace prompt, and sends prompt text verbatim with preset standard by default and optional provider/model/reasoningEffort.",
+      "roles": [
+        "reviewer",
+        "tester"
+      ],
+      "checks": [
+        {
+          "id": "rev-r2",
+          "role": "reviewer",
+          "description": "Inspect schema, validation order, path canonicalization, verbatim prompt handling and optional model normalization for R2.",
+          "components": [
+            "launcher"
+          ]
+        },
+        {
+          "id": "t-r2",
+          "role": "tester",
+          "description": "Execute validation and parameter-contract checks, including zero host calls on invalid input and exact prompt/preset/model pass-through.",
+          "components": [
+            "launcher"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "description": "A valid call creates/attaches the workspace, creates the root session, verifies its attachment, optionally selects a model before prompting, verifies prompt acceptance, and returns started:true only after that acceptance.",
+      "roles": [
+        "reviewer",
+        "tester"
+      ],
+      "checks": [
+        {
+          "id": "rev-r3",
+          "role": "reviewer",
+          "description": "Compare production host calls and receipt requirements with the DSH session/workspace controller contracts and inspect ordering and success result.",
+          "components": [
+            "launcher"
+          ]
+        },
+        {
+          "id": "t-r3",
+          "role": "tester",
+          "description": "Execute happy paths with and without model and confirm call ordering, receipt checks, and started result; verify negative selection or non-acceptance cannot yield success.",
+          "components": [
+            "launcher"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R4",
+      "description": "Every validation, host, receipt, or abort failure is reported with its stage and known ids, advances no further than verified, and never reports started:true on a failed initial prompt.",
+      "roles": [
+        "reviewer",
+        "tester"
+      ],
+      "checks": [
+        {
+          "id": "rev-r4",
+          "role": "reviewer",
+          "description": "Inspect failure paths, stage attribution, known-id reporting, cause preservation, abort checkpoints and absence of false rollback/idempotency promises.",
+          "components": [
+            "launcher"
+          ]
+        },
+        {
+          "id": "t-r4",
+          "role": "tester",
+          "description": "Execute failure/abort checks for workspace, session, attachment, model selection and prompt acceptance and confirm no false success and correct stopping.",
+          "components": [
+            "launcher"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R5",
+      "description": "Legacy experiment_create_sessions remains compatible; production scope is minimal and uses no new dependencies; any test baseline/fixture updates are legitimate and do not hide regressions.",
+      "roles": [
+        "reviewer",
+        "tester"
+      ],
+      "checks": [
+        {
+          "id": "rev-r5",
+          "role": "reviewer",
+          "description": "Review final diff including health-baseline changes, legacy behavior preservation, dependency/scope boundaries and whether any test update weakens checks.",
+          "components": [
+            "launcher"
+          ]
+        },
+        {
+          "id": "t-r5",
+          "role": "tester",
+          "description": "Run legacy experiment-session, preset, host-oracle, module-coverage and full project checks on the exact candidate and inspect failures or weakened assertions.",
+          "components": [
+            "launcher"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R6",
+      "description": "The new tests are discriminating for schema, root gate, ordering, pass-through, negative receipts, failures and aborts, and pass on the exact candidate.",
+      "roles": [
+        "reviewer",
+        "tester"
+      ],
+      "checks": [
+        {
+          "id": "rev-r6",
+          "role": "reviewer",
+          "description": "Inspect new tests for meaningful assertions, atomicity, independence from the implementation's mistakes, and gaps against R1-R6.",
+          "components": [
+            "launcher"
+          ]
+        },
+        {
+          "id": "t-r6",
+          "role": "tester",
+          "description": "Run the candidate's new tests and report their actual totals/results; independently probe at least one critical assertion so a passing suite alone is not the only evidence.",
+          "components": [
+            "launcher"
+          ]
+        }
+      ]
+    }
+  ]
+}

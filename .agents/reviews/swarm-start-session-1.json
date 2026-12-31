@@ -1,0 +1,210 @@
+{
+  "schema": "swarm.review/2",
+  "id": "swarm-start-session-1",
+  "title": "swarm_start_session launcher candidate",
+  "subject": {
+    "revision": 1,
+    "digest": "65d8eff5abd7e396e0c75a9d1e1857a3354eef9fb7517cbc08611c0b7fb9139a",
+    "components": [
+      {
+        "id": "launcher",
+        "repo": "D:\\project\\dsh-plugins\\dsh-swarm-workflow",
+        "base": "539bddabb8d467adc0773e4631f8ee9b0f11851a",
+        "head": "76c625d36150360d2927d7ceba24c3c2a1aaf42d",
+        "scope": [
+          "index.js",
+          "role-policy.js",
+          "tools/session-start.mjs",
+          "test/session-start.test.mjs",
+          "test/run.mjs",
+          "test/preset-alignment.test.mjs",
+          "test/host-oracle.test.mjs",
+          "test/fixtures/health-baseline.json"
+        ]
+      }
+    ]
+  },
+  "state": "accepted",
+  "policyDigest": "449a0a4e13895a288ca8db6390a6128a40a8ae4e072026a74c60314e2b3dcbdd",
+  "evidence": [
+    {
+      "checkId": "rev-r1",
+      "role": "reviewer",
+      "session": "session-c9abc24c-d4d8-4d5d-9cb9-481492669934",
+      "policyDigest": "449a0a4e13895a288ca8db6390a6128a40a8ae4e072026a74c60314e2b3dcbdd",
+      "bindings": [
+        {
+          "componentId": "launcher",
+          "head": "76c625d36150360d2927d7ceba24c3c2a1aaf42d"
+        }
+      ],
+      "verdict": "met",
+      "evidence": "R1: index.js:19 and 2773-2780 register swarm_start_session through registerWhenAvailable/ctx.inject requiring only ['tools','workspaceController','sessionController','workspaceRegistry'] (no agentTeams/subagents). tools/session-start.mjs:117-118 refuses missing-agent and origin==='subagent' callers; 209-258 builds the model-facing definition and returns tools.register(definition). role-policy.js:36-37 adds swarm_start_session to laneControl, 56-57/210-222 guard Dev/Tester denial, 254-255 restricts worker scopes; Reviewer allow-list role-policy.js:22-33 and guard 200-209 exclude it. Tests: test/session-start.test.mjs:100-137 asserts registration/disposer/name/schema and refuses subagent/missing agent with zero host calls; test/preset-alignment.test.mjs:135-138 puts it in OTHER_HOST_TOOLS (Reviewer refusal) and 287-298 requires Dev/Tester deny to include it."
+    },
+    {
+      "checkId": "rev-r2",
+      "role": "reviewer",
+      "session": "session-c9abc24c-d4d8-4d5d-9cb9-481492669934",
+      "policyDigest": "449a0a4e13895a288ca8db6390a6128a40a8ae4e072026a74c60314e2b3dcbdd",
+      "bindings": [
+        {
+          "componentId": "launcher",
+          "head": "76c625d36150360d2927d7ceba24c3c2a1aaf42d"
+        }
+      ],
+      "verdict": "met",
+      "evidence": "R2: tools/session-start.mjs:212-235 declares closed top-level object (additionalProperties false, required cwd/prompt, optional string preset and closed model requiring provider/model with optional reasoningEffort), and 239-253 closes the output. validateRequest/normalizeModel (45-70) reject unknown root/model keys, non-absolute/missing cwd, non-string/whitespace-only prompt, invalid preset/model strings before any host call; startSession runs gate, validateRequest, realpath+stat directory check (73-88,119-123) before workspaceController.create at 128. cwd passed to workspace is canonical realpath (122,128); prompt is only trimmed for validation (64) and original request.prompt is sent verbatim at 192. Tests: test/session-start.test.mjs:103-118,146-180 (every invalid case yields zero host calls), 189-237 (canonical path, exact prompt whitespace/emoji, default and explicit preset/model)."
+    },
+    {
+      "checkId": "rev-r3",
+      "role": "reviewer",
+      "session": "session-c9abc24c-d4d8-4d5d-9cb9-481492669934",
+      "policyDigest": "449a0a4e13895a288ca8db6390a6128a40a8ae4e072026a74c60314e2b3dcbdd",
+      "bindings": [
+        {
+          "componentId": "launcher",
+          "head": "76c625d36150360d2927d7ceba24c3c2a1aaf42d"
+        }
+      ],
+      "verdict": "met",
+      "evidence": "R3: Compared with installed DSH 0.4.0-rc.2 sources in app.asar: dsh-api-workspace-controller/src/types.ts:95-104 ({path}->{workspace,created}) and src/commands.ts:57-76; dsh-api-session-controller/src/types.ts:83-87,247-274,302-316 and src/commands.ts:131-170 (create returns {sessionId, agentPreset?}), 178-207 (selectModel returns {selected}), 353-421 (prompt(request,signal) mode queue returns {accepted:true}). tools/session-start.mjs:127-142 calls workspaceController.create({path:cwd}), verifies non-empty workspaceId and realpath(path)===cwd before 150 sessionController.create({workspaceId,sessionId,agentPreset}) with generated v4 UUID and verified returned sessionId+agentPreset at 154-159; 162-169 checks workspaceRegistry.get(id).sessionIds includes sessionId; 171-183 optional selectModel({sessionId,provider,model,reasoningEffort?}) and requires receipt.selected with matching provider/model/effort; 185-197 prompts with {sessionId,requestId,mode:'queue',content:[{type:'text',text:original}]} and exact signal, then requires accepted===true; only then 199-206 returns started:true. Static contract comparison only; no live host execution."
+    },
+    {
+      "checkId": "rev-r4",
+      "role": "reviewer",
+      "session": "session-c9abc24c-d4d8-4d5d-9cb9-481492669934",
+      "policyDigest": "449a0a4e13895a288ca8db6390a6128a40a8ae4e072026a74c60314e2b3dcbdd",
+      "bindings": [
+        {
+          "componentId": "launcher",
+          "head": "76c625d36150360d2927d7ceba24c3c2a1aaf42d"
+        }
+      ],
+      "verdict": "met",
+      "evidence": "R4: tools/session-start.mjs:20-37 stageError/checkpoint prefix the failing stage and all known workspaceId/sessionId, and attach {cause: original}; validation/fs causes preserved at 73-88. ids are set at 133 (workspaceId after receipt) and 146 (generated sessionId before session.create); each host/receipt/abort path 127-197 throws with those context fields and no later call runs. Abort checkpoints at 119,121,123,147,160,173,185 cover before start/cwd/workspace/session/attachment/model/prompt; checkpoint keeps signal reason as cause and preserves its name. started:true only after promptReceipt.accepted===true (197-206). No rollback/exactly-once claim: doc 111-115 and description 224 state created sessions are not deleted and success means accepted prompt, not completion. Tests: test/session-start.test.mjs:240-321 workspace/session/attachment failures and id/cause; 324-374 model/prompt receipt negatives; 376-429 mid-flight abort stages, known ids, cause and no later calls. Minor non-blocking observation: sessionFailureStage at 107-109 also treats any error message containing /attach/i as workspace attachment although the host guarantees code session/workspace-attach-failed."
+    },
+    {
+      "checkId": "rev-r5",
+      "role": "reviewer",
+      "session": "session-c9abc24c-d4d8-4d5d-9cb9-481492669934",
+      "policyDigest": "449a0a4e13895a288ca8db6390a6128a40a8ae4e072026a74c60314e2b3dcbdd",
+      "bindings": [
+        {
+          "componentId": "launcher",
+          "head": "76c625d36150360d2927d7ceba24c3c2a1aaf42d"
+        }
+      ],
+      "verdict": "met",
+      "evidence": "R5: Bound launcher status clean=true at SHA 76c625d36150360d2927d7ceba24c3c2a1aaf42d; files list and full diff (nextOffset null) show exactly the 8 scoped files. Production diff is minimal: index.js only import + guarded registration (19,2773-2780); role-policy.js only adds swarm_start_session to laneControl (36-37); tools/experiment-sessions.mjs untouched, so legacy experiment_create_sessions behavior is unchanged; no package.json/lockfile/dependency change. test/run.mjs:39 adds the suite. test/host-oracle.test.mjs:69 only adds tools/session-start.mjs to the copied bundle closure so index.js remains importable; no check/baseline removal. test/preset-alignment.test.mjs:135-138 adds swarm_start_session to OTHER_HOST_TOOLS and 287-298 to expected worker deny, strengthening checks. health-baseline.json final top-level shippedModules=37 matches 37 top-level module paths (incl. new tools/session-start.mjs entry at 1162-1172 with measured 258 lines and startSession 92 lines from 117 matching the file); 18702 lines reconciles as prior 18435 + new 258 + index.js +9; the large diff is history/metadata refresh and corrects stale totals, no thresholds or checks weakened. I did not execute the suite."
+    },
+    {
+      "checkId": "rev-r6",
+      "role": "reviewer",
+      "session": "session-c9abc24c-d4d8-4d5d-9cb9-481492669934",
+      "policyDigest": "449a0a4e13895a288ca8db6390a6128a40a8ae4e072026a74c60314e2b3dcbdd",
+      "bindings": [
+        {
+          "componentId": "launcher",
+          "head": "76c625d36150360d2927d7ceba24c3c2a1aaf42d"
+        }
+      ],
+      "verdict": "met",
+      "evidence": "R6: test/session-start.test.mjs observes actual host-facing calls through a fake host and asserts exact arg objects/order, not implementation internals: schema/disposer 100-121; root/pre-abort gates and zero calls 123-138; 28 invalid requests each with zero host calls 146-180; no-model/model happy paths asserting stage order, canonical cwd, generated UUID, default/explicit preset, exact selectModel request, exact one-text-block queue prompt with original whitespace/emoji and exact caller signal, and compact result 182-238; host/receipt failures with stage+ids+cause and stop-stage assertions 240-321; selected:false/field mismatch/model and prompt rejects plus accepted:false/{} negatives 324-374; five mid-flight abort checkpoints with cause/id/no-later-call assertions 376-429. These would fail if ordering, validation-before-side-effects, receipt checking, verbatim prompt or started:true gating regressed. Non-blocking gaps: line 201's signal-undefined assertion and 328/331's requested===0 helper are weak (covered elsewhere at 237 and 188); host-oracle captureRegistrations at test/host-oracle.test.mjs:162-180 exposes no workspace/session services, so swarm_start_session is not host-schema-validated by that oracle."
+    },
+    {
+      "checkId": "t-r1",
+      "role": "tester",
+      "session": "session-8fd3773a-eb91-4a3d-aefd-e3ea23c26916",
+      "policyDigest": "449a0a4e13895a288ca8db6390a6128a40a8ae4e072026a74c60314e2b3dcbdd",
+      "bindings": [
+        {
+          "componentId": "launcher",
+          "head": "76c625d36150360d2927d7ceba24c3c2a1aaf42d"
+        }
+      ],
+      "verdict": "met",
+      "evidence": "{\"checkId\":\"t-r1\",\"expected\":{\"registration\":{\"registered\":[\"swarm_start_session\"],\"dependencies\":[\"tools\",\"workspaceController\",\"sessionController\",\"workspaceRegistry\"],\"requiresTeams\":false,\"subagentRefusedBeforeHost\":true},\"rolePolicy\":{\"developer\":{\"guardDenied\":true,\"inRestrictDeny\":true},\"tester\":{\"guardDenied\":true,\"inRestrictDeny\":true},\"coordinatorRoot\":{\"guards\":0,\"restrictions\":0}}},\"actual\":{\"registration\":{\"registered\":[\"swarm_start_session\"],\"dependencies\":[\"tools\",\"workspaceController\",\"sessionController\",\"workspaceRegistry\"],\"requiresTeams\":false,\"subagentRefusedBeforeHost\":true},\"rolePolicy\":{\"developer\":{\"guardDenied\":true,\"inRestrictDeny\":true},\"tester\":{\"guardDenied\":true,\"inRestrictDeny\":true},\"coordinatorRoot\":{\"guards\":0,\"restrictions\":0}}}}\nHost call seq=442 args-sha256=0d172a91def04b7bb1f1c21dfd11cdbcd0aad2a1e5a489e95b5655425d9f7adb"
+    },
+    {
+      "checkId": "t-r2",
+      "role": "tester",
+      "session": "session-8fd3773a-eb91-4a3d-aefd-e3ea23c26916",
+      "policyDigest": "449a0a4e13895a288ca8db6390a6128a40a8ae4e072026a74c60314e2b3dcbdd",
+      "bindings": [
+        {
+          "componentId": "launcher",
+          "head": "76c625d36150360d2927d7ceba24c3c2a1aaf42d"
+        }
+      ],
+      "verdict": "met",
+      "evidence": "{\"checkId\":\"t-r2\",\"expected\":{\"closedRootSchema\":true,\"closedModelSchema\":true,\"required\":[\"cwd\",\"prompt\"],\"rootProperties\":[\"cwd\",\"prompt\",\"preset\",\"model\"],\"modelProperties\":[\"provider\",\"model\",\"reasoningEffort\"],\"invalidOrGatedCasesRejectedBeforeHost\":29,\"promptPreservedByteSequence\":true,\"defaultPreset\":\"standard\",\"effortPassedOnlyWhenRequested\":[true,true]},\"actual\":{\"closedRootSchema\":true,\"closedModelSchema\":true,\"required\":[\"cwd\",\"prompt\"],\"rootProperties\":[\"cwd\",\"prompt\",\"preset\",\"model\"],\"modelProperties\":[\"provider\",\"model\",\"reasoningEffort\"],\"invalidOrGatedCasesRejectedBeforeHost\":29,\"promptPreservedByteSequence\":true,\"defaultPreset\":\"standard\",\"effortPassedOnlyWhenRequested\":[true,true]}}\nHost call seq=442 args-sha256=0d172a91def04b7bb1f1c21dfd11cdbcd0aad2a1e5a489e95b5655425d9f7adb"
+    },
+    {
+      "checkId": "t-r3",
+      "role": "tester",
+      "session": "session-8fd3773a-eb91-4a3d-aefd-e3ea23c26916",
+      "policyDigest": "449a0a4e13895a288ca8db6390a6128a40a8ae4e072026a74c60314e2b3dcbdd",
+      "bindings": [
+        {
+          "componentId": "launcher",
+          "head": "76c625d36150360d2927d7ceba24c3c2a1aaf42d"
+        }
+      ],
+      "verdict": "met",
+      "evidence": "{\"checkId\":\"t-r3\",\"expected\":{\"noModelOrder\":[\"workspace.create\",\"session.create\",\"registry.get\",\"prompt\"],\"withModelOrder\":[\"workspace.create\",\"session.create\",\"registry.get\",\"selectModel\",\"prompt\"],\"defaultPreset\":\"standard\",\"explicitPreset\":\"custom-preset\",\"promptTextSameValue\":true,\"sessionUuidV4Generated\":true,\"requestUuidV4Generated\":true,\"withModelSelect\":{\"provider\":\"prov\",\"model\":\"mod\",\"reasoningEffort\":\"high\"},\"withoutEffortSelect\":{\"provider\":\"prov\",\"model\":\"mod\"},\"withModelOutcome\":{\"started\":true,\"sessionIdMatches\":true,\"workspaceId\":\"W\",\"cwdMatches\":true,\"preset\":\"custom-preset\",\"model\":{\"provider\":\"prov\",\"model\":\"mod\",\"reasoningEffort\":\"high\"}},\"noModelOutcome\":{\"started\":true,\"sessionIdMatches\":true,\"workspaceId\":\"W\",\"cwdMatches\":true,\"preset\":\"standard\",\"hasModelKey\":false},\"sameCallerSignalForwarded\":true,\"modelVerificationFailures\":7,\"nonAcceptanceFailures\":4},\"actual\":{\"noModelOrder\":[\"workspace.create\",\"session.create\",\"registry.get\",\"prompt\"],\"withModelOrder\":[\"workspace.create\",\"session.create\",\"registry.get\",\"selectModel\",\"prompt\"],\"defaultPreset\":\"standard\",\"explicitPreset\":\"custom-preset\",\"promptTextSameValue\":true,\"sessionUuidV4Generated\":true,\"requestUuidV4Generated\":true,\"withModelSelect\":{\"provider\":\"prov\",\"model\":\"mod\",\"reasoningEffort\":\"high\"},\"withoutEffortSelect\":{\"provider\":\"prov\",\"model\":\"mod\"},\"withModelOutcome\":{\"started\":true,\"sessionIdMatches\":true,\"workspaceId\":\"W\",\"cwdMatches\":true,\"preset\":\"custom-preset\",\"model\":{\"provider\":\"prov\",\"model\":\"mod\",\"reasoningEffort\":\"high\"}},\"noModelOutcome\":{\"started\":true,\"sessionIdMatches\":true,\"workspaceId\":\"W\",\"cwdMatches\":true,\"preset\":\"standard\",\"hasModelKey\":false},\"sameCallerSignalForwarded\":true,\"modelVerificationFailures\":7,\"nonAcceptanceFailures\":4}}\nHost call seq=442 args-sha256=0d172a91def04b7bb1f1c21dfd11cdbcd0aad2a1e5a489e95b5655425d9f7adb"
+    },
+    {
+      "checkId": "t-r4",
+      "role": "tester",
+      "session": "session-8fd3773a-eb91-4a3d-aefd-e3ea23c26916",
+      "policyDigest": "449a0a4e13895a288ca8db6390a6128a40a8ae4e072026a74c60314e2b3dcbdd",
+      "bindings": [
+        {
+          "componentId": "launcher",
+          "head": "76c625d36150360d2927d7ceba24c3c2a1aaf42d"
+        }
+      ],
+      "verdict": "met",
+      "evidence": "{\"checkId\":\"t-r4\",\"expected\":{\"allRejected\":true,\"stages\":[\"workspace creation\",\"workspace verification\",\"workspace verification\",\"workspace verification\",\"workspace verification\",\"session creation\",\"workspace attachment\",\"session verification\",\"session verification\",\"workspace attachment\",\"workspace attachment\",\"model selection\",\"model selection\",\"model selection\",\"model selection\",\"model selection\",\"model selection\",\"model selection\",\"prompt submission\",\"prompt submission\",\"prompt submission\",\"prompt submission\",\"before starting\"],\"stoppedCalls\":[[\"workspace.create\"],[\"workspace.create\"],[\"workspace.create\"],[\"workspace.create\"],[\"workspace.create\"],[\"workspace.create\",\"session.create\"],[\"workspace.create\",\"session.create\"],[\"workspace.create\",\"session.create\"],[\"workspace.create\",\"session.create\"],[\"workspace.create\",\"session.create\",\"registry.get\"],[\"workspace.create\",\"session.create\",\"registry.get\"],[\"workspace.create\",\"session.create\",\"registry.get\",\"selectModel\"],[\"workspace.create\",\"session.create\",\"registry.get\",\"selectModel\"],[\"workspace.create\",\"session.create\",\"registry.get\",\"selectModel\"],[\"workspace.create\",\"session.create\",\"registry.get\",\"selectModel\"],[\"workspace.create\",\"session.create\",\"registry.get\",\"selectModel\"],[\"workspace.create\",\"session.create\",\"registry.get\",\"selectModel\"],[\"workspace.create\",\"session.create\",\"registry.get\",\"selectModel\"],[\"workspace.create\",\"session.create\",\"registry.get\",\"prompt\"],[\"workspace.create\",\"session.create\",\"registry.get\",\"prompt\"],[\"workspace.create\",\"session.create\",\"registry.get\",\"prompt\"],[\"workspace.create\",\"session.create\",\"registry.get\",\"prompt\"],[]],\"messagePrefixOk\":true,\"causeRetained\":true,\"knownIdsRetained\":true},\"actual\":{\"allRejected\":true,\"stages\":[\"workspace creation\",\"workspace verification\",\"workspace verification\",\"workspace verification\",\"workspace verification\",\"session creation\",\"workspace attachment\",\"session verification\",\"session verification\",\"workspace attachment\",\"workspace attachment\",\"model selection\",\"model selection\",\"model selection\",\"model selection\",\"model selection\",\"model selection\",\"model selection\",\"prompt submission\",\"prompt submission\",\"prompt submission\",\"prompt submission\",\"before starting\"],\"stoppedCalls\":[[\"workspace.create\"],[\"workspace.create\"],[\"workspace.create\"],[\"workspace.create\"],[\"workspace.create\"],[\"workspace.create\",\"session.create\"],[\"workspace.create\",\"session.create\"],[\"workspace.create\",\"session.create\"],[\"workspace.create\",\"session.create\"],[\"workspace.create\",\"session.create\",\"registry.get\"],[\"workspace.create\",\"session.create\",\"registry.get\"],[\"workspace.create\",\"session.create\",\"registry.get\",\"selectModel\"],[\"workspace.create\",\"session.create\",\"registry.get\",\"selectModel\"],[\"workspace.create\",\"session.create\",\"registry.get\",\"selectModel\"],[\"workspace.create\",\"session.create\",\"registry.get\",\"selectModel\"],[\"workspace.create\",\"session.create\",\"registry.get\",\"selectModel\"],[\"workspace.create\",\"session.create\",\"registry.get\",\"selectModel\"],[\"workspace.create\",\"session.create\",\"registry.get\",\"selectModel\"],[\"workspace.create\",\"session.create\",\"registry.get\",\"prompt\"],[\"workspace.create\",\"session.create\",\"registry.get\",\"prompt\"],[\"workspace.create\",\"session.create\",\"registry.get\",\"prompt\"],[\"workspace.create\",\"session.create\",\"registry.get\",\"prompt\"],[]],\"messagePrefixOk\":true,\"causeRetained\":true,\"knownIdsRetained\":true}}\nHost call seq=442 args-sha256=0d172a91def04b7bb1f1c21dfd11cdbcd0aad2a1e5a489e95b5655425d9f7adb"
+    },
+    {
+      "checkId": "t-r5",
+      "role": "tester",
+      "session": "session-8fd3773a-eb91-4a3d-aefd-e3ea23c26916",
+      "policyDigest": "449a0a4e13895a288ca8db6390a6128a40a8ae4e072026a74c60314e2b3dcbdd",
+      "bindings": [
+        {
+          "componentId": "launcher",
+          "head": "76c625d36150360d2927d7ceba24c3c2a1aaf42d"
+        }
+      ],
+      "verdict": "met",
+      "evidence": "{\"checkId\":\"t-r5\",\"expected\":{\"targeted\":{\"exitCode\":0,\"suites\":6,\"checks\":362,\"experimentSessions\":10,\"sessionStart\":144,\"presetAlignment\":143,\"hostOracle\":40,\"moduleCoverage\":13,\"coordinatorQueue\":12,\"allPassed\":true},\"full\":{\"exitCode\":0,\"reportedSuites\":46,\"executedSuites\":45,\"checks\":2918,\"allPassed\":true},\"candidateDiffFiles\":[\"index.js\",\"role-policy.js\",\"test/fixtures/health-baseline.json\",\"test/host-oracle.test.mjs\",\"test/preset-alignment.test.mjs\",\"test/run.mjs\",\"test/session-start.test.mjs\",\"tools/session-start.mjs\"],\"experimentImplementationUntouched\":true,\"dependencyManifestOrLockChanged\":false},\"actual\":{\"targeted\":{\"exitCode\":0,\"suites\":6,\"checks\":362,\"experimentSessions\":10,\"sessionStart\":144,\"presetAlignment\":143,\"hostOracle\":40,\"moduleCoverage\":13,\"coordinatorQueue\":12,\"allPassed\":true},\"full\":{\"exitCode\":0,\"reportedSuites\":46,\"executedSuites\":45,\"checks\":2918,\"allPassed\":true},\"candidateDiffFiles\":[\"index.js\",\"role-policy.js\",\"test/fixtures/health-baseline.json\",\"test/host-oracle.test.mjs\",\"test/preset-alignment.test.mjs\",\"test/run.mjs\",\"test/session-start.test.mjs\",\"tools/session-start.mjs\"],\"experimentImplementationUntouched\":true,\"dependencyManifestOrLockChanged\":false}}\nHost call seq=425 args-sha256=5016e0712c6516deca433e093981f28b729fb222bdca8c1050c5e688c42ed8ec"
+    },
+    {
+      "checkId": "t-r6",
+      "role": "tester",
+      "session": "session-8fd3773a-eb91-4a3d-aefd-e3ea23c26916",
+      "policyDigest": "449a0a4e13895a288ca8db6390a6128a40a8ae4e072026a74c60314e2b3dcbdd",
+      "bindings": [
+        {
+          "componentId": "launcher",
+          "head": "76c625d36150360d2927d7ceba24c3c2a1aaf42d"
+        }
+      ],
+      "verdict": "met",
+      "evidence": "{\"checkId\":\"t-r6\",\"expected\":{\"newSuite\":{\"file\":\"session-start.test.mjs\",\"checks\":144,\"allPassed\":true},\"targetedExit\":0,\"independentProbe\":{\"exitCode\":0,\"passed\":true,\"invalidOrGatedCasesRejectedBeforeHost\":29,\"negativeScenariosRejected\":23,\"directImport\":true}},\"actual\":{\"newSuite\":{\"file\":\"session-start.test.mjs\",\"checks\":144,\"allPassed\":true},\"targetedExit\":0,\"independentProbe\":{\"exitCode\":0,\"passed\":true,\"invalidOrGatedCasesRejectedBeforeHost\":29,\"negativeScenariosRejected\":23,\"directImport\":true}}}\nHost call seq=425 args-sha256=5016e0712c6516deca433e093981f28b729fb222bdca8c1050c5e688c42ed8ec"
+    }
+  ],
+  "findings": [],
+  "provenance": {
+    "requirementSet": "",
+    "report": "",
+    "session": "session-9dfd75f4-d49a-4d7c-bd25-bca8953faa8a",
+    "updatedAt": "2026-12-30T18:41:00+08:00"
+  },
+  "approval": {
+    "session": "session-9dfd75f4-d49a-4d7c-bd25-bca8953faa8a",
+    "digest": "67edb59b296765d0ca51e218339cdf356c2babcac44a387e816444faef266f03"
+  }
+}
