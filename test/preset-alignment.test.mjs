@@ -426,7 +426,7 @@ check('B11-4 the Reviewer role skill opens with the read-only boundary and its s
 // after the last checked clause cannot quietly contradict the boundary.
 // Whitespace is collapsed, so rewrapping alone does not change the digest.
 const reviewedRoleDigests = {
-  coordinator: 'bc739afdfd593398c2c48fef27228721b24bf0c2c6416ea3fd3be443ee5f834c',
+  coordinator: '9d765ae575b138533863221e8b3b0037e0c56fb3ad812d86743306fbd196897f',
   developer: '01c1c95b61a577ef61802e5baed1fc833b13c58c91f5a10bd6ec18c97efde5d9',
   reviewer: '79a3b46100280148e1afdaac8a1d18769412dfd62661df3de2a163fe8b933fb2',
   tester: 'd57ad0d93ffb3de69f45613b4c0e46b42a9c036b03129bb9c40faee1cb5f7b6e',

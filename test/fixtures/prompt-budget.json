@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "round": "scoped-tool-schema",
-  "updatedBy": "Coordinator - separate Timeline references from Board assignments",
-  "updatedAt": "2026-12-30",
+  "round": "blind evidence independence",
+  "updatedBy": "Coordinator - keep pre-probe results out of independent discovery briefs",
+  "updatedAt": "2026-12-31",
   "method": {
     "source": "test/lib/prompt-budget.mjs",
     "corpus": "the 21 files the corpus patterns name, measured in LF-normalised UTF-8 bytes",
@@ -14,11 +14,11 @@
   },
   "corpus": {
     "files": 21,
-    "totalBytes": 166008,
+    "totalBytes": 166112,
     "perFileBytes": {
       "craft/craft-notice.md": 731,
       "prompt-overlay.md": 4989,
-      "skills/roles/coordinator.md": 5109,
+      "skills/roles/coordinator.md": 5213,
       "skills/roles/developer.md": 2730,
       "skills/roles/reviewer.md": 3055,
       "skills/roles/tester.md": 2644,
@@ -51,12 +51,12 @@
   },
   "shippedPromptFiles": {
     "files": 7,
-    "totalBytes": 31100,
+    "totalBytes": 31204,
     "perFileBytes": {
       "prompt-overlay.md": 4989,
       "swarm-prompt.md": 8655,
       "worker-prompt.md": 3918,
-      "skills/roles/coordinator.md": 5109,
+      "skills/roles/coordinator.md": 5213,
       "skills/roles/developer.md": 2730,
       "skills/roles/reviewer.md": 3055,
       "skills/roles/tester.md": 2644

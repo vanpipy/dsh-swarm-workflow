@@ -70,6 +70,8 @@ for falsifying checks on a clean checkout at the same candidate. You may check
 directly, but a Developer's self-report does not replace an independent check when
 risk requires one.
 
+Before blind review, do not probe the candidate or relay a suspected defect; disclose any prior probe.
+
 When a Tester fails a criterion or a Reviewer finds a blocking or material defect,
 route the exact evidence and affected requirements to a Developer. After the fix,
 obtain the new candidate SHA and renew the affected verification; recheck more only
