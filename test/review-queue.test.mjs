@@ -302,6 +302,10 @@ check('the scan no longer proposes an item the queue holds',
   JSON.stringify((await run({ op: 'scan', root: workspace })).proposals.map((proposal) => proposal.id)))
 
 const shown = await run({ op: 'show', root: workspace, id: 'alpha' })
+const compact = reviewTool.output.render({ op: 'show', id: 'alpha' }, shown)[0].text
+check('show renders claim metadata without repeating evidence text',
+  compact.includes('AC-1') && compact.includes('"evidenceLength":26') && !compact.includes('src/textmetrics/core.py:12'), compact)
+check('show includes full evidence only when verbose', reviewTool.output.render({ op: 'show', id: 'alpha', verbose: true }, shown)[0].text.includes('src/textmetrics/core.py:12'))
 check('the show returns exactly the item asked for', shown.item?.id === 'alpha', shown.item?.id)
 check('the show returns the claims of the item',
   shown.item?.evidence?.length === 1 && shown.item.evidence[0].checkId === 'AC-1' && shown.item.evidence[0].verdict === 'met',

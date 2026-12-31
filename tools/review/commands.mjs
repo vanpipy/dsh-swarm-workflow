@@ -41,6 +41,10 @@ export function createReviewEngine(ctx, { optionalService, callingAgent, session
           type: 'string',
           description: 'The id of the item, which is the base name of its file under .agents/reviews/. show needs it; open and acceptance use the same ID.',
         },
+        verbose: {
+          type: 'boolean',
+          description: 'For read-only show, include full evidence text instead of the compact claim metadata.',
+        },
         claims: {
           type: 'array',
           description: 'The claims the Reviewer or Tester makes about the criteria of the requirement set.',
@@ -186,7 +190,12 @@ export function createReviewEngine(ctx, { optionalService, callingAgent, session
         if (value.op === 'show') {
           lines.push(`  ${value.item.id} — ${value.item.state} — ${value.item.evidence.length} claim(s), ${value.item.findings.length} finding(s)`)
           if (value.item.acceptanceReason) lines.push(`  ${value.item.acceptanceReason}`)
-          lines.push(JSON.stringify(value.item))
+          // Claim text can be several KB. Show its provenance by default and
+          // keep the full stored evidence behind an explicit verbose request.
+          const shown = args.verbose === true ? value.item : { ...value.item, evidence: value.item.evidence.map(({ evidence, ...claim }) => ({
+            ...claim, evidenceLength: typeof evidence === 'string' ? evidence.length : 0,
+          })) }
+          lines.push(JSON.stringify(shown))
         }
         if (value.op === 'record' || value.op === 'attest' || value.op === 'open') {
           lines.push(`  wrote ${value.written} ${value.item.state} digest=${value.item.subject.digest} ${value.item.acceptanceReason ?? ''}`)
@@ -362,9 +371,9 @@ export function buildReviewCommands(ctx, role, binding, helpers) {
 
 export function buildReviewQuery(ctx, helpers) {
   const engine = createReviewEngine(ctx, helpers)
-  const { op, root, id } = engine.fields
-  return { name: 'swarm_review', output: engine.output, description: 'Read-only review queue: scan proposals, list items, or show an item.',
-    parameters: { type: 'object', additionalProperties: false, properties: { op: { ...op, enum: ['scan', 'list', 'show'] }, root, id }, required: ['op'] },
+  const { op, root, id, verbose } = engine.fields
+  return { name: 'swarm_review', output: engine.output, description: 'Read-only review queue: scan proposals, list items, or show an item. show renders compact claim metadata; pass verbose=true for full evidence text.',
+    parameters: { type: 'object', additionalProperties: false, properties: { op: { ...op, enum: ['scan', 'list', 'show'] }, root, id, verbose }, required: ['op'] },
     execute(args, exec) {
       if (['record', 'attest', 'open'].includes(args?.op)) throw new Error('swarm_review is read-only; use the role-specific review commands')
       if (!['scan', 'list', 'show'].includes(args?.op)) throw new Error(`swarm_review does not know the op ${JSON.stringify(args?.op)}; use scan, list or show`)

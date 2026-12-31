@@ -39,7 +39,7 @@ try {
   git('add', '.gitignore')
   git('-c', 'user.name=Fixture', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'Baseline')
   const base = git('rev-parse', 'HEAD')
-  writeFileSync(join(workspace, 'scope.txt'), 'evidence\n'.repeat(1600) + 'END\n')
+  writeFileSync(join(workspace, 'scope.txt'), 'evidence\n'.repeat(5200) + 'END\n')
   git('add', 'scope.txt')
   git('-c', 'user.name=Fixture', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'Candidate')
   const sha = git('rev-parse', 'HEAD')

@@ -2,7 +2,8 @@ import { getSpecialistAssignment, git } from '../../specialist-dispatch.js'
 import { verifyBinding, verifyCheckout } from './delivery.mjs'
 
 const actions = ['status', 'files', 'diff']
-const pageSize = 12000
+// Keep whole diffs in fewer turns without returning unbounded tool output.
+const pageSize = 32000
 
 // Only object IDs from the dispatch are used. Never interpolate a caller path,
 // revision, Git option or command. Disable drivers even for tracked attributes.
