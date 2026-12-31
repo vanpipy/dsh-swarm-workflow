@@ -11,7 +11,7 @@ import { compose } from '../tools/review/compose.mjs'
 import { readItem } from '../tools/review/store.mjs'
 import { observe, verifiedClaims } from '../tools/attempts.mjs'
 
-// 033: a later failed probe invalidated two exact JSON lines before attestation.
+// 057: failures withdraw only named proofs; diagnostics on stderr are not failures.
 {
   const criteria = ['R1', 'R2', 'R3'].map(id => ({ id }))
   const attempt = { binding: { role: 'tester', criteria }, proofs: new Map(), calls: new Map() }
@@ -22,14 +22,17 @@ import { observe, verifiedClaims } from '../tools/attempts.mjs'
   }
   const submit = () => verifiedClaims(attempt, claims)
   shell(40, claims.slice(0, 2).map(c => c.evidence).join('\n'))
-  shell(50, '[stderr]\nprivate diagnostic\n[exit code: 1]')
+  shell(50, '[stderr]\nprivate diagnostic')
+  assert.deepEqual(verifiedClaims(attempt, claims.slice(0, 2)).map(c => c.evidence.match(/seq=(\d+)/)[1]), ['40', '40'])
   shell(55, claims[2].evidence)
-  assert.throws(submit, /Invalidated by shell failure: R1, R2.*Available: R3/)
-  shell(70, claims[0].evidence)
+  shell(60, '[stderr]\nprivate diagnostic\n[exit code: 1]')
+  assert.deepEqual(submit().map(c => c.evidence.match(/seq=(\d+)/)[1]), ['40', '40', '55'])
+  shell(65, claims[1].evidence)
+  shell(70, `${claims[1].evidence}\n[exit code: 1]`)
   assert.throws(submit, /Invalidated by shell failure: R2\. Available: R1, R3/)
   shell(75, claims[1].evidence)
-  assert.deepEqual(submit().map(c => c.evidence.match(/seq=(\d+)/)[1]), ['70', '75', '55'])
-  assert.throws(() => verifiedClaims(attempt, [{ ...claims[0], evidence: claims[0].evidence + ' ' }]), /Evidence text mismatch: R1/)
+  assert.deepEqual(submit().map(c => c.evidence.match(/seq=(\d+)/)[1]), ['40', '75', '55'])
+  assert.equal(verifiedClaims(attempt, [{ ...claims[0], evidence: claims[0].evidence + ' ' }])[0].evidence.match(/seq=(\d+)/)[1], '40')
   observe(attempt, { type: 'tool/call', data: { name: 'bash', callId: 80 } })
   assert.throws(submit, /Wait for pending shell/)
   observe(attempt, { type: 'tool/result', data: { message: { toolCallId: 80, isError: true } } })
@@ -53,11 +56,31 @@ import { observe, verifiedClaims } from '../tools/attempts.mjs'
   assert.deepEqual(submit().map(c => c.evidence.match(/seq=(\d+)/)[1]), ['110', '111', '92'])
   shell(112, bad[0])
   shell(113, claims[0].evidence + '\n[exit code: 1]')
-  assert.throws(submit, /Missing checks: R1\. Invalidated by shell failure: R2, R3/)
+  assert.throws(submit, /Missing checks: R1\. Available: R2, R3/)
   shell(114, '{bad json}\n{"checkId":"R1","expected":null,"actual":null}')
-  assert.throws(submit, /Expected\/actual mismatch: R1/)
+  assert.throws(submit, /Expected\/actual mismatch: R1\. .*Available: R2, R3/)
   observe(attempt, { type: 'turn/start' })
   assert.throws(submit, /Missing checks: R1, R2, R3/)
+}
+
+// 057: claims hash parsed JSON with sorted keys, not formatting or key order.
+{
+  const criteria = [{ id: 'R1' }]
+  const attempt = { binding: { role: 'tester', criteria }, proofs: new Map(), calls: new Map() }
+  const printed = JSON.stringify({ checkId: 'R1', expected: { z: 1, a: [{ y: 2, x: 1 }] }, actual: { a: [{ x: 1, y: 2 }], z: 1 } })
+  const equivalent = `{
+    "actual": { "z": 1, "a": [{ "y": 2, "x": 1 }] },
+    "expected": { "a": [{ "x": 1, "y": 2 }], "z": 1 },
+    "checkId": "R1"
+  }`
+  observe(attempt, { seq: 1, type: 'tool/call', data: { name: 'pwsh', callId: 'ok', arguments: '{}' } })
+  observe(attempt, { type: 'tool/result', data: { message: { toolCallId: 'ok', content: [{ text: printed }], isError: false } } })
+  const claim = evidence => [{ id: 'R1', verdict: 'met', evidence }]
+  const [verified] = verifiedClaims(attempt, claim(equivalent))
+  assert.ok(verified.evidence.startsWith(`${equivalent}\nHost call seq=1 args-sha256=`))
+  assert.throws(() => verifiedClaims(attempt, claim(equivalent.replace('"expected": { "a": [{ "x": 1, "y": 2 }], "z": 1 }', '"expected": { "a": [{ "x": 1, "y": 2 }], "z": 9 }'))), /Evidence JSON mismatch: R1/)
+  assert.throws(() => verifiedClaims(attempt, claim(`RESULT_JSON ${printed}`)), /Evidence JSON mismatch: R1/)
+  assert.throws(() => verifiedClaims(attempt, claim('[]')), /Evidence JSON mismatch: R1/)
 }
 
 // 056: Tester labelled each proof line RESULT_JSON {...}; the Host ignored it.
@@ -82,7 +105,7 @@ import { observe, verifiedClaims } from '../tools/attempts.mjs'
   shell(`RESULT_JSON ${rejected.evidence}`)
   shell(`RESULT_JSON ${overlong}\n${'A'.repeat(33)} ${exact}\nRESULT_JSON: ${exact}\nRESULT_JSON ${exact} trailing`)
   assert.throws(() => verifiedClaims(attempt, [first, rejected]), /Expected\/actual mismatch: R2.*Available: R1/)
-  assert.throws(() => verifiedClaims(attempt, [{ ...first, evidence: `RESULT_JSON ${first.evidence}` }]), /Evidence text mismatch: R1/)
+  assert.throws(() => verifiedClaims(attempt, [{ ...first, evidence: `RESULT_JSON ${first.evidence}` }]), /Evidence JSON mismatch: R1/)
   assert.throws(() => verifiedClaims(attempt, [first, { id: 'R3', verdict: 'met', evidence: exact }]), /Missing checks: R3/)
   shell(`RESULT_JSON ${exact}`)
   const verified = verifiedClaims(attempt, [first, { id: 'R3', verdict: 'met', evidence: exact }])
@@ -263,7 +286,7 @@ try {
   const dynamic = await dispatch('tester', opened.workspace, candidate)
   // 042: no shell rerun allowed. Correct the rejected batch in the same session.
   const passed = probe('Alpha', 'Alpha', '', dynamic.agent, 'a-run')
-  probe('Fixed', 'Compatible', '\n[exit code: 1]', dynamic.agent, 'b-run')
+  probe('Fixed', 'Compatible', '\n[exit code: 1]', dynamic.agent, 'a-run')
   const failed = { ...claim('b-run', 'not-met'), evidence: 'Expected Compatible, got Fixed' }
   const joint = probe(2, 2, '', dynamic.agent)
   await assert.rejects(dynamic.submit([passed, failed, joint]), /No claims saved.*Invalidated by shell failure: a-run.*Available: joint.*not-demonstrated.*not-met.*resubmit/i)

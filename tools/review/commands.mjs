@@ -351,7 +351,7 @@ export function buildReviewCommands(ctx, role, binding, helpers) {
   ]
   if (!binding?.reviewId || !['reviewer', 'tester'].includes(role)) return []
   const bound = { id: binding.reviewId, digest: binding.digest }
-  if (role === 'tester') return [command('swarm_review_attest', 'Submit Tester claims. For met copy the exact single JSON output line with checkId, expected and actual from a successful shell test. The Host supplies package and bindings.',
+  if (role === 'tester') return [command('swarm_review_attest', 'Submit Tester claims. For met copy the single JSON object with checkId, expected and actual from a successful shell test; JSON key order and whitespace may differ. The Host supplies package and bindings.',
     { claims }, ['claims'], (args, exec) => engine.execute({ ...bound, op: 'attest', claims: args.claims }, exec))]
   return [command('swarm_review_record', 'Submit checks and finding updates. Close an existing finding by ID with unchanged severity, resolution summary and open=false; omission preserves it.',
     { claims, findings }, ['claims', 'findings'], (args, exec) => engine.execute({ ...bound, op: 'record',

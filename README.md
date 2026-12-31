@@ -46,11 +46,14 @@ emit one compact JSON line per passing check from pwsh or bash, for example
 `{"checkId":"TA","expected":21,"actual":21}`. Use measured values, not a
 literal success message. Copy the entire line into `evidence` for `met`.
 For multiple cases aggregate the values in arrays. Keep each line within
-4096 characters and omit sensitive data. A failed shell clears prior proofs;
-run negative probes first. Record failures as `not-met`, unknowns as
-`not-demonstrated`. Disclose oracle corrections and rerun corrected checks.
-The Host checks output equality and records the call sequence and argument
-digest. It cannot establish that a chosen oracle or test is appropriate.
+4096 characters and omit sensitive data. Evidence is compared as JSON values,
+so key order and whitespace may differ. A failed shell result invalidates only
+earlier proofs for check IDs it names as JSON output; unrelated proofs survive,
+and diagnostic text on stderr alone is not failure. Record failures as
+`not-met`, unknowns as `not-demonstrated`. Disclose oracle corrections and
+rerun corrected checks. The Host checks output equality and records the call
+sequence and argument digest. It cannot establish that a chosen oracle or
+test is appropriate.
 
 ## Installation
 

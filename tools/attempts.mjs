@@ -3,6 +3,10 @@ import { isDeepStrictEqual } from 'node:util'
 
 // Only the Host event stream supplies observations. Keep digests, not command output.
 const hash = text => createHash('sha256').update(text).digest('hex')
+const canonical = value => value === null || typeof value !== 'object'
+  ? JSON.stringify(value)
+  : Array.isArray(value) ? `[${value.map(canonical).join(',')}]`
+    : `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`
 const shells = new Set(['pwsh', 'bash', 'shell'])
 const readOnly = new Set(['skill', 'swarm_skills', 'read', 'glob', 'grep', 'swarm_review_inspect', 'team_task_list'])
 
@@ -39,16 +43,7 @@ function proofObject(line) {
 
 function recordProofs(attempt, call, message) {
   const text = message.content?.map(block => block.text ?? '').join('\n') ?? ''
-  const failed = message.isError !== false || /\[exit code: (?!0\])|\[stderr\]|output truncated/i.test(text)
-  if (failed) {
-    // Retain only assigned IDs for diagnostics, never the discarded proofs.
-    attempt.invalidated ??= new Set()
-    for (const [id, proof] of attempt.proofs) if (proof) attempt.invalidated.add(id)
-    attempt.proofs.clear()
-    return
-  }
-  // A null entry marks rejected values; absence means no usable line was observed.
-  const invalid = new Set()
+  const observed = []
   for (const line of text.split(/\r?\n/)) {
     const proof = proofObject(line)
     if (!proof) continue
@@ -56,10 +51,33 @@ function recordProofs(attempt, call, message) {
     try { result = JSON.parse(proof) } catch { continue }
     const id = result.checkId
     if (!attempt.binding.criteria?.some(c => c.id === id)) continue
+    observed.push({ id, result })
+  }
+  const failed = message.isError !== false || /\[exit code: (?!0\])|output truncated/i.test(text)
+  if (failed) {
+    // A failed call withdraws only the proofs it names; stderr alone is output.
+    attempt.invalidated ??= new Set()
+    for (const { id } of observed) {
+      const proof = attempt.proofs.get(id)
+      if (proof) attempt.invalidated.add(id)
+      attempt.proofs.delete(id)
+    }
+    return
+  }
+  // A null entry marks rejected values; absence means no usable line was observed.
+  const invalid = new Set()
+  for (const { id, result } of observed) {
     attempt.invalidated?.delete(id)
     if (result.expected == null || !isDeepStrictEqual(result.expected, result.actual)) invalid.add(id)
-    attempt.proofs.set(id, invalid.has(id) ? null : { ...call, output: hash(proof) })
+    attempt.proofs.set(id, invalid.has(id) ? null : { ...call, output: hash(canonical(result)) })
   }
+}
+
+function canonicalProof(text) {
+  try {
+    const value = JSON.parse(text)
+    return value !== null && typeof value === 'object' && !Array.isArray(value) ? hash(canonical(value)) : null
+  } catch { return null }
 }
 
 export function verifiedClaims(attempt, claims) {
@@ -74,7 +92,7 @@ export function verifiedClaims(attempt, claims) {
       else missing.push(claim.id)
       return claim
     }
-    if (proof.output !== hash(claim.evidence)) {
+    if (proof.output !== canonicalProof(claim.evidence)) {
       mismatch.push(claim.id)
       return claim
     }
@@ -88,7 +106,7 @@ export function verifiedClaims(attempt, claims) {
     if (rejected.length) details.push(`Expected/actual mismatch: ${rejected.join(', ')}. Both values must be non-null and deeply equal. ${proofShape}`)
     if (available.length) details.push(`Available: ${available.join(', ')}.`)
     if (missing.length || invalidated.length || rejected.length) details.push('Rerun affected checks only if permitted.')
-    if (mismatch.length) details.push(`Evidence text mismatch: ${mismatch.join(', ')}. Copy the exact latest JSON object from { through }, without any label.`)
+    if (mismatch.length) details.push(`Evidence JSON mismatch: ${mismatch.join(', ')}. Copy the latest printed object's values, without any label. Key order and whitespace may differ.`)
     details.push('For each unsupported met, use not-demonstrated and explain the proof gap in evidence. Keep actual failures as not-met and available met lines unchanged. If permitted, resubmit the full corrected batch with swarm_review_attest in this turn; this does not rerun tests.')
     throw new Error(details.join(' '))
   }
@@ -96,7 +114,7 @@ export function verifiedClaims(attempt, claims) {
 }
 
 const proofShape = 'Print the same expected and actual values you asserted, with matching structure. Keep arrays intact; never summarize or join one side.'
-export const proofGuide = `For each met check, run the required baseline and actual assertions in pwsh/bash, then print one compact JSON object line (max 4096 characters) with checkId, expected and actual (equal, non-null). ${proofShape} A short ASCII label and spaces before the object (for example RESULT_JSON {...}) are accepted, but submit only the JSON object itself, from { through }, as evidence. Never print invented values. A shell failure clears all earlier proofs. Correct bad oracles explicitly. If proof is unavailable and reruns are forbidden, submit not-demonstrated with the reason. Keep demonstrated failures as not-met with the actual failure.`
+export const proofGuide = `For each met check, run the required baseline and actual assertions in pwsh/bash, then print one compact JSON object line (max 4096 characters) with checkId, expected and actual (equal, non-null). ${proofShape} A short ASCII label and spaces before the object (for example RESULT_JSON {...}) are accepted, but submit only the JSON object itself, from { through }, as evidence; keys may be reordered and whitespace may differ, but values must match. Never print invented values. A failed shell result invalidates only earlier proofs for check IDs named in its JSON output; other proofs survive, and stderr alone is not failure. Correct bad oracles explicitly. If proof is unavailable and reruns are forbidden, submit not-demonstrated with the reason. Keep demonstrated failures as not-met with the actual failure.`
 
 // Operator policy, frozen per root. An omitted configuration grants no retries.
 export function budget(raw) {
