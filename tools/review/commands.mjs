@@ -88,7 +88,7 @@ export function createReviewEngine(ctx, { optionalService, callingAgent, session
             revision: { type: 'integer' },
             components: { type: 'array', items: { type: 'object', additionalProperties: false,
               properties: {
-                id: { type: 'string' }, repo: { type: 'string', description: 'Absolute Coordinator Git root' },
+                id: { type: 'string' }, repo: { type: 'string', description: 'Absolute local Git repository root' },
                 base: { type: 'string' }, head: { type: 'string' },
                 scope: { type: 'array', items: { type: 'string' }, description: 'Exact files or directory prefixes ending in /' },
               }, required: ['id', 'repo', 'base', 'head', 'scope'] } },

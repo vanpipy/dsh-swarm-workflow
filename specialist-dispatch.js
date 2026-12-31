@@ -127,7 +127,10 @@ async function validateAssignment(ctx, role, args, parent, signal, recovery) {
     throw new Error('Pass the Git worktree root as workspace, not a subdirectory.')
   }
   const candidateGitDir = await gitPath(workspace, '--git-common-dir')
-  if (candidateGitDir !== await gitPath(queueRoot, '--git-common-dir')) {
+  // Bound specialists may anchor in any component checkout; bindCheckouts ties
+  // every workspace to the queued package. Unbound reviews stay on the
+  // Coordinator's repository.
+  if (role !== 'developer' && !reviewId && candidateGitDir !== await gitPath(queueRoot, '--git-common-dir')) {
     throw new Error('Workspace must belong to the same Git repository as the Coordinator checkout.')
   }
   const worktrees = (await git(workspace, ['worktree', 'list', '--porcelain', '-z'], signal))
@@ -233,7 +236,7 @@ function specialistTool(ctx, role) {
         name: { type: 'string', description: 'Optional unique lower-case child name; the Host assigns one when omitted.' },
         prompt: { type: 'string', description: 'Self-contained task and scope for the specialist.' },
         recover_from: { type: 'string', description: 'Only with authorized SWARM_DISPATCH_BUDGET: prior failed session ID. Use a new name; original prompt is replayed, not replaced. Never retry business failures or uncertain side effects.' },
-        workspace: { type: 'string', description: 'Absolute root of a local worktree in the Coordinator’s Git repository.' },
+        workspace: { type: 'string', description: 'Absolute root of a local registered Git worktree; bound specialists may use any component checkout.' },
         sha: { type: 'string', description: specialist
           ? 'Full candidate commit SHA already checked out in this clean worktree.'
           : 'Optional full commit SHA expected at this worktree’s HEAD.' },

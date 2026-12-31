@@ -13,6 +13,12 @@ export async function compose(root, input, signal, publish) {
     || new Set(sources.map(c => c.head)).size !== sources.length) {
     throw new Error('Composition needs distinct changed heads based on current HEAD; combined is reserved')
   }
+  await validateComponents(root, input, signal)
+  for (const source of sources) {
+    if (await realpath(source.repo) !== root) {
+      throw new Error('Composition only supports sources in the Coordinator repository; use a manifest-only multi-repository package')
+    }
+  }
   await resolveCheckouts(root, input, signal)
   let head = sources[0].head
   for (const next of sources.slice(1)) {

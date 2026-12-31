@@ -10,22 +10,36 @@ export async function branch(root, signal) {
 
 const gitRoot = async (cwd, flag, signal) => realpath((await git(cwd, ['rev-parse', '--path-format=absolute', flag], signal)).replace(/\r?\n$/, ''))
 
-// Component repo denotes the Coordinator repository. Only registered, local
-// worktrees may supply checkouts; callers cannot redirect inspection via prompt.
+// Each component belongs to a local Git repository. Only registered worktrees
+// of that repository may supply checkouts; callers cannot redirect inspection
+// or bind a commit from an unrelated repository.
 export async function validateComponents(root, subject, signal) {
-  const common = await gitRoot(root, '--git-common-dir', signal)
+  const rootCommon = await gitRoot(root, '--git-common-dir', signal)
+  const commonByRepo = new Map()
   for (const { id, repo, base, head, scope } of subject.components) {
-    if (!isAbsolute(repo) || await realpath(repo) !== root) throw new Error(`Component ${id} repo must be the Coordinator root`)
-    for (const sha of [base, head]) {
-      if ((await git(root, ['rev-parse', '--verify', `${sha}^{commit}`], signal)).trim() !== sha) throw new Error('Expected a direct commit')
+    if (!isAbsolute(repo)) throw new Error(`Component ${id} repo must be an absolute local Git repository`)
+    let repoRoot
+    try {
+      repoRoot = await realpath(repo)
+    } catch (cause) {
+      throw new Error(`Component ${id} repo does not resolve to a local Git repository`, { cause })
     }
-    await git(root, ['merge-base', '--is-ancestor', base, head], signal)
-    const names = await git(root, ['diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--ignore-submodules=none', '--name-only', '-z', base, head, '--'], signal)
+    if (!commonByRepo.has(repoRoot)) {
+      if (await gitRoot(repoRoot, '--show-toplevel', signal) !== repoRoot) {
+        throw new Error(`Component ${id} repo must be a Git worktree root`)
+      }
+      commonByRepo.set(repoRoot, await gitRoot(repoRoot, '--git-common-dir', signal))
+    }
+    for (const sha of [base, head]) {
+      if ((await git(repoRoot, ['rev-parse', '--verify', `${sha}^{commit}`], signal)).trim() !== sha) throw new Error('Expected a direct commit')
+    }
+    await git(repoRoot, ['merge-base', '--is-ancestor', base, head], signal)
+    const names = await git(repoRoot, ['diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--ignore-submodules=none', '--name-only', '-z', base, head, '--'], signal)
     for (const name of names.split('\0').filter(Boolean)) {
       if (!scope.some(p => p === name || (p.endsWith('/') && name.startsWith(p)))) throw new Error(`Change outside ${id} scope: ${name}`)
     }
   }
-  return common
+  return rootCommon
 }
 
 export async function bindCheckouts(root, subject, workspace, sha, signal) {
@@ -36,21 +50,23 @@ export async function bindCheckouts(root, subject, workspace, sha, signal) {
 // Before composition there is no preferred dispatch checkout. Each source
 // must resolve uniquely, just as it must when dispatching on combined.
 export async function resolveCheckouts(root, subject, signal, workspace, sha) {
-  const common = await validateComponents(root, subject, signal)
-  const records = (await git(root, ['worktree', 'list', '--porcelain', '-z'], signal)).split('\0\0')
+  await validateComponents(root, subject, signal)
   const bound = []
-  for (const { id, head, base } of subject.components) {
+  for (const { id, repo, head, base } of subject.components) {
+    const repoRoot = await realpath(repo)
+    const common = await gitRoot(repoRoot, '--git-common-dir', signal)
+    const records = (await git(repoRoot, ['worktree', 'list', '--porcelain', '-z'], signal)).split('\0\0')
     const paths = records.map(row => row.split('\0')).filter(fields => fields.includes(`HEAD ${head}`))
       .map(fields => fields[0].slice('worktree '.length))
     const matches = []
     for (const path of paths) {
       const resolved = await realpath(path)
-      if (resolved !== root || resolved === workspace) matches.push(resolved)
+      if (resolved !== repoRoot || resolved === workspace) matches.push(resolved)
     }
     if (head !== sha && matches.length !== 1) throw new Error(`Need one registered clean checkout for ${id} at ${head}`)
     const location = head === sha ? workspace : matches[0]
     if (!matches.includes(location)) throw new Error(`Unregistered component checkout: ${id}`)
-    const entry = { id, workspace: location, sha: head, base, common }
+    const entry = { id, repo: repoRoot, workspace: location, sha: head, base, common }
     await verifyCheckout(entry, signal)
     bound.push(Object.freeze(entry))
   }
@@ -87,7 +103,7 @@ export async function deliver(ctx, parent, id, digest, signal) {
   const file = join(directory, `${item.id}-${digest}.json`)
   const prior = await lstat(file).catch(error => { if (error.code !== 'ENOENT') throw error })
   const { components, targetRef } = item.subject
-  const target = targetRef ? components.find(c => c.id === 'combined') : components.length === 1 ? components[0] : undefined
+  const target = targetRef ? components.find(c => c.id === 'combined') : components.length === 1 && await realpath(components[0].repo) === root ? components[0] : undefined
   const previousHead = await readCheckoutHead(root, signal)
   const head = target?.head ?? previousHead
   const status = target ? 'integrated' : 'manifest-only'

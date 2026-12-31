@@ -40,6 +40,7 @@ const suites = [
   'swarm-graph.test.mjs',
   'package-model.test.mjs',
   'package-flow.test.mjs',
+  'multi-repo.test.mjs',
   'review-queue.test.mjs',
   'review-queue-page.test.mjs',
   'settings-config.test.mjs',

@@ -432,7 +432,7 @@ export function apply(ctx) {
           role, parentId: agent.session.header.parentSession, workspace, sha,
           queueRoot: canonical(fixturePath('coordinator')),
           ...(role === 'developer' ? {} : { reviewId, digest: process.env.SWARM_FIXTURE_DIGEST,
-            components: [{ id: 'app', workspace, base, sha, common: canonical(join(fixturePath('coordinator'), '.git')) }],
+            components: [{ id: 'app', repo: canonical(fixturePath('coordinator')), workspace, base, sha, common: canonical(join(fixturePath('coordinator'), '.git')) }],
             criteria: checks.filter(c => c.role === role).map(c => ({ requirementId: 'AC-1', ...c })),
             policyDigest: createHash('sha256').update(JSON.stringify(policy, null, 2) + '\n').digest('hex') }),
         })

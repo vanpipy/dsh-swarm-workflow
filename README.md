@@ -289,7 +289,7 @@ required criterion an observable description and its evidence roles:
 }
 ```
 
-Pass only the `criteria` array alongside the review ID and subject. Each check names its component IDs; joint checks name all inputs. Every required role and component must be covered. Check IDs are globally unique and distinct from requirement IDs. Legacy records remain untouched and are reported as unsupported by the queue. Prepare clean registered worktrees for each head in the same repository. Pass one as the delegate workspace; the Host resolves the others by exact SHA.
+Pass only the `criteria` array alongside the review ID and subject. Each check names its component IDs; joint checks name all inputs. Every required role and component must be covered. Check IDs are globally unique and distinct from requirement IDs. Legacy records remain untouched and are reported as unsupported by the queue. Each component names its own absolute local Git repository. Prepare a clean registered worktree for each head; the Host resolves every component by its exact SHA and repository. Pass one component worktree with its HEAD as the Reviewer or Tester workspace. Developers may work directly in another component repository.
 
 Dispatch binds the full policy digest but assigns only the role's checks. Submit
 claims by check ID, not parent ID. A retry updates only submitted checks. Reviewer findings describe the whole package.
@@ -301,9 +301,10 @@ Reviewer writes claims and findings with `swarm_review_record`; Tester submits
 claims independently with `swarm_review_attest` and cannot change review state. Every required
 role must record a `met` claim with nonblank evidence for each assigned criterion
 on the bound inputs. Pass id and the returned digest to swarm_review_accept and
-swarm_review_integrate. Single-component delivery fast-forwards exactly. Multiple
-components by default produce a manifest-only receipt under .agents/integrations/ without
-changing Git HEAD. Never treat it as a merge. For a fix use swarm_review_open
+swarm_review_integrate. A single component in the Coordinator repository fast-forwards
+exactly. Every other package — including all multi-repository packages — produces a
+manifest-only receipt under .agents/integrations/ without changing Git HEAD. Never treat
+it as a merge. For a fix use swarm_review_open
 with the same ID, previousDigest, revision +1 and identical policy. The Host
 archives the old revision, clears approval and retains only passing evidence for
 unchanged check inputs. New policy requires a new ID.
